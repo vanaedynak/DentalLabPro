@@ -9,6 +9,9 @@ import { AppShell } from './components/layout/AppShell';
 import { LoginPage } from './features/auth/LoginPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { OrdersPage } from './features/orders/OrdersPage';
+import { OrderEditorPage } from './features/orders/OrderEditorPage';
+import { PatientsPage } from './features/patients/PatientsPage';
+import { PersonalizationPage } from './features/personalization/PersonalizationPage';
 import { CatalogPage } from './features/catalog/CatalogPage';
 import { FormulasPage } from './features/formulas/FormulasPage';
 import { DoctorsPage } from './features/doctors/DoctorsPage';
@@ -84,6 +87,10 @@ export function App() {
           <Route element={<ProtectedShell />}>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/orders/new" element={<OrderEditorPage />} />
+            <Route path="/orders/:id/edit" element={<OrderEditorPage />} />
+            <Route path="/patients" element={<PatientsPage />} />
+            <Route path="/personalization" element={<PersonalizationPage />} />
             <Route path="/catalog" element={<CatalogPage />} />
             <Route path="/formulas" element={<FormulasPage />} />
             <Route path="/doctors" element={<DoctorsPage />} />

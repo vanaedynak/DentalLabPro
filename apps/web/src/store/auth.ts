@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  DEFAULT_SIDEBAR_ITEMS,
   DEFAULT_USER_PREFERENCES,
   type UserPreferencesPayload,
 } from '@dentallab/shared';
@@ -81,6 +82,30 @@ function persistState(s: Partial<AuthState>) {
   } catch {}
 }
 
+function hexToRgb(hex: string): [number, number, number] | null {
+  const clean = (hex || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function isColorDark(hex: string): boolean {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return false;
+  const [r, g, b] = rgb;
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.54;
+}
+
+function rgba(hex: string, alpha: number, fallback: string): string {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return fallback;
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+}
+
 export function applyVisualPreferences(prefs: UserPreferencesPayload) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
@@ -91,18 +116,74 @@ export function applyVisualPreferences(prefs: UserPreferencesPayload) {
       window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   root.classList.toggle('dark', isDark);
-  root.setAttribute('data-density', prefs.density || 'comfortable');
-  const accent = prefs.accentColor || '#0D9488';
+
+  const effectiveDensity = prefs.compactMode ? 'compact' : prefs.density || 'comfortable';
+  root.setAttribute('data-density', effectiveDensity);
+
+  const primary = prefs.primaryColor || '#243B64';
+  const accent = prefs.accentColor || '#3B82F6';
+  const buttonBg = prefs.buttonColor || primary;
+  const appBg = prefs.backgroundColor || (isDark ? '#0B111E' : '#F2F4F8');
+  const cardBg = prefs.cardColor || (isDark ? '#131C2E' : '#FFFFFF');
+  const sidebarBg = prefs.sidebarColor || (isDark ? '#0E1525' : '#FFFFFF');
+  const radius = Number.isFinite(Number(prefs.borderRadius)) ? Number(prefs.borderRadius) : 18;
+
+  root.style.setProperty('--primary', primary);
+  root.style.setProperty('--primary-fg', isColorDark(primary) ? '#FFFFFF' : '#0F172A');
+  root.style.setProperty('--primary-soft', rgba(primary, isDark ? 0.24 : 0.1, 'rgba(36,59,100,0.1)'));
+
   root.style.setProperty('--accent', accent);
-  root.style.setProperty('--accent-soft', `${accent}20`);
+  root.style.setProperty('--accent-fg', isColorDark(accent) ? '#FFFFFF' : '#0F172A');
+  root.style.setProperty('--accent-soft', rgba(accent, isDark ? 0.2 : 0.12, 'rgba(59,130,246,0.12)'));
+
+  root.style.setProperty('--btn-bg', buttonBg);
+  root.style.setProperty('--btn-fg', isColorDark(buttonBg) ? '#FFFFFF' : '#0F172A');
+
+  root.style.setProperty('--app-bg', appBg);
+  root.style.setProperty('--card-bg', cardBg);
+  root.style.setProperty('--sidebar-bg', sidebarBg);
+  root.setAttribute('data-sidebar-dark', isColorDark(sidebarBg) ? 'true' : 'false');
+
+  root.style.setProperty('--radius-card', `${radius}px`);
+  root.style.setProperty('--radius-control', `${Math.max(8, Math.round(radius * 0.72))}px`);
+  root.style.setProperty('--radius-btn', `${Math.max(10, Math.round(radius * 0.85))}px`);
   root.style.setProperty('--font-scale', String(prefs.fontScale || 1));
+
+  // Update mobile theme-color meta tag
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0B111E' : primary);
+}
+
+function mergeUserPreferences(raw?: Partial<UserPreferencesPayload> | null): UserPreferencesPayload {
+  const merged: UserPreferencesPayload = {
+    ...DEFAULT_USER_PREFERENCES,
+    ...(raw || {}),
+  };
+  // Ensure newly added sidebar modules (e.g. patients, personalization) appear for returning users
+  const existing = Array.isArray(merged.sidebarItems) ? merged.sidebarItems : [];
+  const existingIds = new Set(existing.map((s) => s.id));
+  const missing = DEFAULT_SIDEBAR_ITEMS.filter((d) => !existingIds.has(d.id));
+  if (missing.length > 0) {
+    merged.sidebarItems = [
+      ...existing,
+      ...missing.map((m, idx) => ({ ...m, order: existing.length + idx })),
+    ];
+  }
+  return merged;
 }
 
 const initial = loadInitial();
-if (initial?.preferences) {
-  applyVisualPreferences({ ...DEFAULT_USER_PREFERENCES, ...initial.preferences });
-} else {
-  applyVisualPreferences(DEFAULT_USER_PREFERENCES);
+const mergedInitialPrefs: UserPreferencesPayload = mergeUserPreferences(initial?.preferences);
+applyVisualPreferences(mergedInitialPrefs);
+
+// Listen to OS system theme switches when theme === 'system'
+if (typeof window !== 'undefined' && window.matchMedia) {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    const currentPrefs = useAuthStore.getState().preferences;
+    if (currentPrefs.theme === 'system') {
+      applyVisualPreferences(currentPrefs);
+    }
+  });
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -113,15 +194,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   activeMembership: initial?.activeMembership ?? null,
   laboratories: initial?.laboratories ?? [],
   permissions: initial?.permissions ?? [],
-  preferences: { ...DEFAULT_USER_PREFERENCES, ...(initial?.preferences || {}) },
+  preferences: mergedInitialPrefs,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   pendingSyncCount: 0,
 
   setSession: (payload) => {
-    const mergedPrefs: UserPreferencesPayload = {
-      ...DEFAULT_USER_PREFERENCES,
-      ...(payload.preferences || get().preferences),
-    };
+    const mergedPrefs: UserPreferencesPayload = mergeUserPreferences(
+      payload.preferences || get().preferences,
+    );
     applyVisualPreferences(mergedPrefs);
     const next = {
       accessToken: payload.accessToken ?? get().accessToken,
@@ -148,7 +228,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setPreferences: (prefs) => {
-    const merged = { ...DEFAULT_USER_PREFERENCES, ...prefs };
+    const merged = mergeUserPreferences(prefs);
     applyVisualPreferences(merged);
     set({ preferences: merged });
     persistState({ ...get(), preferences: merged });

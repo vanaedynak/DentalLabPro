@@ -415,24 +415,24 @@ export const DashboardPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display font-extrabold text-2xl tracking-tight text-slate-900 dark:text-white">
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-slate-900 dark:text-white">
             {t('dashboard.title')}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {activeLaboratory?.name} • Оперативна статистика в реальному часі
+            {activeLaboratory?.name} · Оперативна статистика
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1">
+          <div className="flex items-center surface-card border border-slate-200/70 dark:border-slate-800 rounded-full p-1">
             {(['week', 'month', 'quarter', 'year'] as const).map((p) => (
               <button
                 key={p}
                 onClick={() => setPeriod(p)}
                 className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
+                  'px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer',
                   period === p
-                    ? 'accent-bg text-white shadow-xs'
+                    ? 'primary-bg shadow-xs'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-white',
                 )}
               >
@@ -441,9 +441,9 @@ export const DashboardPage: React.FC = () => {
             ))}
           </div>
 
-          <Button variant="outline" size="sm" onClick={openCustomize}>
+          <Button variant="outline" size="sm" pill onClick={openCustomize}>
             <SlidersHorizontal className="w-4 h-4" />
-            {t('dashboard.customize')}
+            <span className="hidden sm:inline">{t('dashboard.customize')}</span>
           </Button>
         </div>
       </div>

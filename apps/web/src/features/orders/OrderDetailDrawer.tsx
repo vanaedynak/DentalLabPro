@@ -1,24 +1,35 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Printer,
   Edit3,
   Trash2,
-  Upload,
   Send,
   CreditCard,
   Clock,
-  FileText,
-  Image as ImageIcon,
-  Box,
   History,
+  Camera,
+  ImagePlus,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest, buildDownloadUrl } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
-import { Badge, Button, ConfirmDialog, Drawer, Input, Modal, Select } from '@/components/ui/Primitives';
-import { DentalChart } from '@/features/tooth-chart/DentalChart';
+import {
+  Badge,
+  Button,
+  CollapsibleSection,
+  ConfirmDialog,
+  Drawer,
+  GroupedSection,
+  Input,
+  Modal,
+  Select,
+} from '@/components/ui/Primitives';
+import { CompactToothGrid, DentalChart } from '@/features/tooth-chart/DentalChart';
+import { PhotoManager, type MediaItem } from '@/components/ui/PhotoManager';
 import { StlViewer } from './StlViewer';
 import { toast } from 'sonner';
 
@@ -31,14 +42,20 @@ export const OrderDetailDrawer: React.FC<{
   const { activeLaboratory, can, activeMembership } = useAuthStore();
   const currency = activeLaboratory?.defaultCurrency || 'UAH';
 
+  const commentCamRef = useRef<HTMLInputElement>(null);
+  const commentFileRef = useRef<HTMLInputElement>(null);
+
   const [commentText, setCommentText] = useState('');
+  const [commentFiles, setCommentFiles] = useState<File[]>([]);
   const [isInternal, setIsInternal] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [sendingComment, setSendingComment] = useState(false);
+
   const [payOpen, setPayOpen] = useState(false);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('cash');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [activeStl, setActiveStl] = useState<{ url: string; name: string } | null>(null);
+  const [showFullArch, setShowFullArch] = useState(false);
 
   const { data: order, isLoading } = useQuery({
     queryKey: ['order', orderId],
@@ -69,40 +86,75 @@ export const OrderDetailDrawer: React.FC<{
     }
   };
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
+  const uploadAttachments = async (files: File[], category: 'order' | 'completed_work') => {
+    for (const file of files) {
       const fd = new FormData();
       fd.append('file', file);
+      fd.append('category', category);
       await apiRequest(`/orders/${orderId}/attachments`, {
         method: 'POST',
         body: fd,
         isFormData: true,
       });
-      queryClient.invalidateQueries({ queryKey: ['order', orderId] });
-      toast.success(`Файл «${file.name}» завантажено`);
-    } catch (err: any) {
-      toast.error(err.message);
-    } finally {
-      setUploading(false);
-      e.target.value = '';
     }
+    queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+    queryClient.invalidateQueries({ queryKey: ['orders'] });
+    toast.success(
+      category === 'completed_work'
+        ? 'Фото виконаної роботи додано'
+        : `Завантажено файлів: ${files.length}`,
+    );
+  };
+
+  const replaceAttachment = async (item: MediaItem, newFile: File) => {
+    const fd = new FormData();
+    fd.append('file', newFile);
+    await apiRequest(`/orders/${orderId}/attachments/${item.id}`, {
+      method: 'PATCH',
+      body: fd,
+      isFormData: true,
+    });
+    queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+  };
+
+  const deleteAttachment = async (item: MediaItem) => {
+    await apiRequest(`/orders/${orderId}/attachments/${item.id}`, { method: 'DELETE' });
+    queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+    queryClient.invalidateQueries({ queryKey: ['orders'] });
+    toast.success('Файл видалено');
   };
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    if (!commentText.trim() && commentFiles.length === 0) return;
+    setSendingComment(true);
     try {
-      await apiRequest(`/orders/${orderId}/comments`, {
+      const createdComment = await apiRequest(`/orders/${orderId}/comments`, {
         method: 'POST',
-        body: { body: commentText.trim(), isInternal },
+        body: { body: commentText.trim() || '📷 Фото до коментаря', isInternal },
       });
+      // Attach any selected photos directly to this comment!
+      if (commentFiles.length > 0 && createdComment?.id) {
+        for (const f of commentFiles) {
+          const fd = new FormData();
+          fd.append('file', f);
+          fd.append('category', 'comment');
+          fd.append('commentId', createdComment.id);
+          await apiRequest(`/orders/${orderId}/attachments`, {
+            method: 'POST',
+            body: fd,
+            isFormData: true,
+          });
+        }
+      }
       setCommentText('');
+      setCommentFiles([]);
       queryClient.invalidateQueries({ queryKey: ['order', orderId] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
     } catch (err: any) {
       toast.error(err.message);
+    } finally {
+      setSendingComment(false);
     }
   };
 
@@ -147,17 +199,36 @@ export const OrderDetailDrawer: React.FC<{
 
   const workColorByTooth: Record<string, string> = {};
   for (const it of order?.items || []) {
-    const col = it.workItem?.defaultColor || '#0D9488';
+    const col = it.workItem?.defaultColor || '#3B82F6';
     for (const tc of it.toothCodes || []) workColorByTooth[tc] = col;
   }
+
+  const allAttachments: any[] = order?.attachments || [];
+  const orderAttachments = allAttachments.filter((a) => !a.category || a.category === 'order');
+  const completedWorkPhotos = allAttachments.filter((a) => a.category === 'completed_work');
+  const commentPhotosByCommentId = new Map<string, MediaItem[]>();
+  for (const a of allAttachments) {
+    if (a.category === 'comment' && a.commentId) {
+      const list = commentPhotosByCommentId.get(a.commentId) || [];
+      list.push(a);
+      commentPhotosByCommentId.set(a.commentId, list);
+    }
+  }
+
+  const summaryLegend = (order?.items || []).map((it: any) => ({
+    title: it.titleSnapshot,
+    color: it.workItem?.defaultColor || '#3B82F6',
+    toothCodes: it.toothCodes || [],
+    shade: order?.toothShade,
+  }));
 
   return (
     <>
       <Drawer
         open={Boolean(orderId)}
         onClose={onClose}
-        title={order ? `Наряд ${order.orderNumber}` : 'Завантаження...'}
-        subtitle={order ? `${order.patientName} • ${order.doctor?.fullName}` : ''}
+        title={order ? `${order.patientName}` : 'Завантаження...'}
+        subtitle={order ? `Наряд ${order.orderNumber} · ${order.doctor?.fullName}` : ''}
         width="xl"
         headerActions={
           order && (
@@ -166,18 +237,21 @@ export const OrderDetailDrawer: React.FC<{
                 <Button
                   size="sm"
                   variant="outline"
+                  pill
                   onClick={() => window.open(buildDownloadUrl(`/documents/orders/${order.id}/pdf`), '_blank')}
                 >
-                  <Printer className="w-3.5 h-3.5" /> PDF
+                  <Printer className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">PDF</span>
                 </Button>
               )}
               {can(PERMISSIONS.ORDERS_EDIT) && (
-                <Button size="sm" variant="secondary" onClick={() => onEdit(order)}>
-                  <Edit3 className="w-3.5 h-3.5" /> Редагувати
+                <Button size="sm" pill onClick={() => onEdit(order)}>
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Редагувати</span>
                 </Button>
               )}
               {can(PERMISSIONS.ORDERS_DELETE) && (
-                <Button size="sm" variant="ghost" onClick={() => setDeleteOpen(true)}>
+                <Button size="sm" variant="ghost" pill onClick={() => setDeleteOpen(true)}>
                   <Trash2 className="w-3.5 h-3.5 text-rose-500" />
                 </Button>
               )}
@@ -188,60 +262,64 @@ export const OrderDetailDrawer: React.FC<{
         {isLoading || !order ? (
           <div className="py-12 text-center text-sm text-slate-400">Завантаження наряду...</div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {/* Status Pipeline Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500">Статус:</span>
-                {can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {(statuses as any[]).map((st) => {
-                      const active = st.id === order.statusId;
-                      return (
-                        <button
-                          key={st.id}
-                          onClick={() => !active && handleStatusChange(st.id)}
-                          style={
-                            active
-                              ? { backgroundColor: st.color, color: '#fff', borderColor: st.color }
-                              : { borderColor: `${st.color}55`, color: st.color }
-                          }
-                          className="px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer hover:opacity-90"
-                        >
-                          {st.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <Badge color={order.status?.color}>{order.status?.name}</Badge>
-                )}
+            <div className="surface-card border border-slate-200/70 dark:border-slate-800 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Етап виробництва
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <Clock className="w-3.5 h-3.5" />
+                  Термін: <strong>{formatDate(order.dueDate)}</strong>
+                </span>
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <Clock className="w-3.5 h-3.5" />
-                Термін: <strong className="text-slate-800 dark:text-slate-100">{formatDate(order.dueDate)}</strong>
-              </div>
+              {can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {(statuses as any[]).map((st) => {
+                    const active = st.id === order.statusId;
+                    return (
+                      <button
+                        key={st.id}
+                        onClick={() => !active && handleStatusChange(st.id)}
+                        style={
+                          active
+                            ? { backgroundColor: st.color, color: '#fff', borderColor: st.color }
+                            : { borderColor: `${st.color}45`, color: st.color }
+                        }
+                        className="px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer hover:opacity-90"
+                      >
+                        {st.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <Badge color={order.status?.color}>{order.status?.name}</Badge>
+              )}
             </div>
 
             {/* Key Info & Financials */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5">
                 <div className="text-[11px] text-slate-400">Лікар</div>
-                <div className="font-semibold text-sm mt-0.5">{order.doctor?.fullName}</div>
-                <div className="text-xs text-slate-500">{order.doctor?.clinicName || order.doctor?.phone}</div>
+                <div className="font-bold text-sm mt-0.5 truncate">{order.doctor?.fullName}</div>
+                <div className="text-xs text-slate-500 truncate">
+                  {order.doctor?.clinicName || order.doctor?.phone || '—'}
+                </div>
               </div>
-              <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5">
                 <div className="text-[11px] text-slate-400">Технік</div>
-                <div className="font-semibold text-sm mt-0.5">
+                <div className="font-bold text-sm mt-0.5 truncate">
                   {order.technician?.user?.fullName || 'Не призначено'}
                 </div>
-                <div className="text-xs text-slate-500">Відтінок: {order.toothShade || '—'}</div>
+                <div className="text-xs text-slate-500">VITA: {order.toothShade || '—'}</div>
               </div>
               {order.totalDoctorPrice != null && (
-                <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
-                  <div className="text-[11px] text-slate-400">Вартість / Оплачено</div>
-                  <div className="font-display font-bold text-base tabular-nums mt-0.5">
+                <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5">
+                  <div className="text-[11px] text-slate-400">Вартість / Оплата</div>
+                  <div className="font-display font-extrabold text-base tabular-nums mt-0.5">
                     {formatMoney(order.totalDoctorPrice, order.currency)}
                   </div>
                   <div className="flex items-center justify-between text-xs mt-0.5">
@@ -254,7 +332,7 @@ export const OrderDetailDrawer: React.FC<{
                           setPayAmount(String(order.debtAmount));
                           setPayOpen(true);
                         }}
-                        className="accent-text font-semibold hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                        className="accent-text font-bold hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                       >
                         <CreditCard className="w-3 h-3" /> Оплата
                       </button>
@@ -263,53 +341,78 @@ export const OrderDetailDrawer: React.FC<{
                 </div>
               )}
               {order.totalTechPay != null && (
-                <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5">
                   <div className="text-[11px] text-slate-400">
-                    {order.labProfit != null ? 'Техніку / Прибуток лаб.' : 'Ваш заробіток'}
+                    {order.labProfit != null ? 'Техніку / Прибуток' : 'Ваш заробіток'}
                   </div>
-                  <div className="font-display font-bold text-base tabular-nums text-blue-600 dark:text-blue-400 mt-0.5">
+                  <div className="font-display font-extrabold text-base tabular-nums text-blue-600 dark:text-blue-400 mt-0.5">
                     {formatMoney(order.totalTechPay, order.currency)}
                   </div>
                   {order.labProfit != null && (
                     <div className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
-                      Прибуток: {formatMoney(order.labProfit, order.currency)}
+                      +{formatMoney(order.labProfit, order.currency)}
                     </div>
                   )}
                 </div>
               )}
             </div>
 
-            {/* Visual Tooth Formula */}
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Зубна формула
-              </h4>
-              <DentalChart
-                readOnly
-                selectedTeeth={(order.teeth || []).map((t: any) => t.toothCode)}
-                annotations={(order.teeth || []).map((t: any) => ({
-                  toothCode: t.toothCode,
-                  dentition: t.dentition,
-                  state: t.state,
-                  colorHex: t.colorHex,
-                  comment: t.comment,
-                }))}
-                workColorByTooth={workColorByTooth}
-              />
-            </div>
+            {order.comment && (
+              <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5 text-sm text-slate-700 dark:text-slate-200">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Коментар до наряду
+                </span>
+                {order.comment}
+              </div>
+            )}
+
+            {/* Compact Tooth Grid + Optional Full Anatomical Arch Toggle */}
+            <GroupedSection
+              title="Зубна формула"
+              action={
+                <button
+                  type="button"
+                  onClick={() => setShowFullArch((v) => !v)}
+                  className="text-xs font-bold accent-text hover:underline cursor-pointer"
+                >
+                  {showFullArch ? 'Згорнути схему' : 'Показати анатомічну дугу'}
+                </button>
+              }
+            >
+              <div className="p-4">
+                <CompactToothGrid
+                  workColorByTooth={workColorByTooth}
+                  legend={summaryLegend}
+                />
+                {showFullArch && (
+                  <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <DentalChart
+                      readOnly
+                      compact
+                      selectedTeeth={[]}
+                      annotations={(order.teeth || []).map((t: any) => ({
+                        toothCode: t.toothCode,
+                        dentition: t.dentition,
+                        state: t.state,
+                        colorHex: t.colorHex,
+                        comment: t.comment,
+                      }))}
+                      workColorByTooth={workColorByTooth}
+                    />
+                  </div>
+                )}
+              </div>
+            </GroupedSection>
 
             {/* Works Breakdown */}
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Перелік робіт ({order.items?.length || 0})
-              </h4>
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <GroupedSection title={`Перелік робіт (${order.items?.length || 0})`}>
+              <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-50 dark:bg-slate-950 text-xs text-slate-500">
+                  <thead className="bg-slate-50/70 dark:bg-slate-950/60 text-xs text-slate-400">
                     <tr>
                       <th className="p-3 text-left">Робота</th>
                       <th className="p-3 text-left">Зуби</th>
-                      <th className="p-3 text-right">К-сть</th>
+                      <th className="p-3 text-right">Од.</th>
                       {order.totalDoctorPrice != null && <th className="p-3 text-right">Лікарю</th>}
                       {order.totalTechPay != null && <th className="p-3 text-right">Техніку</th>}
                     </tr>
@@ -317,13 +420,13 @@ export const OrderDetailDrawer: React.FC<{
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {(order.items || []).map((it: any) => (
                       <tr key={it.id}>
-                        <td className="p-3 font-medium">{it.titleSnapshot}</td>
+                        <td className="p-3 font-semibold">{it.titleSnapshot}</td>
                         <td className="p-3 font-mono-num text-xs text-slate-500">
                           {it.toothCodes?.length ? it.toothCodes.join(', ') : '—'}
                         </td>
                         <td className="p-3 text-right tabular-nums">{it.quantity}</td>
                         {order.totalDoctorPrice != null && (
-                          <td className="p-3 text-right font-semibold tabular-nums">
+                          <td className="p-3 text-right font-bold tabular-nums">
                             {formatMoney(it.lineDoctorTotal, order.currency)}
                           </td>
                         )}
@@ -337,151 +440,208 @@ export const OrderDetailDrawer: React.FC<{
                   </tbody>
                 </table>
               </div>
-            </div>
+            </GroupedSection>
 
-            {/* Photos & STL Attachments */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Фотографії та 3D STL-файли ({order.attachments?.length || 0})
-                </h4>
-                {can(PERMISSIONS.ORDERS_UPLOAD_FILES) && (
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    {uploading ? 'Завантаження...' : 'Додати фото / STL'}
-                    <input type="file" className="hidden" onChange={handleUpload} disabled={uploading} />
-                  </label>
-                )}
+            {/* Order Photos & STL Scans */}
+            <GroupedSection title={`Фото наряду та 3D STL (${orderAttachments.length})`}>
+              <div className="p-4 space-y-3">
+                {activeStl && <StlViewer url={activeStl.url} fileName={activeStl.name} />}
+                <PhotoManager
+                  items={orderAttachments}
+                  allowAllFiles
+                  readOnly={!can(PERMISSIONS.ORDERS_UPLOAD_FILES)}
+                  emptyText="Прикріпіть фотопротокол, фото відтінку, рентген або 3D скан (.stl)"
+                  onAddFiles={(files) => uploadAttachments(files, 'order')}
+                  onReplaceItem={replaceAttachment}
+                  onDeleteItem={deleteAttachment}
+                  onOpenStl={(item) => setActiveStl({ url: item.storagePath, name: item.fileName })}
+                />
               </div>
+            </GroupedSection>
 
-              {activeStl && <StlViewer url={activeStl.url} fileName={activeStl.name} />}
+            {/* Completed Work Photos (dedicated gallery for finished lab prostheses!) */}
+            <GroupedSection
+              title={`Фото виконаної роботи (${completedWorkPhotos.length})`}
+              action={
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Контроль якості
+                </span>
+              }
+            >
+              <div className="p-4">
+                <PhotoManager
+                  items={completedWorkPhotos}
+                  readOnly={!can(PERMISSIONS.ORDERS_UPLOAD_FILES)}
+                  emptyText="Сфотографуйте готову роботу перед видачею лікарю"
+                  onAddFiles={(files) => uploadAttachments(files, 'completed_work')}
+                  onReplaceItem={replaceAttachment}
+                  onDeleteItem={deleteAttachment}
+                />
+              </div>
+            </GroupedSection>
 
-              {(order.attachments || []).length === 0 ? (
-                <div className="p-4 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-                  Прикріпіть фотопротокол, рентген або 3D скан (.stl)
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {order.attachments.map((att: any) => (
-                    <div
-                      key={att.id}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50 dark:bg-slate-950"
-                    >
-                      {att.kind === 'photo' ? (
-                        <a href={att.storagePath} target="_blank" rel="noreferrer">
-                          <img
-                            src={att.storagePath}
-                            alt={att.fileName}
-                            className="w-full h-28 object-cover hover:opacity-90"
-                          />
-                        </a>
-                      ) : (
-                        <div className="h-28 flex flex-col items-center justify-center p-3 text-center">
-                          {att.kind === 'stl' ? (
-                            <Box className="w-8 h-8 text-teal-500 mb-1" />
-                          ) : (
-                            <FileText className="w-8 h-8 text-slate-400 mb-1" />
-                          )}
-                          {att.kind === 'stl' ? (
-                            <button
-                              type="button"
-                              onClick={() => setActiveStl({ url: att.storagePath, name: att.fileName })}
-                              className="text-xs font-semibold accent-text hover:underline cursor-pointer"
-                            >
-                              Відкрити 3D-перегляд
-                            </button>
-                          ) : (
-                            <a
-                              href={att.storagePath}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-xs font-semibold accent-text hover:underline"
-                            >
-                              Завантажити
-                            </a>
+            {/* Comments with Photo Attachments */}
+            <GroupedSection title={`Коментарі (${order.comments?.length || 0})`}>
+              <div className="p-4 space-y-3">
+                <div className="space-y-2.5 max-h-72 overflow-y-auto">
+                  {(order.comments || []).length === 0 ? (
+                    <div className="text-center py-3 text-xs text-slate-400">
+                      Коментарів ще немає
+                    </div>
+                  ) : (
+                    (order.comments || []).map((c: any) => {
+                      const cPhotos = commentPhotosByCommentId.get(c.id) || [];
+                      return (
+                        <div
+                          key={c.id}
+                          className="p-3 radius-control bg-slate-50 dark:bg-slate-950/70 border border-slate-200/60 dark:border-slate-800 space-y-2"
+                        >
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              {c.author?.fullName}
+                              {c.isInternal && (
+                                <Badge color="#F59E0B" className="ml-1.5 text-[10px]">
+                                  Внутрішній
+                                </Badge>
+                              )}
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              {formatDateTime(c.createdAt)}
+                            </span>
+                          </div>
+                          <p className="text-sm text-slate-700 dark:text-slate-300">{c.body}</p>
+                          {cPhotos.length > 0 && (
+                            <PhotoManager
+                              items={cPhotos}
+                              compact
+                              readOnly={!can(PERMISSIONS.ORDERS_UPLOAD_FILES)}
+                              onReplaceItem={replaceAttachment}
+                              onDeleteItem={deleteAttachment}
+                            />
                           )}
                         </div>
-                      )}
-                      <div className="px-2.5 py-1.5 text-[11px] truncate text-slate-600 dark:text-slate-400 border-t border-slate-200/70 dark:border-slate-800 flex items-center gap-1">
-                        {att.kind === 'photo' ? <ImageIcon className="w-3 h-3 shrink-0" /> : null}
-                        <span className="truncate">{att.fileName}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Comments */}
-            <div className="space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Коментарі ({order.comments?.length || 0})
-              </h4>
-              <div className="space-y-2 max-h-56 overflow-y-auto">
-                {(order.comments || []).map((c: any) => (
-                  <div
-                    key={c.id}
-                    className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800"
-                  >
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {c.author?.fullName}
-                        {c.isInternal && (
-                          <Badge color="#F59E0B" className="ml-1.5 text-[10px]">
-                            Внутрішній
-                          </Badge>
-                        )}
-                      </span>
-                      <span className="text-[11px] text-slate-400">{formatDateTime(c.createdAt)}</span>
-                    </div>
-                    <p className="text-sm text-slate-700 dark:text-slate-300">{c.body}</p>
-                  </div>
-                ))}
-              </div>
-
-              {can(PERMISSIONS.ORDERS_COMMENT) && (
-                <form onSubmit={handleAddComment} className="flex flex-wrap items-center gap-2">
-                  <input
-                    value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
-                    placeholder="Написати коментар до наряду..."
-                    className="flex-1 h-9.5 px-3 rounded-xl text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700"
-                  />
-                  {activeMembership?.roleCode !== 'DOCTOR' && (
-                    <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isInternal}
-                        onChange={(e) => setIsInternal(e.target.checked)}
-                      />
-                      Тільки для лаб.
-                    </label>
+                      );
+                    })
                   )}
-                  <Button type="submit" size="sm">
-                    <Send className="w-3.5 h-3.5" /> Надіслати
-                  </Button>
-                </form>
-              )}
-            </div>
+                </div>
 
-            {/* History Log */}
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
-                <History className="w-3.5 h-3.5" /> Історія змін
-              </h4>
+                {can(PERMISSIONS.ORDERS_COMMENT) && (
+                  <form onSubmit={handleAddComment} className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    {/* Hidden camera & gallery inputs for comment photos */}
+                    <input
+                      ref={commentCamRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files?.length) {
+                          setCommentFiles((prev) => [...prev, ...Array.from(e.target.files!)]);
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                    <input
+                      ref={commentFileRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files?.length) {
+                          setCommentFiles((prev) => [...prev, ...Array.from(e.target.files!)]);
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+
+                    {/* Draft comment photos preview strip */}
+                    {commentFiles.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {commentFiles.map((f, idx) => (
+                          <div key={idx} className="relative w-14 h-14 rounded-xl overflow-hidden border border-slate-200">
+                            <img
+                              src={URL.createObjectURL(f)}
+                              alt={f.name}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setCommentFiles((arr) => arr.filter((_, i) => i !== idx))}
+                              className="absolute top-0.5 right-0.5 w-4.5 h-4.5 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        value={commentText}
+                        onChange={(e) => setCommentText(e.target.value)}
+                        placeholder="Написати коментар..."
+                        className="flex-1 min-w-[160px] h-10 px-3.5 rounded-full text-sm bg-slate-100/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[var(--accent)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => commentCamRef.current?.click()}
+                        title="Зробити фото до коментаря"
+                        className="w-9.5 h-9.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                      >
+                        <Camera className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => commentFileRef.current?.click()}
+                        title="Додати фото з галереї"
+                        className="w-9.5 h-9.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                      >
+                        <ImagePlus className="w-4 h-4" />
+                      </button>
+                      {activeMembership?.roleCode !== 'DOCTOR' && (
+                        <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isInternal}
+                            onChange={(e) => setIsInternal(e.target.checked)}
+                          />
+                          Лаб.
+                        </label>
+                      )}
+                      <Button type="submit" size="sm" pill disabled={sendingComment}>
+                        <Send className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </GroupedSection>
+
+            {/* Collapsible History Log */}
+            <CollapsibleSection
+              title={`Історія змін (${order.history?.length || 0})`}
+              badge={<History className="w-3.5 h-3.5 text-slate-400" />}
+            >
               <div className="space-y-1.5">
                 {(order.history || []).map((h: any) => (
-                  <div key={h.id} className="flex items-center justify-between text-xs text-slate-500 py-1 border-b border-slate-100 dark:border-slate-800/70">
+                  <div
+                    key={h.id}
+                    className="flex items-center justify-between text-xs text-slate-500 py-1.5 border-b border-slate-100 dark:border-slate-800/70 last:border-none"
+                  >
                     <span>
-                      <strong className="text-slate-700 dark:text-slate-300">{h.actor?.fullName || 'Система'}</strong>{' '}
-                      • {h.action}
+                      <strong className="text-slate-700 dark:text-slate-300">
+                        {h.actor?.fullName || 'Система'}
+                      </strong>{' '}
+                      · {h.action}
                       {h.changesJson?.to ? ` → ${h.changesJson.to}` : ''}
                     </span>
                     <span className="text-[11px]">{formatDateTime(h.createdAt)}</span>
                   </div>
                 ))}
               </div>
-            </div>
+            </CollapsibleSection>
           </div>
         )}
       </Drawer>
@@ -494,8 +654,12 @@ export const OrderDetailDrawer: React.FC<{
         size="sm"
         footer={
           <>
-            <Button variant="outline" onClick={() => setPayOpen(false)}>Скасувати</Button>
-            <Button onClick={handleRecordPayment}>Зарахувати оплату</Button>
+            <Button variant="outline" pill onClick={() => setPayOpen(false)}>
+              Скасувати
+            </Button>
+            <Button pill onClick={handleRecordPayment}>
+              Зарахувати оплату
+            </Button>
           </>
         }
       >
@@ -506,7 +670,11 @@ export const OrderDetailDrawer: React.FC<{
             value={payAmount}
             onChange={(e) => setPayAmount(e.target.value)}
           />
-          <Select label="Спосіб оплати" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+          <Select
+            label="Спосіб оплати"
+            value={payMethod}
+            onChange={(e) => setPayMethod(e.target.value)}
+          >
             <option value="cash">Готівка</option>
             <option value="card">Картка</option>
             <option value="bank_transfer">Безготівковий переказ (IBAN)</option>
@@ -519,7 +687,7 @@ export const OrderDetailDrawer: React.FC<{
         onClose={() => setDeleteOpen(false)}
         onConfirm={handleDelete}
         title="Видалити наряд?"
-        description={`Наряд ${order?.orderNumber} (${order?.patientName}) буде переміщено в архів видалених. Ця дія зафіксується в журналі аудиту.`}
+        description={`Наряд ${order?.orderNumber} (${order?.patientName}) буде переміщено в архів видалених.`}
         confirmLabel="Видалити"
       />
     </>

@@ -277,6 +277,7 @@ export class EmployeesService {
       if (body.fullName) userData.fullName = body.fullName.trim();
       if (body.phone !== undefined) userData.phone = body.phone;
       if (body.email) userData.email = body.email.trim().toLowerCase();
+      if (body.avatarUrl !== undefined) userData.avatarUrl = body.avatarUrl || null;
       if (body.isActive !== undefined) userData.isActive = Boolean(body.isActive);
       if (body.newPassword && body.newPassword.length >= 6) {
         userData.passwordHash = hashPassword(body.newPassword);

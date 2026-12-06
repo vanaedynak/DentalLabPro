@@ -280,7 +280,7 @@ export const SettingsPage: React.FC = () => {
           {tab === 'lab' && (
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display font-bold text-lg">9.1 Налаштування лабораторії</h2>
+                <h2 className="font-display font-bold text-lg">Лабораторія та реквізити</h2>
                 <div className="flex items-center gap-2">
                   {can(PERMISSIONS.SETTINGS_MANAGE_LAB) && (
                     <Button size="sm" variant="outline" onClick={() => setNewLabModal(true)}>
@@ -349,7 +349,7 @@ export const SettingsPage: React.FC = () => {
             <div className="space-y-4">
               <Card className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="font-display font-bold text-lg">9.2 Налаштування нарядів та нумерації</h2>
+                  <h2 className="font-display font-bold text-lg">Наряди та нумерація</h2>
                   <Button size="sm" onClick={saveConfig}><Save className="w-4 h-4" /> Зберегти</Button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -423,7 +423,7 @@ export const SettingsPage: React.FC = () => {
           {tab === 'pricing' && (
             <Card className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-display font-bold text-lg">9.3 Налаштування цін та собівартості</h2>
+                <h2 className="font-display font-bold text-lg">Ціни та собівартість</h2>
                 <Button size="sm" onClick={saveConfig}><Save className="w-4 h-4" /> Зберегти</Button>
               </div>
               <Select
@@ -449,7 +449,7 @@ export const SettingsPage: React.FC = () => {
           {tab === 'salaries' && (
             <Card className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-display font-bold text-lg">9.4 Налаштування зарплат техніків</h2>
+                <h2 className="font-display font-bold text-lg">Зарплати техніків</h2>
                 <Button size="sm" onClick={saveConfig}><Save className="w-4 h-4" /> Зберегти</Button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -478,7 +478,7 @@ export const SettingsPage: React.FC = () => {
             <Card className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="font-display font-bold text-lg">9.5 Ролі та матриця прав доступу (RBAC)</h2>
+                  <h2 className="font-display font-bold text-lg">Ролі та права доступу</h2>
                   <p className="text-xs text-slate-500">Створюйте власні ролі та гнучко обмежуйте доступ до фінансів, видалення, редагування та зарплат</p>
                 </div>
                 {can(PERMISSIONS.SETTINGS_MANAGE_ROLES) && (
@@ -532,10 +532,20 @@ export const SettingsPage: React.FC = () => {
             </Card>
           )}
 
-          {/* 9.6 INTERFACE & THEME */}
+          {/* INTERFACE & THEME */}
           {tab === 'interface' && (
-            <Card className="space-y-5">
-              <h2 className="font-display font-bold text-lg">9.6 Персоналізація інтерфейсу та теми</h2>
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display font-bold text-lg">Персоналізація інтерфейсу та теми</h2>
+                  <p className="text-xs text-slate-500">
+                    Повне налаштування кольорів, пресетів, шрифтів, скруглень і приховування елементів
+                  </p>
+                </div>
+                <Button pill onClick={() => navigate('/personalization')}>
+                  <Palette className="w-4 h-4" /> Відкрити студію оформлення →
+                </Button>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -693,7 +703,7 @@ export const SettingsPage: React.FC = () => {
           {tab === 'notifications' && (
             <Card className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-display font-bold text-lg">9.7 Налаштування сповіщень</h2>
+                <h2 className="font-display font-bold text-lg">Сповіщення</h2>
                 <Button size="sm" onClick={saveConfig}><Save className="w-4 h-4" /> Зберегти</Button>
               </div>
               <div className="space-y-3">
@@ -725,7 +735,7 @@ export const SettingsPage: React.FC = () => {
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display font-bold text-lg">9.8 Резервне копіювання, експорт та відновлення</h2>
+                  <h2 className="font-display font-bold text-lg">Резервне копіювання та відновлення</h2>
                   <p className="text-xs text-slate-500">Захист усіх даних лабораторії від втрати</p>
                 </div>
                 <div className="flex items-center gap-2">

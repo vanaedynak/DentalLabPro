@@ -31,9 +31,30 @@ export interface SidebarItemConfig {
   order: number;
 }
 
+export interface CustomThemePreset {
+  id: string;
+  name: string;
+  theme: ThemeMode;
+  primaryColor: string;
+  accentColor: string;
+  buttonColor: string;
+  backgroundColor: string;
+  cardColor: string;
+  sidebarColor: string;
+  borderRadius: number;
+}
+
 export interface UserPreferencesPayload {
   theme: ThemeMode;
+  primaryColor: string;
   accentColor: string;
+  buttonColor: string;
+  backgroundColor: string;
+  cardColor: string;
+  sidebarColor: string;
+  borderRadius: number;
+  activePresetId?: string;
+  customThemes: CustomThemePreset[];
   density: UiDensity;
   fontScale: number;
   compactMode: boolean;
@@ -44,6 +65,81 @@ export interface UserPreferencesPayload {
   hiddenBlocks: string[];
   toothNumbering: 'FDI' | 'UNIVERSAL' | 'PALMER';
 }
+
+export const BUILTIN_THEME_PRESETS: CustomThemePreset[] = [
+  {
+    id: 'dentbridge-navy',
+    name: 'DentBridge Navy',
+    theme: 'light',
+    primaryColor: '#243B64',
+    accentColor: '#3B82F6',
+    buttonColor: '#243B64',
+    backgroundColor: '#F2F4F8',
+    cardColor: '#FFFFFF',
+    sidebarColor: '#FFFFFF',
+    borderRadius: 18,
+  },
+  {
+    id: 'clinical-teal',
+    name: 'Clinical Teal',
+    theme: 'light',
+    primaryColor: '#0F4C5C',
+    accentColor: '#0D9488',
+    buttonColor: '#0D9488',
+    backgroundColor: '#F4F8F9',
+    cardColor: '#FFFFFF',
+    sidebarColor: '#FFFFFF',
+    borderRadius: 16,
+  },
+  {
+    id: 'midnight-pro',
+    name: 'Midnight Studio',
+    theme: 'dark',
+    primaryColor: '#264173',
+    accentColor: '#60A5FA',
+    buttonColor: '#3B82F6',
+    backgroundColor: '#0B111E',
+    cardColor: '#131C2E',
+    sidebarColor: '#0E1525',
+    borderRadius: 18,
+  },
+  {
+    id: 'emerald-clinic',
+    name: 'Emerald Clinic',
+    theme: 'light',
+    primaryColor: '#164E3B',
+    accentColor: '#10B981',
+    buttonColor: '#059669',
+    backgroundColor: '#F3F7F5',
+    cardColor: '#FFFFFF',
+    sidebarColor: '#FFFFFF',
+    borderRadius: 16,
+  },
+  {
+    id: 'warm-porcelain',
+    name: 'Warm Porcelain',
+    theme: 'light',
+    primaryColor: '#3F342C',
+    accentColor: '#D97706',
+    buttonColor: '#3F342C',
+    backgroundColor: '#F7F5F0',
+    cardColor: '#FFFDF9',
+    sidebarColor: '#FFFDF9',
+    borderRadius: 20,
+  },
+  {
+    id: 'royal-cobalt',
+    name: 'Royal Cobalt',
+    theme: 'light',
+    primaryColor: '#1E293B',
+    accentColor: '#4F46E5',
+    buttonColor: '#4F46E5',
+    backgroundColor: '#F4F5FA',
+    cardColor: '#FFFFFF',
+    sidebarColor: '#1E293B',
+    borderRadius: 16,
+  },
+];
 
 export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
   { id: 'kpi_active_orders', type: 'kpi_active_orders', visible: true, order: 0, span: 1 },
@@ -65,20 +161,30 @@ export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
 export const DEFAULT_SIDEBAR_ITEMS: SidebarItemConfig[] = [
   { id: 'dashboard', visible: true, order: 0 },
   { id: 'orders', visible: true, order: 1 },
-  { id: 'catalog', visible: true, order: 2 },
-  { id: 'formulas', visible: true, order: 3 },
-  { id: 'doctors', visible: true, order: 4 },
-  { id: 'employees', visible: true, order: 5 },
+  { id: 'patients', visible: true, order: 2 },
+  { id: 'doctors', visible: true, order: 3 },
+  { id: 'employees', visible: true, order: 4 },
+  { id: 'catalog', visible: true, order: 5 },
   { id: 'finance', visible: true, order: 6 },
-  { id: 'inventory', visible: true, order: 7 },
-  { id: 'documents', visible: true, order: 8 },
-  { id: 'audit', visible: true, order: 9 },
-  { id: 'settings', visible: true, order: 10 },
+  { id: 'personalization', visible: true, order: 7 },
+  { id: 'formulas', visible: true, order: 8 },
+  { id: 'inventory', visible: true, order: 9 },
+  { id: 'documents', visible: true, order: 10 },
+  { id: 'audit', visible: true, order: 11 },
+  { id: 'settings', visible: true, order: 12 },
 ];
 
 export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
   theme: 'light',
-  accentColor: '#0D9488',
+  primaryColor: '#243B64',
+  accentColor: '#3B82F6',
+  buttonColor: '#243B64',
+  backgroundColor: '',
+  cardColor: '',
+  sidebarColor: '',
+  borderRadius: 18,
+  activePresetId: 'dentbridge-navy',
+  customThemes: [],
   density: 'comfortable',
   fontScale: 1,
   compactMode: false,

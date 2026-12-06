@@ -37,7 +37,7 @@ export class DoctorsService {
         payments: {
           select: { amount: true, kind: true },
         },
-        _count: { select: { priceOverrides: true } },
+        _count: { select: { priceOverrides: true, patients: { where: { deletedAt: null } } } },
       },
       orderBy: { fullName: 'asc' },
     });
@@ -61,12 +61,14 @@ export class DoctorsService {
         phone: d.phone,
         email: d.email,
         address: d.address,
+        avatarUrl: d.avatarUrl,
         notes: d.notes,
         defaultDiscountPct: toNum(d.defaultDiscountPct),
         creditLimit: d.creditLimit != null ? toNum(d.creditLimit) : null,
         isActive: d.isActive,
         portalAccount: d.user,
         ordersCount: d.orders.length,
+        patientsCount: d._count.patients,
         totalOrdersAmount,
         totalPaid,
         debt,
@@ -112,6 +114,12 @@ export class DoctorsService {
       }, 0),
     );
 
+    const attachments = await this.prisma.mediaAttachment.findMany({
+      where: { laboratoryId: auth.laboratoryId, entityType: 'doctor', entityId: id },
+      include: { uploadedBy: { select: { id: true, fullName: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+
     return {
       ...doctor,
       defaultDiscountPct: toNum(doctor.defaultDiscountPct),
@@ -119,6 +127,7 @@ export class DoctorsService {
       totalOrdersAmount,
       totalPaid,
       debt: round2(totalOrdersAmount - totalPaid),
+      attachments,
       orders: doctor.orders.map((o) => ({
         ...o,
         totalDoctorPrice: toNum(o.totalDoctorPrice),
@@ -145,11 +154,19 @@ export class DoctorsService {
         phone: body.phone || null,
         email: body.email || null,
         address: body.address || null,
+        avatarUrl: body.avatarUrl || null,
         notes: body.notes || null,
         defaultDiscountPct: Number(body.defaultDiscountPct) || 0,
         creditLimit: body.creditLimit != null && body.creditLimit !== '' ? Number(body.creditLimit) : null,
       },
     });
+    if (body.portalLogin?.trim() && body.portalPassword && body.portalPassword.length >= 6) {
+      await this.createPortalAccount(auth, created.id, {
+        login: body.portalLogin.trim(),
+        password: body.portalPassword,
+        email: body.email,
+      });
+    }
     await this.audit.log({
       laboratoryId: auth.laboratoryId,
       actorId: auth.userId,
@@ -175,6 +192,7 @@ export class DoctorsService {
         ...(body.phone !== undefined ? { phone: body.phone } : {}),
         ...(body.email !== undefined ? { email: body.email } : {}),
         ...(body.address !== undefined ? { address: body.address } : {}),
+        ...(body.avatarUrl !== undefined ? { avatarUrl: body.avatarUrl || null } : {}),
         ...(body.notes !== undefined ? { notes: body.notes } : {}),
         ...(body.defaultDiscountPct !== undefined ? { defaultDiscountPct: Number(body.defaultDiscountPct) } : {}),
         ...(body.creditLimit !== undefined

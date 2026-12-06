@@ -10,7 +10,7 @@ import {
   roundMoney,
 } from '@dentallab/shared';
 
-const DEMO_DB_KEY = 'dentallab_pro_ghpages_db_v1';
+const DEMO_DB_KEY = 'dentallab_pro_ghpages_db_v2';
 
 const uid = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -189,6 +189,21 @@ function createInitialDb() {
     roles,
     employees,
     doctors,
+    patients: orders.map((o: any, idx: number) => ({
+      id: `pat-${idx + 1}`,
+      doctorId: o.doctorId,
+      fullName: o.patientName,
+      phone: '',
+      email: '',
+      age: 32 + idx * 4,
+      gender: idx % 2 === 0 ? 'male' : 'female',
+      defaultShade: o.toothShade || 'A2',
+      avatarUrl: null,
+      notes: '',
+      createdAt: o.createdAt,
+      updatedAt: o.createdAt,
+    })),
+    mediaAttachments: [],
     categories,
     works,
     doctorPrices: [{ id: 'dp-1', doctorId: 'doc-2', workItemId: 'w-zr1', customPrice: 1950, discountPct: null }],
@@ -230,11 +245,25 @@ function createInitialDb() {
 function loadDb() {
   try {
     const raw = localStorage.getItem(DEMO_DB_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed.patients)) parsed.patients = [];
+      if (!Array.isArray(parsed.mediaAttachments)) parsed.mediaAttachments = [];
+      return parsed;
+    }
   } catch {}
   const fresh = createInitialDb();
   saveDb(fresh);
   return fresh;
+}
+
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
 }
 
 function saveDb(db: any) {
@@ -497,11 +526,39 @@ export async function demoApiRequest<T = any>(
     });
     const seq = db.config.nextOrderSequence++;
     const num = `${db.config.orderNumberPrefix || 'DL'}-${new Date().getFullYear()}-${String(seq).padStart(4, '0')}`;
+    let resolvedPatientId = body.patientId || null;
+    if (!resolvedPatientId && body.patientName?.trim()) {
+      const existingP = db.patients.find(
+        (p: any) => p.fullName.trim().toLowerCase() === body.patientName.trim().toLowerCase(),
+      );
+      if (existingP) {
+        resolvedPatientId = existingP.id;
+      } else {
+        const createdP = {
+          id: uid(),
+          doctorId: body.doctorId || db.doctors[0].id,
+          fullName: body.patientName.trim(),
+          phone: '',
+          email: '',
+          age: body.patientAge ? Number(body.patientAge) : null,
+          gender: null,
+          defaultShade: body.toothShade || 'A2',
+          avatarUrl: null,
+          notes: '',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        db.patients.unshift(createdP);
+        resolvedPatientId = createdP.id;
+      }
+    }
     const newOrder = {
       id: uid(),
       orderNumber: num,
       doctorId: body.doctorId || db.doctors[0].id,
+      patientId: resolvedPatientId,
       patientName: body.patientName,
+      patientAge: body.patientAge ? Number(body.patientAge) : null,
       toothShade: body.toothShade || 'A2',
       technicianId: body.technicianId || null,
       statusId: body.statusId || db.statuses[0].id,
@@ -563,6 +620,62 @@ export async function demoApiRequest<T = any>(
       saveDb(db);
       return enrichOrder(db, order, currentRole.code, currentEmp.id) as T;
     }
+  }
+
+  if (pathname.match(/^\/orders\/[^/]+\/attachments$/) && method === 'POST') {
+    const id = pathname.split('/')[2];
+    const order = db.orders.find((o: any) => o.id === id);
+    const fd = body instanceof FormData ? body : null;
+    const file = fd?.get('file') as File | null;
+    const dataUrl = file ? await fileToDataUrl(file) : '';
+    const att = {
+      id: uid(),
+      orderId: id,
+      fileName: file?.name || 'photo.jpg',
+      mimeType: file?.type || 'image/jpeg',
+      fileSize: file?.size || 0,
+      storagePath: dataUrl,
+      kind: file?.name?.toLowerCase().endsWith('.stl') ? 'stl' : 'photo',
+      category: String(fd?.get('category') || 'order'),
+      commentId: fd?.get('commentId') ? String(fd.get('commentId')) : null,
+      orderItemId: fd?.get('orderItemId') ? String(fd.get('orderItemId')) : null,
+      caption: fd?.get('caption') ? String(fd.get('caption')) : null,
+      createdAt: new Date().toISOString(),
+    };
+    if (order) {
+      order.attachments = [att, ...(order.attachments || [])];
+      saveDb(db);
+    }
+    return att as T;
+  }
+
+  if (pathname.match(/^\/orders\/[^/]+\/attachments\/[^/]+$/) && method === 'PATCH') {
+    const [, , id, , attId] = pathname.split('/');
+    const order = db.orders.find((o: any) => o.id === id);
+    const att = order?.attachments?.find((a: any) => a.id === attId);
+    if (att) {
+      const fd = body instanceof FormData ? body : null;
+      const file = fd?.get('file') as File | null;
+      if (file) {
+        att.storagePath = await fileToDataUrl(file);
+        att.fileName = file.name;
+        att.mimeType = file.type;
+        att.fileSize = file.size;
+      }
+      if (fd?.get('caption') != null) att.caption = String(fd.get('caption'));
+      saveDb(db);
+    }
+    return att as T;
+  }
+
+  if (pathname.match(/^\/orders\/[^/]+\/attachments\/[^/]+$/) && method === 'DELETE') {
+    const [, , id, , attId] = pathname.split('/');
+    const order = db.orders.find((o: any) => o.id === id);
+    if (order) {
+      order.attachments = (order.attachments || []).filter((a: any) => a.id !== attId);
+      saveDb(db);
+    }
+    return { ok: true } as T;
   }
 
   if (pathname.match(/^\/orders\/[^/]+\/comments$/) && method === 'POST') {
@@ -734,15 +847,129 @@ export async function demoApiRequest<T = any>(
     saveDb(db);
     return d as T;
   }
+  if (pathname.match(/^\/doctors\/[^/]+$/) && method === 'PATCH') {
+    const id = pathname.split('/')[2];
+    const d = db.doctors.find((x: any) => x.id === id);
+    if (d) Object.assign(d, body);
+    saveDb(db);
+    return d as T;
+  }
   if (pathname.match(/^\/doctors\/[^/]+$/) && method === 'GET') {
     const id = pathname.split('/')[2];
     const d = db.doctors.find((x: any) => x.id === id);
     if (!d) return null as T;
     const dOrders = db.orders.filter((o: any) => o.doctorId === id).map((o: any) => enrichOrder(db, o, currentRole.code, currentEmp.id));
     const dPays = db.payments.filter((p: any) => p.doctorId === id);
+    const attachments = db.mediaAttachments.filter((m: any) => m.entityType === 'doctor' && m.entityId === id);
     const totalOrdersAmount = roundMoney(dOrders.reduce((s: number, o: any) => s + (o.totalDoctorPrice || 0), 0));
     const totalPaid = roundMoney(dPays.reduce((s: number, p: any) => (p.kind === 'refund' ? s - p.amount : s + p.amount), 0));
-    return { ...d, orders: dOrders, payments: dPays, totalOrdersAmount, totalPaid, debt: roundMoney(totalOrdersAmount - totalPaid) } as T;
+    return { ...d, attachments, orders: dOrders, payments: dPays, totalOrdersAmount, totalPaid, debt: roundMoney(totalOrdersAmount - totalPaid) } as T;
+  }
+
+  // PATIENTS
+  if (pathname === '/patients' && method === 'GET') {
+    const q = (params.get('search') || '').toLowerCase();
+    const docFilter = params.get('doctorId');
+    return db.patients
+      .filter((p: any) => {
+        if (docFilter && docFilter !== 'all' && p.doctorId !== docFilter) return false;
+        if (!q) return true;
+        return p.fullName.toLowerCase().includes(q) || (p.phone || '').toLowerCase().includes(q);
+      })
+      .map((p: any) => {
+        const pOrders = db.orders.filter((o: any) => o.patientId === p.id || o.patientName.toLowerCase() === p.fullName.toLowerCase());
+        return {
+          ...p,
+          doctor: db.doctors.find((d: any) => d.id === p.doctorId) || null,
+          ordersCount: pOrders.length,
+          photosCount: db.mediaAttachments.filter((m: any) => m.entityType === 'patient' && m.entityId === p.id).length,
+          lastOrder: pOrders[0] ? { id: pOrders[0].id, orderNumber: pOrders[0].orderNumber, createdAt: pOrders[0].createdAt, status: db.statuses.find((s: any) => s.id === pOrders[0].statusId) } : null,
+        };
+      }) as T;
+  }
+  if (pathname === '/patients' && method === 'POST') {
+    const p = { id: uid(), ...body, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    db.patients.unshift(p);
+    saveDb(db);
+    return p as T;
+  }
+  if (pathname.match(/^\/patients\/[^/]+$/) && method === 'GET') {
+    const id = pathname.split('/')[2];
+    const p = db.patients.find((x: any) => x.id === id);
+    if (!p) return null as T;
+    const pOrders = db.orders.filter((o: any) => o.patientId === id || o.patientName.toLowerCase() === p.fullName.toLowerCase()).map((o: any) => enrichOrder(db, o, currentRole.code, currentEmp.id));
+    const attachments = db.mediaAttachments.filter((m: any) => m.entityType === 'patient' && m.entityId === id);
+    return { ...p, doctor: db.doctors.find((d: any) => d.id === p.doctorId) || null, orders: pOrders, attachments } as T;
+  }
+  if (pathname.match(/^\/patients\/[^/]+$/) && method === 'PATCH') {
+    const id = pathname.split('/')[2];
+    const p = db.patients.find((x: any) => x.id === id);
+    if (p) Object.assign(p, body, { updatedAt: new Date().toISOString() });
+    saveDb(db);
+    return p as T;
+  }
+  if (pathname.match(/^\/patients\/[^/]+$/) && method === 'DELETE') {
+    const id = pathname.split('/')[2];
+    db.patients = db.patients.filter((x: any) => x.id !== id);
+    saveDb(db);
+    return { ok: true } as T;
+  }
+
+  // UNIVERSAL MEDIA
+  if (pathname === '/media' && method === 'GET') {
+    const et = params.get('entityType');
+    const eid = params.get('entityId');
+    return db.mediaAttachments.filter((m: any) => m.entityType === et && m.entityId === eid) as T;
+  }
+  if (pathname === '/media/upload' && method === 'POST') {
+    const fd = body instanceof FormData ? body : null;
+    const file = fd?.get('file') as File | null;
+    const storagePath = file ? await fileToDataUrl(file) : '';
+    const m = {
+      id: uid(),
+      entityType: String(fd?.get('entityType') || 'patient'),
+      entityId: String(fd?.get('entityId') || ''),
+      fileName: file?.name || 'photo.jpg',
+      mimeType: file?.type || 'image/jpeg',
+      fileSize: file?.size || 0,
+      storagePath,
+      kind: String(fd?.get('kind') || 'photo'),
+      caption: fd?.get('caption') ? String(fd.get('caption')) : null,
+      createdAt: new Date().toISOString(),
+    };
+    db.mediaAttachments.unshift(m);
+    if (fd?.get('setAsAvatar') === 'true') {
+      if (m.entityType === 'patient') {
+        const p = db.patients.find((x: any) => x.id === m.entityId);
+        if (p) p.avatarUrl = storagePath;
+      } else if (m.entityType === 'doctor') {
+        const d = db.doctors.find((x: any) => x.id === m.entityId);
+        if (d) d.avatarUrl = storagePath;
+      }
+    }
+    saveDb(db);
+    return m as T;
+  }
+  if (pathname.match(/^\/media\/[^/]+$/) && method === 'PATCH') {
+    const id = pathname.split('/')[2];
+    const m = db.mediaAttachments.find((x: any) => x.id === id);
+    if (m) {
+      const fd = body instanceof FormData ? body : null;
+      const file = fd?.get('file') as File | null;
+      if (file) {
+        m.storagePath = await fileToDataUrl(file);
+        m.fileName = file.name;
+      }
+      if (fd?.get('caption') != null) m.caption = String(fd.get('caption'));
+      saveDb(db);
+    }
+    return m as T;
+  }
+  if (pathname.match(/^\/media\/[^/]+$/) && method === 'DELETE') {
+    const id = pathname.split('/')[2];
+    db.mediaAttachments = db.mediaAttachments.filter((x: any) => x.id !== id);
+    saveDb(db);
+    return { ok: true } as T;
   }
 
   // EMPLOYEES
@@ -763,6 +990,43 @@ export async function demoApiRequest<T = any>(
         payroll: { periodAccrued: totalAccrued, totalAccrued, totalPaidOut, balanceOwed: roundMoney(totalAccrued - totalPaidOut) },
       };
     }) as T;
+  }
+  if (pathname === '/employees' && method === 'POST') {
+    const emp = {
+      id: uid(),
+      userId: uid(),
+      roleId: body.roleId || 'role-tech',
+      position: body.position || 'Зубний технік',
+      status: body.status || 'active',
+      salaryConfig: body.salaryConfig || { mode: 'piecework', percent: 35, fixedMonthly: 0 },
+      user: {
+        id: uid(),
+        login: body.login || `tech_${Date.now().toString(36)}`,
+        email: body.email || '',
+        fullName: body.fullName,
+        phone: body.phone || '',
+        language: 'uk',
+        isActive: true,
+      },
+    };
+    db.employees.push(emp);
+    saveDb(db);
+    return emp as T;
+  }
+  if (pathname.match(/^\/employees\/[^/]+$/) && method === 'PATCH') {
+    const id = pathname.split('/')[2];
+    const e = db.employees.find((x: any) => x.id === id);
+    if (e) {
+      if (body.fullName) e.user.fullName = body.fullName;
+      if (body.phone !== undefined) e.user.phone = body.phone;
+      if (body.email !== undefined) e.user.email = body.email;
+      if (body.position !== undefined) e.position = body.position;
+      if (body.roleId) e.roleId = body.roleId;
+      if (body.status) e.status = body.status;
+      if (body.salaryConfig) e.salaryConfig = body.salaryConfig;
+      saveDb(db);
+    }
+    return e as T;
   }
   if (pathname.match(/^\/employees\/[^/]+$/) && method === 'GET') {
     const id = pathname.split('/')[2];
@@ -903,6 +1167,7 @@ export async function demoApiRequest<T = any>(
     return {
       orders: db.orders.filter((o: any) => o.orderNumber.toLowerCase().includes(q) || o.patientName.toLowerCase().includes(q)).map((o: any) => enrichOrder(db, o, currentRole.code, currentEmp.id)),
       doctors: db.doctors.filter((d: any) => d.fullName.toLowerCase().includes(q)),
+      patients: db.patients.filter((p: any) => p.fullName.toLowerCase().includes(q) || (p.phone || '').toLowerCase().includes(q)),
       works: db.works.filter((w: any) => w.name.toLowerCase().includes(q)).map((w: any) => ({ ...w, categoryName: db.categories.find((c: any) => c.id === w.categoryId)?.name })),
       employees: db.employees.filter((e: any) => e.user.fullName.toLowerCase().includes(q)).map((e: any) => ({ id: e.id, fullName: e.user.fullName, position: e.position })),
       materials: db.materials.filter((m: any) => m.name.toLowerCase().includes(q)),

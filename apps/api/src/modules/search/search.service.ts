@@ -12,7 +12,7 @@ export class SearchService {
   async globalSearch(auth: AuthContext, q: string) {
     const query = (q || '').trim();
     if (!query) {
-      return { orders: [], doctors: [], works: [], employees: [], materials: [] };
+      return { orders: [], doctors: [], patients: [], works: [], employees: [], materials: [] };
     }
 
     const orderScope: any = { laboratoryId: auth.laboratoryId, deletedAt: null };
@@ -24,7 +24,7 @@ export class SearchService {
       }
     }
 
-    const [orders, doctors, works, employees, materials] = await Promise.all([
+    const [orders, doctors, patients, works, employees, materials] = await Promise.all([
       this.prisma.order.findMany({
         where: {
           ...orderScope,
@@ -56,6 +56,18 @@ export class SearchService {
             { phone: { contains: query, mode: 'insensitive' } },
           ],
         },
+        take: 6,
+      }),
+      this.prisma.patient.findMany({
+        where: {
+          laboratoryId: auth.laboratoryId,
+          deletedAt: null,
+          OR: [
+            { fullName: { contains: query, mode: 'insensitive' } },
+            { phone: { contains: query, mode: 'insensitive' } },
+          ],
+        },
+        include: { doctor: { select: { fullName: true } } },
         take: 6,
       }),
       this.prisma.workItem.findMany({
@@ -112,6 +124,12 @@ export class SearchService {
         fullName: d.fullName,
         clinicName: d.clinicName,
         phone: d.phone,
+      })),
+      patients: patients.map((p) => ({
+        id: p.id,
+        fullName: p.fullName,
+        phone: p.phone,
+        doctorName: p.doctor?.fullName || null,
       })),
       works: works.map((w) => ({
         id: w.id,

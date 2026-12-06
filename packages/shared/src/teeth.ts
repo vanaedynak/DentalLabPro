@@ -244,11 +244,82 @@ export function getSegmentTeeth(
   }
 }
 
-export const VITA_SHADES = [
+export const VITA_CLASSIC_SHADES = [
   'A1', 'A2', 'A3', 'A3.5', 'A4',
   'B1', 'B2', 'B3', 'B4',
   'C1', 'C2', 'C3', 'C4',
   'D2', 'D3', 'D4',
+] as const;
+
+export const VITA_SHADES = [
+  ...VITA_CLASSIC_SHADES,
   'BL1', 'BL2', 'BL3', 'BL4',
   'OM1', 'OM2', 'OM3',
 ] as const;
+
+export const VITA_SHADE_COLORS: Record<string, string> = {
+  A1: '#F7E7C8',
+  A2: '#F2D6A0',
+  A3: '#EAC176',
+  'A3.5': '#E1AE5A',
+  A4: '#CD9245',
+  B1: '#F8ECD4',
+  B2: '#F1D9A8',
+  B3: '#E8C57B',
+  B4: '#DEB05C',
+  C1: '#ECE0C1',
+  C2: '#DEC892',
+  C3: '#CFAF6B',
+  C4: '#B59049',
+  D2: '#F0DFB8',
+  D3: '#E4C788',
+  D4: '#D5B26B',
+  BL1: '#FDFBF7',
+  BL2: '#FAF6ED',
+  BL3: '#F6EFE0',
+  BL4: '#F1E6CE',
+  OM1: '#FEFEFC',
+  OM2: '#F9F6EE',
+  OM3: '#F2EAD8',
+};
+
+/**
+ * Formats an array of FDI tooth codes cleanly by quadrant ranges,
+ * e.g. ['11','12','13','14','15','16','17','18','21','22'] -> "11–18, 21–22"
+ */
+export function formatToothRanges(codes: string[]): string {
+  if (!codes || codes.length === 0) return '';
+  const unique = Array.from(new Set(codes.map(String))).filter((c) => /^\d{2}$/.test(c));
+  if (unique.length === 0) return codes.join(', ');
+
+  const byQuad = new Map<number, number[]>();
+  for (const code of unique) {
+    const q = Number(code[0]);
+    const n = Number(code);
+    if (!byQuad.has(q)) byQuad.set(q, []);
+    byQuad.get(q)!.push(n);
+  }
+
+  const quadOrder = [1, 2, 3, 4, 5, 6, 7, 8];
+  const parts: string[] = [];
+
+  for (const q of quadOrder) {
+    const nums = byQuad.get(q);
+    if (!nums || nums.length === 0) continue;
+    nums.sort((a, b) => a - b);
+    let start = nums[0];
+    let prev = nums[0];
+    for (let i = 1; i < nums.length; i++) {
+      if (nums[i] === prev + 1) {
+        prev = nums[i];
+      } else {
+        parts.push(start === prev ? `${start}` : `${start}–${prev}`);
+        start = nums[i];
+        prev = nums[i];
+      }
+    }
+    parts.push(start === prev ? `${start}` : `${start}–${prev}`);
+  }
+
+  return parts.join(', ');
+}

@@ -76,26 +76,26 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-12 bg-[#F6F8FB] dark:bg-[#0B1120]">
+    <div className="min-h-screen grid lg:grid-cols-12 app-canvas">
       {/* Left Brand Showcase */}
-      <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-gradient-to-br from-slate-900 via-teal-950 to-slate-950 text-white p-12 flex-col justify-between">
-        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-teal-500/20 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-blue-500/20 blur-3xl pointer-events-none" />
+      <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-gradient-to-br from-[#162440] via-[#243B64] to-[#0F172A] text-white p-12 flex-col justify-between">
+        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-blue-500/20 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-indigo-500/20 blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-teal-500 text-white flex items-center justify-center font-display font-extrabold text-lg shadow-lg shadow-teal-500/30">
+          <div className="w-11 h-11 rounded-2xl bg-blue-500 text-white flex items-center justify-center font-display font-extrabold text-lg shadow-lg shadow-blue-500/30">
             DL
           </div>
           <div>
             <div className="font-display font-extrabold text-xl tracking-tight">
-              DentalLab <span className="text-teal-400">PRO</span>
+              DentalLab <span className="text-blue-400">PRO</span>
             </div>
-            <div className="text-xs text-slate-400">Commercial Dental Laboratory ERP</div>
+            <div className="text-xs text-slate-300/75">Commercial Dental Laboratory ERP</div>
           </div>
         </div>
 
         <div className="relative z-10 max-w-xl space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/15 border border-teal-400/25 text-teal-300 text-xs font-semibold">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/25 text-blue-200 text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" /> Синхронізація в реальному часі + Офлайн-режим
           </div>
           <h1 className="font-display font-extrabold text-4xl xl:text-5xl leading-tight tracking-tight">

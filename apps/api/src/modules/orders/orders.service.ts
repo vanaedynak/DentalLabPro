@@ -218,7 +218,8 @@ export class OrdersService {
     const orders = await this.prisma.order.findMany({
       where,
       include: {
-        doctor: { select: { id: true, fullName: true, clinicName: true, phone: true } },
+        doctor: { select: { id: true, fullName: true, clinicName: true, phone: true, avatarUrl: true } },
+        patient: { select: { id: true, fullName: true, phone: true, age: true, avatarUrl: true } },
         technician: { include: { user: { select: { id: true, fullName: true } } } },
         status: true,
         teeth: true,
@@ -241,6 +242,7 @@ export class OrdersService {
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
       include: {
         doctor: true,
+        patient: true,
         technician: { include: { user: { select: { id: true, fullName: true, phone: true } } } },
         status: true,
         teeth: { orderBy: { toothCode: 'asc' } },
@@ -351,6 +353,34 @@ export class OrdersService {
     const orderId = newId();
     const teethInput: any[] = Array.isArray(body.teeth) ? body.teeth : [];
 
+    // Resolve or auto-create Patient CRM record so duplicates are avoided
+    let resolvedPatientId: string | null = body.patientId || null;
+    if (!resolvedPatientId && body.patientName?.trim()) {
+      const existingPatient = await this.prisma.patient.findFirst({
+        where: {
+          laboratoryId: auth.laboratoryId,
+          deletedAt: null,
+          fullName: { equals: body.patientName.trim(), mode: 'insensitive' },
+        },
+      });
+      if (existingPatient) {
+        resolvedPatientId = existingPatient.id;
+      } else {
+        const createdPatient = await this.prisma.patient.create({
+          data: {
+            id: newId(),
+            laboratoryId: auth.laboratoryId,
+            doctorId,
+            fullName: body.patientName.trim(),
+            age: body.patientAge ? Number(body.patientAge) : null,
+            gender: body.patientGender || null,
+            defaultShade: body.toothShade || null,
+          },
+        });
+        resolvedPatientId = createdPatient.id;
+      }
+    }
+
     await this.prisma.$transaction(async (tx) => {
       await tx.order.create({
         data: {
@@ -358,6 +388,7 @@ export class OrdersService {
           laboratoryId: auth.laboratoryId,
           orderNumber,
           doctorId,
+          patientId: resolvedPatientId,
           patientName: body.patientName.trim(),
           patientAge: body.patientAge ? Number(body.patientAge) : null,
           patientGender: body.patientGender || null,
@@ -597,6 +628,7 @@ export class OrdersService {
         where: { id },
         data: {
           doctorId,
+          ...(body.patientId !== undefined ? { patientId: body.patientId || null } : {}),
           ...(body.patientName ? { patientName: body.patientName.trim() } : {}),
           ...(body.patientAge !== undefined ? { patientAge: body.patientAge ? Number(body.patientAge) : null } : {}),
           ...(body.patientGender !== undefined ? { patientGender: body.patientGender } : {}),
@@ -852,7 +884,13 @@ export class OrdersService {
     return { ok: true };
   }
 
-  async addAttachment(auth: AuthContext, orderId: string, file: Express.Multer.File) {
+  async addAttachment(
+    auth: AuthContext,
+    orderId: string,
+    file: Express.Multer.File,
+    body?: { category?: string; commentId?: string; orderItemId?: string; caption?: string },
+  ) {
+    if (!file) throw new BadRequestException('Файл не передано');
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, laboratoryId: auth.laboratoryId, deletedAt: null },
     });
@@ -867,11 +905,19 @@ export class OrdersService {
           ? 'document'
           : 'other';
 
+    const category = body?.category && ['order', 'completed_work', 'comment'].includes(body.category)
+      ? body.category
+      : 'order';
+
     const created = await this.prisma.orderAttachment.create({
       data: {
         id: newId(),
         orderId,
         uploadedById: auth.userId,
+        commentId: body?.commentId || null,
+        orderItemId: body?.orderItemId || null,
+        category,
+        caption: body?.caption?.trim() || null,
         fileName: file.originalname,
         mimeType: file.mimetype || 'application/octet-stream',
         fileSize: file.size,
@@ -887,11 +933,46 @@ export class OrdersService {
         orderId,
         actorId: auth.userId,
         action: 'ATTACHMENT_ADDED',
-        changesJson: { fileName: file.originalname, kind },
+        changesJson: { fileName: file.originalname, kind, category },
       },
     });
     this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.ORDER_UPDATED, { id: orderId });
     return created;
+  }
+
+  async replaceAttachment(
+    auth: AuthContext,
+    orderId: string,
+    attachmentId: string,
+    file?: Express.Multer.File,
+    body?: { caption?: string; category?: string },
+  ) {
+    const existing = await this.prisma.orderAttachment.findFirst({
+      where: { id: attachmentId, orderId },
+    });
+    if (!existing) throw new NotFoundException('Вкладення не знайдено');
+
+    const updated = await this.prisma.orderAttachment.update({
+      where: { id: attachmentId },
+      data: {
+        ...(file
+          ? {
+              fileName: file.originalname,
+              mimeType: file.mimetype || existing.mimeType,
+              fileSize: file.size,
+              storagePath: `/uploads/orders/${file.filename}`,
+            }
+          : {}),
+        ...(body?.caption !== undefined ? { caption: body.caption?.trim() || null } : {}),
+        ...(body?.category && ['order', 'completed_work', 'comment'].includes(body.category)
+          ? { category: body.category }
+          : {}),
+      },
+      include: { uploadedBy: { select: { id: true, fullName: true } } },
+    });
+
+    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.ORDER_UPDATED, { id: orderId });
+    return updated;
   }
 
   async deleteAttachment(auth: AuthContext, orderId: string, attachmentId: string) {

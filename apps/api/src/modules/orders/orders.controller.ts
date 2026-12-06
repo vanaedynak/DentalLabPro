@@ -125,8 +125,27 @@ export class OrdersController {
     @CurrentAuth() auth: AuthContext,
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File,
+    @Body() body: any,
   ) {
-    return this.service.addAttachment(auth, id, file);
+    return this.service.addAttachment(auth, id, file, body);
+  }
+
+  @Patch(':id/attachments/:attId')
+  @RequirePermissions(PERMISSIONS.ORDERS_UPLOAD_FILES)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: attachmentStorage,
+      limits: { fileSize: 50 * 1024 * 1024 },
+    }),
+  )
+  replaceAttachment(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Param('attId') attId: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: any,
+  ) {
+    return this.service.replaceAttachment(auth, id, attId, file, body);
   }
 
   @Delete(':id/attachments/:attId')
