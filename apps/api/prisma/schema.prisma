@@ -1,0 +1,837 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// 1. CORE, MULTI-LABORATORY, USERS & RBAC
+// ============================================================================
+
+model Laboratory {
+  id              String   @id @default(uuid()) @db.Uuid
+  name            String
+  slug            String   @unique
+  logoUrl         String?  @map("logo_url")
+  address         String?
+  phone           String?
+  email           String?
+  requisitesJson  Json     @default("{}") @map("requisites_json")
+  defaultCurrency String   @default("UAH") @map("default_currency")
+  timezone        String   @default("Europe/Kyiv")
+  settingsJson    Json     @default("{}") @map("settings_json")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roles                 Role[]
+  members               LaboratoryMember[]
+  doctors               Doctor[]
+  workCategories        WorkCategory[]
+  workItems             WorkItem[]
+  doctorPriceOverrides  DoctorPriceOverride[]
+  techRateOverrides     TechnicianRateOverride[]
+  priceChangeHistory    PriceChangeHistory[]
+  calculationRules      CalculationRule[]
+  orderStatuses         OrderStatus[]
+  orderTemplates        OrderTemplate[]
+  orders                Order[]
+  doctorPayments        DoctorPayment[]
+  labExpenses           LabExpense[]
+  salaryAccruals        SalaryAccrual[]
+  salaryPayouts         SalaryPayout[]
+  materialCategories    MaterialCategory[]
+  materials             Material[]
+  materialMovements     MaterialMovement[]
+  userPreferences       UserPreference[]
+  savedFilters          SavedFilter[]
+  documentTemplates     DocumentTemplate[]
+  notifications         Notification[]
+  backupRecords         BackupRecord[]
+  auditLogs             AuditLog[]
+
+  @@map("laboratories")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  login        String    @unique
+  passwordHash String    @map("password_hash")
+  fullName     String    @map("full_name")
+  phone        String?
+  avatarUrl    String?   @map("avatar_url")
+  language     String    @default("uk")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships        LaboratoryMember[]
+  doctorProfiles     Doctor[]
+  refreshTokens      RefreshToken[]
+  preferences        UserPreference[]
+  savedFilters       SavedFilter[]
+  notifications      Notification[]
+  uploadedFiles      OrderAttachment[]
+  orderComments      OrderComment[]
+  orderHistories     OrderHistory[]
+  priceChanges       PriceChangeHistory[]
+  createdPayments    DoctorPayment[]
+  createdExpenses    LabExpense[]
+  createdAccruals    SalaryAccrual[]
+  createdPayouts     SalaryPayout[]
+  materialMovements  MaterialMovement[]
+  backupsCreated     BackupRecord[]
+  auditLogs          AuditLog[]
+
+  @@map("users")
+}
+
+model Role {
+  id              String   @id @default(uuid()) @db.Uuid
+  laboratoryId    String   @map("laboratory_id") @db.Uuid
+  code            String
+  name            String
+  description     String?
+  isSystem        Boolean  @default(false) @map("is_system")
+  permissionsJson Json     @default("[]") @map("permissions_json")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory Laboratory         @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  members    LaboratoryMember[]
+
+  @@unique([laboratoryId, code])
+  @@index([laboratoryId])
+  @@map("roles")
+}
+
+model LaboratoryMember {
+  id                    String    @id @default(uuid()) @db.Uuid
+  laboratoryId          String    @map("laboratory_id") @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  roleId                String    @map("role_id") @db.Uuid
+  position              String?
+  status                String    @default("active") // active | inactive | vacation
+  customPermissionsJson Json      @default("{}") @map("custom_permissions_json")
+  salaryConfigJson      Json      @default("{\"mode\":\"piecework\",\"percent\":35,\"fixedMonthly\":0}") @map("salary_config_json")
+  notes                 String?
+  joinedAt              DateTime  @default(now()) @map("joined_at") @db.Timestamptz(3)
+  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory        Laboratory               @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  user              User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role              Role                     @relation(fields: [roleId], references: [id])
+  assignedOrders    Order[]                  @relation("OrderTechnician")
+  assignedItems     OrderItem[]              @relation("OrderItemTechnician")
+  rateOverrides     TechnicianRateOverride[]
+  salaryAccruals    SalaryAccrual[]
+  salaryPayouts     SalaryPayout[]
+
+  @@unique([laboratoryId, userId])
+  @@index([laboratoryId])
+  @@index([userId])
+  @@index([roleId])
+  @@map("laboratory_members")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  deviceName String?   @map("device_name")
+  platform   String    @default("web") // web | windows | android
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ============================================================================
+// 2. DOCTORS / CLINICS CRM
+// ============================================================================
+
+model Doctor {
+  id                 String    @id @default(uuid()) @db.Uuid
+  laboratoryId       String    @map("laboratory_id") @db.Uuid
+  userId             String?   @map("user_id") @db.Uuid
+  fullName           String    @map("full_name")
+  clinicName         String?   @map("clinic_name")
+  phone              String?
+  email              String?
+  address            String?
+  notes              String?
+  defaultDiscountPct Decimal   @default(0) @map("default_discount_pct") @db.Decimal(5, 2)
+  creditLimit        Decimal?  @map("credit_limit") @db.Decimal(12, 2)
+  isActive           Boolean   @default(true) @map("is_active")
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory     Laboratory            @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  user           User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  orders         Order[]
+  payments       DoctorPayment[]
+  priceOverrides DoctorPriceOverride[]
+
+  @@index([laboratoryId])
+  @@index([userId])
+  @@index([laboratoryId, fullName])
+  @@map("doctors")
+}
+
+// ============================================================================
+// 3. WORK CATALOG, INDEPENDENT PRICING & FORMULA ENGINE
+// ============================================================================
+
+model WorkCategory {
+  id           String   @id @default(uuid()) @db.Uuid
+  laboratoryId String   @map("laboratory_id") @db.Uuid
+  name         String
+  color        String   @default("#0D9488")
+  sortOrder    Int      @default(0) @map("sort_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  workItems  WorkItem[]
+
+  @@index([laboratoryId, sortOrder])
+  @@map("work_categories")
+}
+
+model WorkItem {
+  id             String    @id @default(uuid()) @db.Uuid
+  laboratoryId   String    @map("laboratory_id") @db.Uuid
+  categoryId     String    @map("category_id") @db.Uuid
+  code           String?
+  name           String
+  description    String?
+  unit           String    @default("tooth") // tooth | unit | jaw | piece | hour
+  doctorPrice    Decimal   @map("doctor_price") @db.Decimal(12, 2)
+  technicianPay  Decimal   @map("technician_pay") @db.Decimal(12, 2)
+  materialCost   Decimal   @default(0) @map("material_cost") @db.Decimal(12, 2)
+  estimatedHours Decimal   @default(2) @map("estimated_hours") @db.Decimal(6, 2)
+  defaultColor   String    @default("#0D9488") @map("default_color")
+  metadataJson   Json      @default("{}") @map("metadata_json")
+  sortOrder      Int       @default(0) @map("sort_order")
+  isActive       Boolean   @default(true) @map("is_active")
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory      Laboratory               @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  category        WorkCategory             @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  doctorOverrides DoctorPriceOverride[]
+  techOverrides   TechnicianRateOverride[]
+  orderItems      OrderItem[]
+  materialLinks   WorkItemMaterial[]
+
+  @@index([laboratoryId])
+  @@index([categoryId])
+  @@map("work_items")
+}
+
+model DoctorPriceOverride {
+  id            String   @id @default(uuid()) @db.Uuid
+  laboratoryId  String   @map("laboratory_id") @db.Uuid
+  doctorId      String   @map("doctor_id") @db.Uuid
+  workItemId    String   @map("work_item_id") @db.Uuid
+  customPrice   Decimal? @map("custom_price") @db.Decimal(12, 2)
+  discountPct   Decimal? @map("discount_pct") @db.Decimal(5, 2)
+  effectiveFrom DateTime @default(now()) @map("effective_from") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  doctor     Doctor     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  workItem   WorkItem   @relation(fields: [workItemId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, workItemId])
+  @@index([laboratoryId])
+  @@index([doctorId])
+  @@index([workItemId])
+  @@map("doctor_price_overrides")
+}
+
+model TechnicianRateOverride {
+  id            String   @id @default(uuid()) @db.Uuid
+  laboratoryId  String   @map("laboratory_id") @db.Uuid
+  memberId      String   @map("member_id") @db.Uuid
+  workItemId    String   @map("work_item_id") @db.Uuid
+  payType       String   @default("fixed") @map("pay_type") // fixed | percent
+  value         Decimal  @db.Decimal(12, 2)
+  effectiveFrom DateTime @default(now()) @map("effective_from") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory Laboratory       @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  member     LaboratoryMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  workItem   WorkItem         @relation(fields: [workItemId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, workItemId])
+  @@index([laboratoryId])
+  @@index([memberId])
+  @@index([workItemId])
+  @@map("technician_rate_overrides")
+}
+
+model PriceChangeHistory {
+  id           String   @id @default(uuid()) @db.Uuid
+  laboratoryId String   @map("laboratory_id") @db.Uuid
+  entityType   String   @map("entity_type") // work_item | doctor_override | tech_override
+  entityId     String   @map("entity_id") @db.Uuid
+  fieldName    String   @map("field_name")
+  oldValue     Decimal  @map("old_value") @db.Decimal(12, 2)
+  newValue     Decimal  @map("new_value") @db.Decimal(12, 2)
+  reason       String?
+  changedById  String?  @map("changed_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  changedBy  User?      @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([laboratoryId, createdAt])
+  @@index([entityId])
+  @@index([changedById])
+  @@map("price_change_history")
+}
+
+model CalculationRule {
+  id                String   @id @default(uuid()) @db.Uuid
+  laboratoryId      String   @map("laboratory_id") @db.Uuid
+  name              String
+  description       String?
+  scope             String   // ITEM_DOCTOR_PRICE | ITEM_TECH_PAY | ITEM_MATERIAL_COST | ORDER_DOCTOR_TOTAL | ORDER_TECH_TOTAL
+  priority          Int      @default(10)
+  isActive          Boolean  @default(true) @map("is_active")
+  conditionsJson    Json     @default("{}") @map("conditions_json")
+  actionType        String   @map("action_type") // SET_FIXED | ADD_FIXED | ADD_PERCENT | MULTIPLY | EXPRESSION
+  value             Decimal  @default(0) @db.Decimal(12, 2)
+  formulaExpression String?  @map("formula_expression")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  @@index([laboratoryId, isActive, priority])
+  @@map("calculation_rules")
+}
+
+// ============================================================================
+// 4. ORDERS (НАРЯДИ), WORKFLOW STATUSES & DENTAL CHART
+// ============================================================================
+
+model OrderStatus {
+  id                     String   @id @default(uuid()) @db.Uuid
+  laboratoryId           String   @map("laboratory_id") @db.Uuid
+  code                   String
+  name                   String
+  color                  String   @default("#3B82F6")
+  sortOrder              Int      @default(0) @map("sort_order")
+  isInitial              Boolean  @default(false) @map("is_initial")
+  isFinal                Boolean  @default(false) @map("is_final")
+  isCancelled            Boolean  @default(false) @map("is_cancelled")
+  triggersPayrollAccrual Boolean  @default(false) @map("triggers_payroll_accrual")
+  allowedNextIdsJson     Json     @default("[]") @map("allowed_next_ids_json")
+  notifyRolesJson        Json     @default("[]") @map("notify_roles_json")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  orders     Order[]
+
+  @@unique([laboratoryId, code])
+  @@index([laboratoryId, sortOrder])
+  @@map("order_statuses")
+}
+
+model OrderTemplate {
+  id             String   @id @default(uuid()) @db.Uuid
+  laboratoryId   String   @map("laboratory_id") @db.Uuid
+  name           String
+  description    String?
+  defaultPriority String  @default("normal") @map("default_priority")
+  defaultDueDays Int      @default(5) @map("default_due_days")
+  itemsJson      Json     @default("[]") @map("items_json")
+  teethJson      Json     @default("[]") @map("teeth_json")
+  notes          String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  @@index([laboratoryId])
+  @@map("order_templates")
+}
+
+model Order {
+  id                String    @id @default(uuid()) @db.Uuid
+  laboratoryId      String    @map("laboratory_id") @db.Uuid
+  orderNumber       String    @map("order_number")
+  doctorId          String    @map("doctor_id") @db.Uuid
+  patientName       String    @map("patient_name")
+  patientAge        Int?      @map("patient_age")
+  patientGender     String?   @map("patient_gender")
+  toothShade        String?   @map("tooth_shade")
+  technicianId      String?   @map("technician_id") @db.Uuid
+  statusId          String    @map("status_id") @db.Uuid
+  priority          String    @default("normal") // low | normal | high | urgent
+  dueDate           DateTime  @map("due_date") @db.Timestamptz(3)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(3)
+  deliveredAt       DateTime? @map("delivered_at") @db.Timestamptz(3)
+  comment           String?
+  currency          String    @default("UAH")
+  totalDoctorPrice  Decimal   @default(0) @map("total_doctor_price") @db.Decimal(12, 2)
+  totalTechPay      Decimal   @default(0) @map("total_tech_pay") @db.Decimal(12, 2)
+  totalMaterialCost Decimal   @default(0) @map("total_material_cost") @db.Decimal(12, 2)
+  labProfit         Decimal   @default(0) @map("lab_profit") @db.Decimal(12, 2)
+  paidAmount        Decimal   @default(0) @map("paid_amount") @db.Decimal(12, 2)
+  paymentStatus     String    @default("unpaid") @map("payment_status") // unpaid | partial | paid | overpaid
+  appliedRulesJson  Json      @default("[]") @map("applied_rules_json")
+  isLocked          Boolean   @default(false) @map("is_locked")
+  payrollAccrued    Boolean   @default(false) @map("payroll_accrued")
+  inventoryConsumed Boolean   @default(false) @map("inventory_consumed")
+  version           Int       @default(1)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory        Laboratory         @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  doctor            Doctor             @relation(fields: [doctorId], references: [id])
+  technician        LaboratoryMember?  @relation("OrderTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  status            OrderStatus        @relation(fields: [statusId], references: [id])
+  teeth             OrderTooth[]
+  items             OrderItem[]
+  attachments       OrderAttachment[]
+  comments          OrderComment[]
+  history           OrderHistory[]
+  payments          DoctorPayment[]
+  salaryAccruals    SalaryAccrual[]
+  materialMovements MaterialMovement[]
+
+  @@unique([laboratoryId, orderNumber])
+  @@index([laboratoryId, statusId, dueDate])
+  @@index([laboratoryId, doctorId, createdAt])
+  @@index([laboratoryId, technicianId, statusId])
+  @@index([laboratoryId, createdAt])
+  @@index([doctorId])
+  @@index([technicianId])
+  @@index([statusId])
+  @@map("orders")
+}
+
+model OrderTooth {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  toothCode String   @map("tooth_code") // FDI 11..48, 51..85
+  dentition String   @default("permanent") // permanent | primary
+  state     String   @default("present") // present | missing | abutment | pontic | implant | root
+  colorHex  String?  @map("color_hex")
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, toothCode])
+  @@index([orderId])
+  @@index([toothCode])
+  @@map("order_teeth")
+}
+
+model OrderItem {
+  id                   String   @id @default(uuid()) @db.Uuid
+  orderId              String   @map("order_id") @db.Uuid
+  workItemId           String?  @map("work_item_id") @db.Uuid
+  titleSnapshot        String   @map("title_snapshot")
+  unit                 String   @default("tooth")
+  quantity             Decimal  @default(1) @db.Decimal(10, 2)
+  toothCodesJson       Json     @default("[]") @map("tooth_codes_json")
+  unitDoctorPrice      Decimal  @map("unit_doctor_price") @db.Decimal(12, 2)
+  unitTechPay          Decimal  @map("unit_tech_pay") @db.Decimal(12, 2)
+  unitMaterialCost     Decimal  @default(0) @map("unit_material_cost") @db.Decimal(12, 2)
+  isManualPrice        Boolean  @default(false) @map("is_manual_price")
+  appliedRulesJson     Json     @default("[]") @map("applied_rules_json")
+  lineDoctorTotal      Decimal  @map("line_doctor_total") @db.Decimal(12, 2)
+  lineTechTotal        Decimal  @map("line_tech_total") @db.Decimal(12, 2)
+  lineMaterialTotal    Decimal  @default(0) @map("line_material_total") @db.Decimal(12, 2)
+  lineLabProfit        Decimal  @default(0) @map("line_lab_profit") @db.Decimal(12, 2)
+  assignedTechnicianId String?  @map("assigned_technician_id") @db.Uuid
+  notes                String?
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order              Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  workItem           WorkItem?         @relation(fields: [workItemId], references: [id], onDelete: SetNull)
+  assignedTechnician LaboratoryMember? @relation("OrderItemTechnician", fields: [assignedTechnicianId], references: [id], onDelete: SetNull)
+  salaryAccruals     SalaryAccrual[]
+
+  @@index([orderId])
+  @@index([workItemId])
+  @@index([assignedTechnicianId])
+  @@map("order_items")
+}
+
+model OrderAttachment {
+  id           String   @id @default(uuid()) @db.Uuid
+  orderId      String   @map("order_id") @db.Uuid
+  uploadedById String?  @map("uploaded_by_id") @db.Uuid
+  fileName     String   @map("file_name")
+  mimeType     String   @map("mime_type")
+  fileSize     Int      @map("file_size")
+  storagePath  String   @map("storage_path")
+  kind         String   @default("photo") // photo | stl | document | other
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([uploadedById])
+  @@map("order_attachments")
+}
+
+model OrderComment {
+  id         String   @id @default(uuid()) @db.Uuid
+  orderId    String   @map("order_id") @db.Uuid
+  authorId   String   @map("author_id") @db.Uuid
+  body       String
+  isInternal Boolean  @default(false) @map("is_internal")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order  Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  author User  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@index([authorId])
+  @@map("order_comments")
+}
+
+model OrderHistory {
+  id          String   @id @default(uuid()) @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  actorId     String?  @map("actor_id") @db.Uuid
+  action      String
+  changesJson Json     @default("{}") @map("changes_json")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@index([actorId])
+  @@map("order_history")
+}
+
+// ============================================================================
+// 5. FINANCE, ACCOUNTING & PAYROLL (STRICT ACCRUAL VS CASH SEPARATION)
+// ============================================================================
+
+model DoctorPayment {
+  id            String   @id @default(uuid()) @db.Uuid
+  laboratoryId  String   @map("laboratory_id") @db.Uuid
+  doctorId      String   @map("doctor_id") @db.Uuid
+  orderId       String?  @map("order_id") @db.Uuid
+  amount        Decimal  @db.Decimal(12, 2)
+  currency      String   @default("UAH")
+  paymentMethod String   @default("cash") @map("payment_method") // cash | card | bank_transfer | other
+  kind          String   @default("payment") // payment | prepayment | refund
+  paidAt        DateTime @default(now()) @map("paid_at") @db.Timestamptz(3)
+  comment       String?
+  createdById   String?  @map("created_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  doctor     Doctor     @relation(fields: [doctorId], references: [id])
+  order      Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdBy  User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([laboratoryId, paidAt])
+  @@index([doctorId])
+  @@index([orderId])
+  @@index([createdById])
+  @@map("doctor_payments")
+}
+
+model LabExpense {
+  id            String   @id @default(uuid()) @db.Uuid
+  laboratoryId  String   @map("laboratory_id") @db.Uuid
+  category      String   // materials | rent | utilities | equipment | logistics | marketing | taxes | other
+  title         String
+  amount        Decimal  @db.Decimal(12, 2)
+  currency      String   @default("UAH")
+  paymentMethod String   @default("bank_transfer") @map("payment_method")
+  expenseDate   DateTime @default(now()) @map("expense_date") @db.Timestamptz(3)
+  supplier      String?
+  comment       String?
+  createdById   String?  @map("created_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  createdBy  User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([laboratoryId, expenseDate])
+  @@index([createdById])
+  @@map("lab_expenses")
+}
+
+model SalaryAccrual {
+  id           String   @id @default(uuid()) @db.Uuid
+  laboratoryId String   @map("laboratory_id") @db.Uuid
+  memberId     String   @map("member_id") @db.Uuid
+  orderId      String?  @map("order_id") @db.Uuid
+  orderItemId  String?  @map("order_item_id") @db.Uuid
+  kind         String   // piecework | percent | fixed_base | bonus | deduction | manual_adjustment
+  amount       Decimal  @db.Decimal(12, 2)
+  periodKey    String   @map("period_key") // e.g. 2026-12
+  description  String?
+  createdById  String?  @map("created_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory       @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  member     LaboratoryMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  order      Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderItem  OrderItem?       @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  createdBy  User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([laboratoryId, periodKey])
+  @@index([memberId, createdAt])
+  @@index([orderId])
+  @@index([orderItemId])
+  @@index([createdById])
+  @@map("salary_accruals")
+}
+
+model SalaryPayout {
+  id            String   @id @default(uuid()) @db.Uuid
+  laboratoryId  String   @map("laboratory_id") @db.Uuid
+  memberId      String   @map("member_id") @db.Uuid
+  amount        Decimal  @db.Decimal(12, 2)
+  currency      String   @default("UAH")
+  kind          String   @default("salary") // salary | advance | bonus
+  paymentMethod String   @default("cash") @map("payment_method")
+  paidAt        DateTime @default(now()) @map("paid_at") @db.Timestamptz(3)
+  comment       String?
+  createdById   String?  @map("created_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory       @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  member     LaboratoryMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  createdBy  User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([laboratoryId, paidAt])
+  @@index([memberId])
+  @@index([createdById])
+  @@map("salary_payouts")
+}
+
+// ============================================================================
+// 6. WAREHOUSE & MATERIALS
+// ============================================================================
+
+model MaterialCategory {
+  id           String   @id @default(uuid()) @db.Uuid
+  laboratoryId String   @map("laboratory_id") @db.Uuid
+  name         String
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  materials  Material[]
+
+  @@index([laboratoryId, sortOrder])
+  @@map("material_categories")
+}
+
+model Material {
+  id             String    @id @default(uuid()) @db.Uuid
+  laboratoryId   String    @map("laboratory_id") @db.Uuid
+  categoryId     String?   @map("category_id") @db.Uuid
+  name           String
+  manufacturer   String?
+  sku            String?
+  unit           String    @default("g") // g | ml | pcs | disc | pack
+  quantityOnHand Decimal   @default(0) @map("quantity_on_hand") @db.Decimal(12, 3)
+  minQuantity    Decimal   @default(0) @map("min_quantity") @db.Decimal(12, 3)
+  purchasePrice  Decimal   @default(0) @map("purchase_price") @db.Decimal(12, 2)
+  currency       String    @default("UAH")
+  isActive       Boolean   @default(true) @map("is_active")
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory Laboratory         @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  category   MaterialCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  workLinks  WorkItemMaterial[]
+  movements  MaterialMovement[]
+
+  @@index([laboratoryId])
+  @@index([categoryId])
+  @@map("materials")
+}
+
+model WorkItemMaterial {
+  id              String  @id @default(uuid()) @db.Uuid
+  workItemId      String  @map("work_item_id") @db.Uuid
+  materialId      String  @map("material_id") @db.Uuid
+  quantityPerUnit Decimal @map("quantity_per_unit") @db.Decimal(12, 3)
+
+  workItem WorkItem @relation(fields: [workItemId], references: [id], onDelete: Cascade)
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([workItemId, materialId])
+  @@index([workItemId])
+  @@index([materialId])
+  @@map("work_item_materials")
+}
+
+model MaterialMovement {
+  id            String   @id @default(uuid()) @db.Uuid
+  laboratoryId  String   @map("laboratory_id") @db.Uuid
+  materialId    String   @map("material_id") @db.Uuid
+  orderId       String?  @map("order_id") @db.Uuid
+  type          String   // receipt | consumption | write_off | adjustment
+  quantityDelta Decimal  @map("quantity_delta") @db.Decimal(12, 3)
+  unitCost      Decimal  @default(0) @map("unit_cost") @db.Decimal(12, 2)
+  totalCost     Decimal  @default(0) @map("total_cost") @db.Decimal(12, 2)
+  note          String?
+  actorId       String?  @map("actor_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  material   Material   @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  order      Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  actor      User?      @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([laboratoryId, createdAt])
+  @@index([materialId])
+  @@index([orderId])
+  @@index([actorId])
+  @@map("material_movements")
+}
+
+// ============================================================================
+// 7. USER PREFERENCES, SAVED FILTERS, TEMPLATES, NOTIFICATIONS, BACKUPS, AUDIT
+// ============================================================================
+
+model UserPreference {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  laboratoryId    String   @map("laboratory_id") @db.Uuid
+  preferencesJson Json     @default("{}") @map("preferences_json")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, laboratoryId])
+  @@index([userId])
+  @@index([laboratoryId])
+  @@map("user_preferences")
+}
+
+model SavedFilter {
+  id           String   @id @default(uuid()) @db.Uuid
+  laboratoryId String   @map("laboratory_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  module       String   // orders | finance | doctors | inventory
+  name         String
+  filterJson   Json     @default("{}") @map("filter_json")
+  isShared     Boolean  @default(false) @map("is_shared")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([laboratoryId, module])
+  @@index([userId])
+  @@map("saved_filters")
+}
+
+model DocumentTemplate {
+  id           String   @id @default(uuid()) @db.Uuid
+  laboratoryId String   @map("laboratory_id") @db.Uuid
+  type         String   // order_ticket | financial_report | tech_payslip | invoice
+  name         String
+  isDefault    Boolean  @default(false) @map("is_default")
+  configJson   Json     @default("{}") @map("config_json")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  @@index([laboratoryId, type])
+  @@map("document_templates")
+}
+
+model Notification {
+  id           String   @id @default(uuid()) @db.Uuid
+  laboratoryId String   @map("laboratory_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  eventType    String   @map("event_type")
+  title        String
+  body         String
+  entityType   String?  @map("entity_type")
+  entityId     String?  @map("entity_id")
+  isRead       Boolean  @default(false) @map("is_read")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([laboratoryId])
+  @@map("notifications")
+}
+
+model BackupRecord {
+  id           String   @id @default(uuid()) @db.Uuid
+  laboratoryId String   @map("laboratory_id") @db.Uuid
+  fileName     String   @map("file_name")
+  fileSize     Int      @map("file_size")
+  triggerType  String   @default("manual") @map("trigger_type") // manual | scheduled
+  status       String   @default("completed")
+  storagePath  String   @map("storage_path")
+  createdById  String?  @map("created_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  createdBy  User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([laboratoryId, createdAt])
+  @@index([createdById])
+  @@map("backup_records")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  laboratoryId String   @map("laboratory_id") @db.Uuid
+  actorId      String?  @map("actor_id") @db.Uuid
+  module       String
+  action       String
+  entityType   String   @map("entity_type")
+  entityId     String?  @map("entity_id")
+  beforeJson   Json?    @map("before_json")
+  afterJson    Json?    @map("after_json")
+  ipAddress    String?  @map("ip_address")
+  userAgent    String?  @map("user_agent")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  laboratory Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  actor      User?      @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([laboratoryId, createdAt])
+  @@index([laboratoryId, module])
+  @@index([actorId])
+  @@map("audit_logs")
+}

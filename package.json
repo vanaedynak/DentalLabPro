@@ -1,0 +1,32 @@
+{
+  "name": "dentallab-pro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DentalLab PRO — Professional Dental Laboratory Management System",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "db:local": "node scripts/local-pg.mjs",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "npm --workspace=@dentallab/api run db:migrate",
+    "db:push": "npm --workspace=@dentallab/api run db:push",
+    "db:seed": "npm --workspace=@dentallab/api run db:seed",
+    "db:reset": "npm --workspace=@dentallab/api run db:reset",
+    "build:shared": "npm --workspace=@dentallab/shared run build",
+    "build:api": "npm --workspace=@dentallab/api run build",
+    "build:web": "npm --workspace=@dentallab/web run build",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "dev:api": "npm --workspace=@dentallab/api run dev",
+    "dev:web": "npm --workspace=@dentallab/web run dev",
+    "dev": "concurrently -k -n PG,API,WEB -c green,cyan,magenta \"node scripts/local-pg.mjs --stay-alive\" \"npm run dev:api\" \"npm run dev:web\"",
+    "test": "npm --workspace=@dentallab/shared run test && npm --workspace=@dentallab/api run test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "typescript": "^5.8.2"
+  }
+}

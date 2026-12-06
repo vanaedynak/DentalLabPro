@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+.env
+apps/api/.env
+.env.local
+apps/api/uploads/
+apps/api/backups/
+.pgdata/
+*.log
+.DS_Store
+Thumbs.db

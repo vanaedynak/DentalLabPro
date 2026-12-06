@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --accent: #0D9488;
+  --accent-hover: #0F766E;
+  --accent-soft: rgba(13, 148, 136, 0.12);
+  --font-scale: 1;
+  --radius-card: 14px;
+  --density-cell-y: 0.75rem;
+  --density-cell-x: 1rem;
+}
+
+html {
+  font-family: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-size: calc(15px * var(--font-scale));
+  scroll-behavior: smooth;
+}
+
+html[data-density="compact"] {
+  --density-cell-y: 0.45rem;
+  --density-cell-x: 0.75rem;
+}
+
+html[data-density="comfortable"] {
+  --density-cell-y: 0.75rem;
+  --density-cell-x: 1rem;
+}
+
+html[data-density="spacious"] {
+  --density-cell-y: 1rem;
+  --density-cell-x: 1.25rem;
+}
+
+body {
+  background-color: #F6F8FB;
+  color: #0F172A;
+  min-height: 100vh;
+}
+
+.dark body {
+  background-color: #0B1120;
+  color: #F8FAFC;
+}
+
+.font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.accent-bg {
+  background-color: var(--accent);
+}
+.accent-bg:hover {
+  filter: brightness(0.93);
+}
+.accent-text {
+  color: var(--accent);
+}
+.accent-border {
+  border-color: var(--accent);
+}
+.accent-soft-bg {
+  background-color: var(--accent-soft);
+}
+.accent-ring:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.48);
+}
+
+.table-cell-density {
+  padding: var(--density-cell-y) var(--density-cell-x);
+}
