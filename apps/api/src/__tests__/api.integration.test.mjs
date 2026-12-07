@@ -197,6 +197,55 @@ describe('DentalLab PRO — Full API, Financial & RBAC Integration Suite', () =>
     assert.ok(backupRes.json.fileSize > 1000);
   });
 
+  it('supports manual final order total, discount/surcharge, issuedDate, logs price history, and never mutates base catalog price', async () => {
+    const [doctorsRes, catalogRes] = await Promise.all([
+      req('/doctors', { token: ownerToken }),
+      req('/catalog', { token: ownerToken }),
+    ]);
+    const doctor = doctorsRes.json.find((d) => d.defaultDiscountPct === 0);
+    const mkWork = catalogRes.json[0].workItems.find((w) => w.code === 'MK-01');
+    const origCatalogPrice = mkWork.doctorPrice;
+    const issuedIso = new Date(Date.now() - 2 * 86400000).toISOString();
+    const dueIso = new Date(Date.now() + 4 * 86400000).toISOString();
+
+    // Auto price for 5x MK-01 = 5000 UAH; manually override final total to 4500 UAH
+    const created = await req('/orders', {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        doctorId: doctor.id,
+        patientName: 'Тест Ручної Суми',
+        issuedDate: issuedIso,
+        dueDate: dueIso,
+        manualTotalPrice: 4500,
+        priceAdjustmentReason: 'Узгоджено з лікарем 4500 замість 5000',
+        teeth: [{ toothCode: '11', dentition: 'permanent', state: 'present' }],
+        items: [{ workItemId: mkWork.id, quantity: 5, toothCodes: ['11', '12', '13', '14', '15'] }],
+      },
+    });
+    assert.equal(created.status, 201);
+    const ord = created.json;
+    assert.equal(ord.autoDoctorPrice, 5000);
+    assert.equal(ord.totalDoctorPrice, 4500);
+    assert.equal(ord.isManualTotalPrice, true);
+    assert.ok(ord.history.some((h) => h.action === 'PRICE_ADJUSTED'));
+
+    // Verify base catalog price was NOT mutated!
+    const catalogAfter = await req('/catalog', { token: ownerToken });
+    const mkAfter = catalogAfter.json[0].workItems.find((w) => w.code === 'MK-01');
+    assert.equal(mkAfter.doctorPrice, origCatalogPrice);
+
+    // Verify doctor detail endpoint includes this order with full items
+    const docDetail = await req(`/doctors/${doctor.id}`, { token: ownerToken });
+    assert.equal(docDetail.status, 200);
+    const foundOrd = docDetail.json.orders.find((o) => o.id === ord.id);
+    assert.ok(foundOrd && foundOrd.totalDoctorPrice === 4500 && foundOrd.items.length === 1);
+
+    // Cleanup synthetic order
+    const delRes = await req(`/orders/${ord.id}`, { method: 'DELETE', token: ownerToken });
+    assert.equal(delRes.status, 200);
+  });
+
   it('cleans up synthetic integration test payment and order', async () => {
     if (createdPaymentId) {
       const r1 = await req(`/finance/payments/${createdPaymentId}`, {

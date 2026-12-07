@@ -10,6 +10,8 @@ import {
   Wrench,
   Package,
   Search,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest } from '@/lib/api';
@@ -43,6 +45,7 @@ export const CatalogPage: React.FC = () => {
     technicianPay: '350',
     materialCost: '150',
     estimatedHours: '3',
+    defaultColor: '#0D9488',
     description: '',
     priceChangeReason: '',
   });
@@ -159,12 +162,15 @@ export const CatalogPage: React.FC = () => {
         technicianPay: String(editing.technicianPay),
         materialCost: String(editing.materialCost),
         estimatedHours: String(editing.estimatedHours || 2),
+        defaultColor: editing.defaultColor || editing.categoryColor || '#0D9488',
         description: editing.description || '',
         priceChangeReason: '',
       });
     } else {
+      const targetCatId = selectedCatId !== 'all' ? selectedCatId : categories[0]?.id || '';
+      const targetCat = (categories as any[]).find((c) => c.id === targetCatId);
       setWorkForm({
-        categoryId: selectedCatId !== 'all' ? selectedCatId : categories[0]?.id || '',
+        categoryId: targetCatId,
         code: '',
         name: '',
         unit: 'tooth',
@@ -172,11 +178,46 @@ export const CatalogPage: React.FC = () => {
         technicianPay: '350',
         materialCost: '150',
         estimatedHours: '3',
+        defaultColor: targetCat?.color || '#0D9488',
         description: '',
         priceChangeReason: '',
       });
     }
     setWorkModal({ open: true, editing });
+  };
+
+  const moveCategoryOrder = async (index: number, dir: -1 | 1) => {
+    const list = categories as any[];
+    const target = index + dir;
+    if (target < 0 || target >= list.length) return;
+    const a = list[index];
+    const b = list[target];
+    try {
+      await Promise.all([
+        apiRequest(`/catalog/categories/${a.id}`, { method: 'PATCH', body: { sortOrder: target } }),
+        apiRequest(`/catalog/categories/${b.id}`, { method: 'PATCH', body: { sortOrder: index } }),
+      ]);
+      queryClient.invalidateQueries({ queryKey: ['catalog'] });
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  };
+
+  const moveWorkOrder = async (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= visibleWorks.length) return;
+    const a = visibleWorks[index];
+    const b = visibleWorks[target];
+    if (a.categoryId !== b.categoryId) return;
+    try {
+      await Promise.all([
+        apiRequest(`/catalog/works/${a.id}`, { method: 'PATCH', body: { sortOrder: target } }),
+        apiRequest(`/catalog/works/${b.id}`, { method: 'PATCH', body: { sortOrder: index } }),
+      ]);
+      queryClient.invalidateQueries({ queryKey: ['catalog'] });
+    } catch (e: any) {
+      toast.error(e.message);
+    }
   };
 
   const saveWork = async () => {
@@ -342,7 +383,7 @@ export const CatalogPage: React.FC = () => {
               <span>Усі категорії ({categories.length})</span>
               <span className="tabular-nums">{allWorks.length}</span>
             </button>
-            {(categories as any[]).map((c) => (
+            {(categories as any[]).map((c, cIdx) => (
               <div
                 key={c.id}
                 className={cn(
@@ -355,19 +396,41 @@ export const CatalogPage: React.FC = () => {
                   <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
                   <span className="truncate">{c.name}</span>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[11px] text-slate-400 tabular-nums">{c.workItems?.length || 0}</span>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <span className="text-[11px] text-slate-400 tabular-nums mr-1">{c.workItems?.length || 0}</span>
                   {canManage && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setCatForm({ name: c.name, color: c.color });
-                        setCatModal({ open: true, editing: c });
-                      }}
-                      className="opacity-0 group-hover:opacity-100 p-1 hover:text-slate-900 dark:hover:text-white"
-                    >
-                      <Edit3 className="w-3 h-3" />
-                    </button>
+                    <>
+                      <button
+                        title="Вище"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          moveCategoryOrder(cIdx, -1);
+                        }}
+                        className="opacity-0 group-hover:opacity-100 p-0.5 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </button>
+                      <button
+                        title="Нижче"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          moveCategoryOrder(cIdx, 1);
+                        }}
+                        className="opacity-0 group-hover:opacity-100 p-0.5 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCatForm({ name: c.name, color: c.color });
+                          setCatModal({ open: true, editing: c });
+                        }}
+                        className="opacity-0 group-hover:opacity-100 p-1 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                      </button>
+                    </>
                   )}
                   {canManage && (c.workItems?.length || 0) === 0 && (
                     <button
@@ -411,11 +474,11 @@ export const CatalogPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {visibleWorks.map((w: any) => (
+                  {visibleWorks.map((w: any, wIdx: number) => (
                     <tr key={w.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                       <td className="table-cell-density">
                         <div className="flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: w.categoryColor }} />
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: w.defaultColor || w.categoryColor }} />
                           <div>
                             <div className="font-semibold text-slate-900 dark:text-white">
                               {w.code && <span className="font-mono-num text-xs text-slate-400 mr-1.5">{w.code}</span>}
@@ -443,6 +506,24 @@ export const CatalogPage: React.FC = () => {
                       </td>
                       {canManage && (
                         <td className="table-cell-density text-right whitespace-nowrap">
+                          {selectedCatId !== 'all' && (
+                            <>
+                              <button
+                                title="Підняти вище у панелі"
+                                onClick={() => moveWorkOrder(wIdx, -1)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                title="Опустити нижче у панелі"
+                                onClick={() => moveWorkOrder(wIdx, 1)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                           <button
                             title="Прив’язати матеріали складу"
                             onClick={() => {
@@ -667,7 +748,7 @@ export const CatalogPage: React.FC = () => {
 
           <Input label="Назва роботи *" value={workForm.name} onChange={(e) => setWorkForm({ ...workForm, name: e.target.value })} placeholder="Металокерамічна коронка" />
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3 items-end">
             <Select label="Одиниця виміру" value={workForm.unit} onChange={(e) => setWorkForm({ ...workForm, unit: e.target.value })}>
               <option value="tooth">Зуб / Одиниця</option>
               <option value="jaw">Щелепа</option>
@@ -675,6 +756,18 @@ export const CatalogPage: React.FC = () => {
               <option value="hour">Година</option>
             </Select>
             <Input label="Час виконання (год)" type="number" step="0.5" value={workForm.estimatedHours} onChange={(e) => setWorkForm({ ...workForm, estimatedHours: e.target.value })} />
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Колір кнопки</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={workForm.defaultColor}
+                  onChange={(e) => setWorkForm({ ...workForm, defaultColor: e.target.value })}
+                  className="h-10.5 w-14 rounded-xl cursor-pointer border border-slate-200 dark:border-slate-700"
+                />
+                <span className="text-xs font-mono-num text-slate-400">{workForm.defaultColor}</span>
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">

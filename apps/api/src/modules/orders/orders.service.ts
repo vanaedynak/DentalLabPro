@@ -35,6 +35,17 @@ export class OrdersService {
 
     return {
       ...order,
+      autoDoctorPrice: canSeeFinancials || isDoctor ? toNum(order.autoDoctorPrice || order.totalDoctorPrice) : null,
+      discountType: order.discountType || 'none',
+      discountValue: canSeeFinancials || isDoctor ? toNum(order.discountValue) : null,
+      discountAmount: canSeeFinancials || isDoctor ? toNum(order.discountAmount) : null,
+      surchargeType: order.surchargeType || 'none',
+      surchargeValue: canSeeFinancials || isDoctor ? toNum(order.surchargeValue) : null,
+      surchargeAmount: canSeeFinancials || isDoctor ? toNum(order.surchargeAmount) : null,
+      manualTotalPrice:
+        (canSeeFinancials || isDoctor) && order.manualTotalPrice != null ? toNum(order.manualTotalPrice) : null,
+      isManualTotalPrice: Boolean(order.isManualTotalPrice),
+      priceAdjustmentReason: canSeeFinancials || isDoctor ? order.priceAdjustmentReason || null : null,
       totalDoctorPrice: canSeeFinancials || isDoctor ? toNum(order.totalDoctorPrice) : null,
       totalTechPay: canSeeFinancials || canSeeOwnSalary ? toNum(order.totalTechPay) : null,
       totalMaterialCost: canSeeFinancials ? toNum(order.totalMaterialCost) : null,
@@ -210,7 +221,7 @@ export class OrdersService {
 
     const sortBy = query.sortBy || 'createdAt';
     const sortDir = query.sortDir === 'asc' ? 'asc' : 'desc';
-    const allowedSorts = ['createdAt', 'dueDate', 'orderNumber', 'totalDoctorPrice', 'priority'];
+    const allowedSorts = ['createdAt', 'issuedDate', 'dueDate', 'orderNumber', 'totalDoctorPrice', 'priority'];
     const orderBy: any = allowedSorts.includes(sortBy)
       ? { [sortBy]: sortDir }
       : { createdAt: 'desc' };
@@ -325,10 +336,26 @@ export class OrdersService {
 
     const canOverridePrice = auth.permissions.has(PERMISSIONS.ORDERS_OVERRIDE_PRICE);
     const rawItems: any[] = Array.isArray(body.items) ? body.items : [];
+    const discountType = canOverridePrice && body.discountType ? body.discountType : 'none';
+    const discountValue = canOverridePrice ? Math.max(0, Number(body.discountValue) || 0) : 0;
+    const surchargeType = canOverridePrice && body.surchargeType ? body.surchargeType : 'none';
+    const surchargeValue = canOverridePrice ? Math.max(0, Number(body.surchargeValue) || 0) : 0;
+    const manualTotalPrice =
+      canOverridePrice && body.manualTotalPrice !== undefined && body.manualTotalPrice !== null && body.manualTotalPrice !== ''
+        ? Math.max(0, Number(body.manualTotalPrice))
+        : null;
+    const priceAdjustmentReason =
+      canOverridePrice && body.priceAdjustmentReason ? String(body.priceAdjustmentReason).trim() : null;
+
     const pricing = await this.formulas.simulate(auth.laboratoryId, {
       doctorId,
       technicianId: body.technicianId || null,
       priority: body.priority || 'normal',
+      discountType,
+      discountValue,
+      surchargeType,
+      surchargeValue,
+      manualTotalPrice,
       items: rawItems.map((it) => ({
         workItemId: it.workItemId,
         quantity: Number(it.quantity) || 1,
@@ -346,9 +373,10 @@ export class OrdersService {
     const workMap = new Map(workCatalog.map((w) => [w.id, w]));
 
     const orderNumber = body.orderNumber?.trim() || (await this.generateOrderNumber(auth.laboratoryId));
+    const issuedDate = body.issuedDate ? new Date(body.issuedDate) : new Date();
     const dueDate = body.dueDate
       ? new Date(body.dueDate)
-      : new Date(Date.now() + (Number(cfg.defaultDueDays) || 5) * 86400000);
+      : new Date(issuedDate.getTime() + (Number(cfg.defaultDueDays) || 5) * 86400000);
 
     const orderId = newId();
     const teethInput: any[] = Array.isArray(body.teeth) ? body.teeth : [];
@@ -396,9 +424,20 @@ export class OrdersService {
           technicianId: body.technicianId || null,
           statusId,
           priority: body.priority || 'normal',
+          issuedDate,
           dueDate,
           comment: body.comment || null,
           currency: body.currency || lab?.defaultCurrency || 'UAH',
+          autoDoctorPrice: pricing.autoDoctorPrice,
+          discountType,
+          discountValue,
+          discountAmount: pricing.discountAmount,
+          surchargeType,
+          surchargeValue,
+          surchargeAmount: pricing.surchargeAmount,
+          manualTotalPrice: pricing.isManualTotalPrice ? pricing.totalDoctorPrice : null,
+          isManualTotalPrice: pricing.isManualTotalPrice,
+          priceAdjustmentReason,
           totalDoctorPrice: pricing.totalDoctorPrice,
           totalTechPay: pricing.totalTechPay,
           totalMaterialCost: pricing.totalMaterialCost,
@@ -459,10 +498,36 @@ export class OrdersService {
           changesJson: {
             orderNumber,
             patientName: body.patientName.trim(),
+            issuedDate: issuedDate.toISOString(),
+            dueDate: dueDate.toISOString(),
+            initialAutoPrice: pricing.autoDoctorPrice,
             totalDoctorPrice: pricing.totalDoctorPrice,
+            discountAmount: pricing.discountAmount,
+            surchargeAmount: pricing.surchargeAmount,
+            isManualTotalPrice: pricing.isManualTotalPrice,
+            priceAdjustmentReason,
           },
         },
       });
+
+      if (pricing.isManualTotalPrice || pricing.discountAmount > 0 || pricing.surchargeAmount > 0) {
+        await tx.orderHistory.create({
+          data: {
+            id: newId(),
+            orderId,
+            actorId: auth.userId,
+            action: 'PRICE_ADJUSTED',
+            changesJson: {
+              initialAutoPrice: pricing.autoDoctorPrice,
+              newTotalPrice: pricing.totalDoctorPrice,
+              discountAmount: pricing.discountAmount,
+              surchargeAmount: pricing.surchargeAmount,
+              isManualTotalPrice: pricing.isManualTotalPrice,
+              reason: priceAdjustmentReason,
+            },
+          },
+        });
+      }
     });
 
     // Optional automatic inventory consumption based on material recipes
@@ -582,17 +647,67 @@ export class OrdersService {
 
     const canOverridePrice = auth.permissions.has(PERMISSIONS.ORDERS_OVERRIDE_PRICE);
     const hasItemsUpdate = Array.isArray(body.items);
+    const hasPriceAdjustmentUpdate =
+      canOverridePrice &&
+      (body.discountType !== undefined ||
+        body.discountValue !== undefined ||
+        body.surchargeType !== undefined ||
+        body.surchargeValue !== undefined ||
+        body.manualTotalPrice !== undefined ||
+        body.priceAdjustmentReason !== undefined);
+
+    const nextDiscountType =
+      canOverridePrice && body.discountType !== undefined ? body.discountType : existing.discountType || 'none';
+    const nextDiscountValue =
+      canOverridePrice && body.discountValue !== undefined
+        ? Math.max(0, Number(body.discountValue) || 0)
+        : toNum(existing.discountValue);
+    const nextSurchargeType =
+      canOverridePrice && body.surchargeType !== undefined ? body.surchargeType : existing.surchargeType || 'none';
+    const nextSurchargeValue =
+      canOverridePrice && body.surchargeValue !== undefined
+        ? Math.max(0, Number(body.surchargeValue) || 0)
+        : toNum(existing.surchargeValue);
+    const nextManualTotalPrice =
+      canOverridePrice && body.manualTotalPrice !== undefined
+        ? body.manualTotalPrice === null || body.manualTotalPrice === ''
+          ? null
+          : Math.max(0, Number(body.manualTotalPrice))
+        : existing.manualTotalPrice != null
+          ? toNum(existing.manualTotalPrice)
+          : null;
+    const nextPriceAdjustmentReason =
+      canOverridePrice && body.priceAdjustmentReason !== undefined
+        ? body.priceAdjustmentReason
+          ? String(body.priceAdjustmentReason).trim()
+          : null
+        : existing.priceAdjustmentReason;
 
     let totalsUpdate: any = {};
     let calculatedPricing: any = null;
     let workMap = new Map<string, any>();
 
-    if (hasItemsUpdate) {
-      const rawItems = body.items as any[];
+    if (hasItemsUpdate || hasPriceAdjustmentUpdate) {
+      const rawItems = hasItemsUpdate
+        ? (body.items as any[])
+        : existing.items.map((it) => ({
+            workItemId: it.workItemId,
+            quantity: toNum(it.quantity),
+            toothCodes: Array.isArray(it.toothCodesJson) ? it.toothCodesJson : [],
+            manualDoctorPrice: it.isManualPrice ? toNum(it.unitDoctorPrice) : null,
+            manualTechPay: null,
+            manualMaterialCost: null,
+          }));
+
       calculatedPricing = await this.formulas.simulate(auth.laboratoryId, {
         doctorId,
         technicianId: technicianId || null,
         priority,
+        discountType: nextDiscountType as any,
+        discountValue: nextDiscountValue,
+        surchargeType: nextSurchargeType as any,
+        surchargeValue: nextSurchargeValue,
+        manualTotalPrice: nextManualTotalPrice,
         items: rawItems.map((it) => ({
           workItemId: it.workItemId,
           quantity: Number(it.quantity) || 1,
@@ -602,11 +717,13 @@ export class OrdersService {
           manualMaterialCost: canOverridePrice && it.manualMaterialCost != null ? Number(it.manualMaterialCost) : null,
         })),
       });
-      const workIds = rawItems.map((i) => i.workItemId).filter(Boolean);
-      const works = await this.prisma.workItem.findMany({
-        where: { laboratoryId: auth.laboratoryId, id: { in: workIds } },
-      });
-      workMap = new Map(works.map((w) => [w.id, w]));
+      if (hasItemsUpdate) {
+        const workIds = rawItems.map((i) => i.workItemId).filter(Boolean);
+        const works = await this.prisma.workItem.findMany({
+          where: { laboratoryId: auth.laboratoryId, id: { in: workIds } },
+        });
+        workMap = new Map(works.map((w) => [w.id, w]));
+      }
 
       const paid = toNum(existing.paidAmount);
       const nextTotal = calculatedPricing.totalDoctorPrice;
@@ -614,6 +731,16 @@ export class OrdersService {
         paid <= 0 ? 'unpaid' : paid > nextTotal ? 'overpaid' : paid >= nextTotal ? 'paid' : 'partial';
 
       totalsUpdate = {
+        autoDoctorPrice: calculatedPricing.autoDoctorPrice,
+        discountType: nextDiscountType,
+        discountValue: nextDiscountValue,
+        discountAmount: calculatedPricing.discountAmount,
+        surchargeType: nextSurchargeType,
+        surchargeValue: nextSurchargeValue,
+        surchargeAmount: calculatedPricing.surchargeAmount,
+        manualTotalPrice: calculatedPricing.isManualTotalPrice ? calculatedPricing.totalDoctorPrice : null,
+        isManualTotalPrice: calculatedPricing.isManualTotalPrice,
+        priceAdjustmentReason: nextPriceAdjustmentReason,
         totalDoctorPrice: nextTotal,
         totalTechPay: calculatedPricing.totalTechPay,
         totalMaterialCost: calculatedPricing.totalMaterialCost,
@@ -636,6 +763,7 @@ export class OrdersService {
           technicianId: technicianId || null,
           ...(body.statusId ? { statusId: body.statusId } : {}),
           priority,
+          ...(body.issuedDate ? { issuedDate: new Date(body.issuedDate) } : {}),
           ...(body.dueDate ? { dueDate: new Date(body.dueDate) } : {}),
           ...(body.comment !== undefined ? { comment: body.comment } : {}),
           ...totalsUpdate,
@@ -693,6 +821,10 @@ export class OrdersService {
         }
       }
 
+      const prevTotal = toNum(existing.totalDoctorPrice);
+      const nextTotal = totalsUpdate.totalDoctorPrice ?? prevTotal;
+      const nextAuto = totalsUpdate.autoDoctorPrice ?? toNum(existing.autoDoctorPrice || existing.totalDoctorPrice);
+
       await tx.orderHistory.create({
         data: {
           id: newId(),
@@ -702,10 +834,39 @@ export class OrdersService {
           changesJson: {
             patientName: body.patientName ?? existing.patientName,
             priority,
-            totalDoctorPrice: totalsUpdate.totalDoctorPrice ?? toNum(existing.totalDoctorPrice),
+            previousTotalPrice: prevTotal,
+            initialAutoPrice: nextAuto,
+            totalDoctorPrice: nextTotal,
+            isManualTotalPrice: totalsUpdate.isManualTotalPrice ?? existing.isManualTotalPrice,
           },
         },
       });
+
+      if (
+        totalsUpdate.totalDoctorPrice !== undefined &&
+        (prevTotal !== nextTotal ||
+          Boolean(totalsUpdate.isManualTotalPrice) !== Boolean(existing.isManualTotalPrice) ||
+          toNum(existing.discountAmount) !== (totalsUpdate.discountAmount ?? 0) ||
+          toNum(existing.surchargeAmount) !== (totalsUpdate.surchargeAmount ?? 0))
+      ) {
+        await tx.orderHistory.create({
+          data: {
+            id: newId(),
+            orderId: id,
+            actorId: auth.userId,
+            action: 'PRICE_ADJUSTED',
+            changesJson: {
+              previousTotalPrice: prevTotal,
+              initialAutoPrice: nextAuto,
+              newTotalPrice: nextTotal,
+              discountAmount: totalsUpdate.discountAmount ?? 0,
+              surchargeAmount: totalsUpdate.surchargeAmount ?? 0,
+              isManualTotalPrice: Boolean(totalsUpdate.isManualTotalPrice),
+              reason: totalsUpdate.priceAdjustmentReason || null,
+            },
+          },
+        });
+      }
     });
 
     await this.audit.log({

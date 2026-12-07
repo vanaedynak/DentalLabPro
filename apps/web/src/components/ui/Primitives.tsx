@@ -96,7 +96,7 @@ export const GroupedSection: React.FC<{
         {action}
       </div>
     )}
-    <div className="surface-card border border-slate-200/60 dark:border-slate-800/80 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+    <div className="surface-card border border-slate-200/60 dark:border-slate-800/80 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-visible">
       {children}
     </div>
   </div>
@@ -224,6 +224,7 @@ export const SearchableSelect: React.FC<{
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const selected = useMemo(() => options.find((o) => o.id === value) || null, [options, value]);
 
@@ -242,13 +243,24 @@ export const SearchableSelect: React.FC<{
 
   useEffect(() => {
     if (!open) return;
-    const onOutside = (e: MouseEvent) => {
+    // Focus search input without scrolling/jumping the page viewport!
+    requestAnimationFrame(() => {
+      searchInputRef.current?.focus({ preventScroll: true });
+    });
+    const onOutside = (e: Event) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
-    document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
   }, [open]);
 
   return (
@@ -283,11 +295,11 @@ export const SearchableSelect: React.FC<{
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 mt-1.5 z-40 surface-card border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-fadeIn">
+        <div className="absolute left-0 right-0 mt-1.5 z-50 surface-card border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-fadeIn">
           <div className="p-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
             <Search className="w-4 h-4 text-slate-400 ml-1 shrink-0" />
             <input
-              autoFocus
+              ref={searchInputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Почніть вводити ім’я або телефон..."
@@ -304,7 +316,7 @@ export const SearchableSelect: React.FC<{
             )}
           </div>
 
-          <div className="max-h-60 overflow-y-auto py-1">
+          <div className="max-h-60 overflow-y-auto overscroll-contain py-1">
             {allowEmpty && (
               <button
                 type="button"

@@ -44,6 +44,191 @@ export interface CustomThemePreset {
   borderRadius: number;
 }
 
+export type HotkeyAction =
+  | 'prevTooth'
+  | 'nextTooth'
+  | 'toggleJaw'
+  | 'toggleSelectTooth'
+  | 'clearSelection'
+  | 'prevCategory'
+  | 'nextCategory'
+  | 'assignActiveWork'
+  | 'removeAssignment'
+  | 'copyAssignment'
+  | 'undo'
+  | 'redo'
+  | 'saveOrder'
+  | 'nextStage'
+  | 'toggleHotkeysHelp';
+
+export type HotkeyMap = Record<HotkeyAction, string>;
+
+export const DEFAULT_HOTKEYS: HotkeyMap = {
+  prevTooth: 'ArrowLeft',
+  nextTooth: 'ArrowRight',
+  toggleJaw: 'ArrowDown',
+  toggleSelectTooth: 'Space',
+  clearSelection: 'Escape',
+  prevCategory: '[',
+  nextCategory: ']',
+  assignActiveWork: 'Enter',
+  removeAssignment: 'Delete',
+  copyAssignment: 'Alt+C',
+  undo: 'Ctrl+Z',
+  redo: 'Ctrl+Y',
+  saveOrder: 'Ctrl+S',
+  nextStage: 'Alt+ArrowRight',
+  toggleHotkeysHelp: 'F1',
+};
+
+export interface HotkeyActionMeta {
+  action: HotkeyAction;
+  group: 'teeth' | 'works' | 'editing' | 'navigation';
+  labelUk: string;
+  labelRu: string;
+  labelEn: string;
+  descriptionUk: string;
+  descriptionRu: string;
+}
+
+export const HOTKEY_ACTIONS_META: HotkeyActionMeta[] = [
+  {
+    action: 'prevTooth',
+    group: 'teeth',
+    labelUk: 'Попередній зуб',
+    labelRu: 'Предыдущий зуб',
+    labelEn: 'Previous Tooth',
+    descriptionUk: 'Перемістити фокус на попередній зуб у дузі',
+    descriptionRu: 'Переместить фокус на предыдущий зуб в дуге',
+  },
+  {
+    action: 'nextTooth',
+    group: 'teeth',
+    labelUk: 'Наступний зуб',
+    labelRu: 'Следующий зуб',
+    labelEn: 'Next Tooth',
+    descriptionUk: 'Перемістити фокус на наступний зуб у дузі',
+    descriptionRu: 'Переместить фокус на следующий зуб в дуге',
+  },
+  {
+    action: 'toggleJaw',
+    group: 'teeth',
+    labelUk: 'Перемкнути щелепу',
+    labelRu: 'Переключить челюсть',
+    labelEn: 'Switch Jaw',
+    descriptionUk: 'Швидкий перехід між верхньою та нижньою щелепою',
+    descriptionRu: 'Быстрый переход между верхней и нижней челюстью',
+  },
+  {
+    action: 'toggleSelectTooth',
+    group: 'teeth',
+    labelUk: 'Вибрати / зняти зуб',
+    labelRu: 'Выбрать / снять зуб',
+    labelEn: 'Toggle Tooth Selection',
+    descriptionUk: 'Додати або прибрати поточний зуб із виділення',
+    descriptionRu: 'Добавить или убрать текущий зуб из выделения',
+  },
+  {
+    action: 'clearSelection',
+    group: 'teeth',
+    labelUk: 'Зняти все виділення',
+    labelRu: 'Снять выделение',
+    labelEn: 'Clear Selection',
+    descriptionUk: 'Очистити виділені зуби або вийти з режиму копіювання',
+    descriptionRu: 'Очистить выделенные зубы или выйти из режима копирования',
+  },
+  {
+    action: 'prevCategory',
+    group: 'works',
+    labelUk: 'Попередня категорія робіт',
+    labelRu: 'Предыдущая категория работ',
+    labelEn: 'Previous Work Category',
+    descriptionUk: 'Перемкнути панель робіт на попередню категорію',
+    descriptionRu: 'Переключить панель работ на предыдущую категорию',
+  },
+  {
+    action: 'nextCategory',
+    group: 'works',
+    labelUk: 'Наступна категорія робіт',
+    labelRu: 'Следующая категория работ',
+    labelEn: 'Next Work Category',
+    descriptionUk: 'Перемкнути панель робіт на наступну категорію',
+    descriptionRu: 'Переключить панель работ на следующую категорию',
+  },
+  {
+    action: 'assignActiveWork',
+    group: 'works',
+    labelUk: 'Призначити обрану роботу',
+    labelRu: 'Назначить выбранную работу',
+    labelEn: 'Assign Active Work',
+    descriptionUk: 'Призначити підсвічену роботу обраним зубам',
+    descriptionRu: 'Назначить активную работу выделенным зубам',
+  },
+  {
+    action: 'removeAssignment',
+    group: 'works',
+    labelUk: 'Видалити призначення',
+    labelRu: 'Удалить назначение',
+    labelEn: 'Remove Assignment',
+    descriptionUk: 'Прибрати призначену роботу з обраних зубів',
+    descriptionRu: 'Убрать назначенную работу с выделенных зубов',
+  },
+  {
+    action: 'copyAssignment',
+    group: 'works',
+    labelUk: 'Копіювати призначення',
+    labelRu: 'Копировать назначение',
+    labelEn: 'Copy Assignment',
+    descriptionUk: 'Увімкнути режим копіювання роботи з поточного зуба на інші',
+    descriptionRu: 'Включить режим копирования работы с текущего зуба на другие',
+  },
+  {
+    action: 'undo',
+    group: 'editing',
+    labelUk: 'Скасувати дію (Undo)',
+    labelRu: 'Отменить действие (Undo)',
+    labelEn: 'Undo',
+    descriptionUk: 'Повернути попередній стан формули та робіт',
+    descriptionRu: 'Вернуть предыдущее состояние формулы и работ',
+  },
+  {
+    action: 'redo',
+    group: 'editing',
+    labelUk: 'Повторити дію (Redo)',
+    labelRu: 'Повторить действие (Redo)',
+    labelEn: 'Redo',
+    descriptionUk: 'Повторити скасовану дію',
+    descriptionRu: 'Повторить отменённое действие',
+  },
+  {
+    action: 'saveOrder',
+    group: 'editing',
+    labelUk: 'Зберегти наряд',
+    labelRu: 'Сохранить наряд',
+    labelEn: 'Save Order',
+    descriptionUk: 'Зберегти зміни у поточному наряді',
+    descriptionRu: 'Сохранить изменения в текущем наряде',
+  },
+  {
+    action: 'nextStage',
+    group: 'navigation',
+    labelUk: 'Наступний етап оформлення',
+    labelRu: 'Следующий этап оформления',
+    labelEn: 'Next Workflow Stage',
+    descriptionUk: 'Швидко перейти між блоками: Формула → Параметри → Вартість → Зберегти',
+    descriptionRu: 'Быстро перейти между этапами: Формула → Параметры → Стоимость → Сохранить',
+  },
+  {
+    action: 'toggleHotkeysHelp',
+    group: 'navigation',
+    labelUk: 'Довідка гарячих клавіш',
+    labelRu: 'Справка горячих клавиш',
+    labelEn: 'Hotkeys Help',
+    descriptionUk: 'Відкрити або закрити вікно зі списком та налаштуванням клавіш',
+    descriptionRu: 'Открыть или закрыть окно со списком и настройкой клавиш',
+  },
+];
+
 export interface UserPreferencesPayload {
   theme: ThemeMode;
   primaryColor: string;
@@ -64,6 +249,7 @@ export interface UserPreferencesPayload {
   tableColumns: Record<string, string[]>;
   hiddenBlocks: string[];
   toothNumbering: 'FDI' | 'UNIVERSAL' | 'PALMER';
+  hotkeys: HotkeyMap;
 }
 
 export const BUILTIN_THEME_PRESETS: CustomThemePreset[] = [
@@ -194,6 +380,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
   tableColumns: {},
   hiddenBlocks: [],
   toothNumbering: 'FDI',
+  hotkeys: { ...DEFAULT_HOTKEYS },
 };
 
 export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
@@ -235,7 +422,7 @@ export interface LabSettingsPayload {
 }
 
 export const DEFAULT_LAB_SETTINGS: LabSettingsPayload = {
-  orderNumberPrefix: 'DL',
+  orderNumberPrefix: 'DA',
   orderNumberPadding: 4,
   orderNumberIncludeYear: true,
   nextOrderSequence: 1,

@@ -48,7 +48,8 @@ const ALL_COLUMNS = [
   { key: 'works', label: 'Роботи' },
   { key: 'technician', label: 'Технік' },
   { key: 'status', label: 'Статус' },
-  { key: 'dueDate', label: 'Термін' },
+  { key: 'issuedDate', label: 'Видача' },
+  { key: 'dueDate', label: 'Дедлайн' },
   { key: 'doctorPrice', label: 'Вартість' },
   { key: 'payment', label: 'Оплата' },
 ];
@@ -569,24 +570,29 @@ export const OrdersPage: React.FC = () => {
             return (
               <section key={group.doctorId} className="space-y-3">
                 {/* Doctor Group Header Row */}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCollapsedDoctors((m) => ({ ...m, [group.doctorId]: !m[group.doctorId] }))
-                  }
-                  className="w-full flex items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-slate-800/80 cursor-pointer group text-left"
-                >
+                <div className="w-full flex items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
                   <div className="flex items-baseline gap-2 min-w-0">
-                    <h2 className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white truncate">
+                    <button
+                      type="button"
+                      onClick={() => group.doctorId !== 'unknown' && navigate(`/doctors/${group.doctorId}`)}
+                      className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white hover:accent-text truncate cursor-pointer transition text-left"
+                      title="Відкрити сторінку лікаря та всі його наряди"
+                    >
                       {group.doctorName}
-                    </h2>
+                    </button>
                     {group.clinicName && (
                       <span className="text-xs sm:text-sm text-slate-400 truncate">
                         {group.clinicName}
                       </span>
                     )}
                   </div>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold primary-soft-bg primary-text dark:bg-white/10 dark:text-slate-200 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCollapsedDoctors((m) => ({ ...m, [group.doctorId]: !m[group.doctorId] }))
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold primary-soft-bg primary-text dark:bg-white/10 dark:text-slate-200 shrink-0 cursor-pointer"
+                  >
                     <span>
                       {group.items.length} {countWord}
                     </span>
@@ -596,8 +602,8 @@ export const OrdersPage: React.FC = () => {
                         isCollapsed ? 'rotate-0' : 'rotate-180',
                       )}
                     />
-                  </span>
-                </button>
+                  </button>
+                </div>
 
                 {/* Order Cards Grid */}
                 {!isCollapsed && (
@@ -688,19 +694,24 @@ export const OrdersPage: React.FC = () => {
                             </div>
 
                             <div className="flex items-center justify-between gap-2 text-xs">
-                              <span
-                                className={cn(
-                                  'inline-flex items-center gap-1.5 font-semibold tabular-nums',
-                                  dueInfo.tone === 'danger'
-                                    ? 'text-rose-300'
-                                    : dueInfo.tone === 'warn'
-                                      ? 'text-amber-300'
-                                      : 'opacity-75',
-                                )}
-                              >
-                                <Clock className="w-3.5 h-3.5 shrink-0" />
-                                <span>{dueInfo.text}</span>
-                              </span>
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                                <span className="opacity-70 tabular-nums">
+                                  Видача: {formatDate(o.issuedDate || o.createdAt)}
+                                </span>
+                                <span
+                                  className={cn(
+                                    'inline-flex items-center gap-1 font-semibold tabular-nums',
+                                    dueInfo.tone === 'danger'
+                                      ? 'text-rose-300'
+                                      : dueInfo.tone === 'warn'
+                                        ? 'text-amber-300'
+                                        : 'opacity-80',
+                                  )}
+                                >
+                                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{dueInfo.text}</span>
+                                </span>
+                              </div>
 
                               <div className="flex items-center gap-2.5 opacity-75">
                                 {o.technician?.user?.fullName && (
@@ -758,8 +769,11 @@ export const OrdersPage: React.FC = () => {
                   {visibleCols.includes('status') && (
                     <th className="table-cell-density text-left font-semibold">Статус</th>
                   )}
+                  {visibleCols.includes('issuedDate') && (
+                    <th className="table-cell-density text-left font-semibold">Дата видачі</th>
+                  )}
                   {visibleCols.includes('dueDate') && (
-                    <th className="table-cell-density text-left font-semibold">Термін</th>
+                    <th className="table-cell-density text-left font-semibold">Дедлайн</th>
                   )}
                   {visibleCols.includes('doctorPrice') && (
                     <th className="table-cell-density text-right font-semibold">Сума</th>
@@ -806,8 +820,18 @@ export const OrdersPage: React.FC = () => {
                         </td>
                       )}
                       {visibleCols.includes('doctor') && (
-                        <td className="table-cell-density">
-                          <div className="text-slate-700 dark:text-slate-300">{o.doctor?.fullName}</div>
+                        <td
+                          className="table-cell-density"
+                          onClick={(e) => {
+                            if (o.doctor?.id) {
+                              e.stopPropagation();
+                              navigate(`/doctors/${o.doctor.id}`);
+                            }
+                          }}
+                        >
+                          <div className="text-slate-700 dark:text-slate-300 hover:accent-text font-medium">
+                            {o.doctor?.fullName}
+                          </div>
                           <div className="text-[11px] text-slate-400">{o.doctor?.clinicName}</div>
                         </td>
                       )}
@@ -850,6 +874,11 @@ export const OrdersPage: React.FC = () => {
                           ) : (
                             <Badge color={o.status.color}>{o.status.name}</Badge>
                           )}
+                        </td>
+                      )}
+                      {visibleCols.includes('issuedDate') && (
+                        <td className="table-cell-density text-xs tabular-nums whitespace-nowrap text-slate-500">
+                          {formatDate(o.issuedDate || o.createdAt)}
                         </td>
                       )}
                       {visibleCols.includes('dueDate') && (

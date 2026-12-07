@@ -54,12 +54,19 @@ export interface OrderItemPricingInput {
   manualMaterialCost?: number | null;
 }
 
+export type PriceAdjustmentType = 'none' | 'percent' | 'fixed';
+
 export interface OrderPricingContext {
   priority: 'low' | 'normal' | 'high' | 'urgent';
   doctorId?: string | null;
   technicianId?: string | null;
   doctorDefaultDiscountPct?: number;
   isWeekend?: boolean;
+  discountType?: PriceAdjustmentType;
+  discountValue?: number;
+  surchargeType?: PriceAdjustmentType;
+  surchargeValue?: number;
+  manualTotalPrice?: number | null;
 }
 
 export interface AppliedRuleTrace {
@@ -90,6 +97,10 @@ export interface CalculatedOrderSummary {
   subtotalDoctorPrice: number;
   subtotalTechPay: number;
   subtotalMaterialCost: number;
+  autoDoctorPrice: number;
+  discountAmount: number;
+  surchargeAmount: number;
+  isManualTotalPrice: boolean;
   totalDoctorPrice: number;
   totalTechPay: number;
   totalMaterialCost: number;
@@ -579,14 +590,47 @@ export function calculateOrderPricing(
     }
   }
 
-  const labProfit = roundMoney(totalDoctorPrice - totalTechPay - totalMaterialCost);
+  const autoDoctorPrice = roundMoney(totalDoctorPrice);
+
+  let discountAmount = 0;
+  const dVal = Math.max(0, Number(context.discountValue) || 0);
+  if (context.discountType === 'percent' && dVal > 0) {
+    discountAmount = roundMoney((autoDoctorPrice * Math.min(100, dVal)) / 100);
+  } else if (context.discountType === 'fixed' && dVal > 0) {
+    discountAmount = roundMoney(dVal);
+  }
+
+  let surchargeAmount = 0;
+  const sVal = Math.max(0, Number(context.surchargeValue) || 0);
+  if (context.surchargeType === 'percent' && sVal > 0) {
+    surchargeAmount = roundMoney((autoDoctorPrice * sVal) / 100);
+  } else if (context.surchargeType === 'fixed' && sVal > 0) {
+    surchargeAmount = roundMoney(sVal);
+  }
+
+  let finalDoctorPrice = roundMoney(Math.max(0, autoDoctorPrice - discountAmount + surchargeAmount));
+  let isManualTotalPrice = false;
+  if (
+    context.manualTotalPrice !== undefined &&
+    context.manualTotalPrice !== null &&
+    Number.isFinite(Number(context.manualTotalPrice))
+  ) {
+    finalDoctorPrice = roundMoney(Math.max(0, Number(context.manualTotalPrice)));
+    isManualTotalPrice = true;
+  }
+
+  const labProfit = roundMoney(finalDoctorPrice - totalTechPay - totalMaterialCost);
 
   return {
     items: calculatedItems,
     subtotalDoctorPrice,
     subtotalTechPay,
     subtotalMaterialCost,
-    totalDoctorPrice: roundMoney(totalDoctorPrice),
+    autoDoctorPrice,
+    discountAmount,
+    surchargeAmount,
+    isManualTotalPrice,
+    totalDoctorPrice: finalDoctorPrice,
     totalTechPay: roundMoney(totalTechPay),
     totalMaterialCost: roundMoney(totalMaterialCost),
     labProfit,

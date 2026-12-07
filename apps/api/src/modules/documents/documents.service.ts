@@ -163,15 +163,15 @@ export class DocumentsService {
     doc.font(boldFont).fontSize(10).fillColor('#0F172A').text('Лікар / Клініка:', 42, y);
     doc.font(regularFont).text(`${order.doctor.fullName}${order.doctor.clinicName ? ` (${order.doctor.clinicName})` : ''}`, 145, y);
 
-    doc.font(boldFont).text('Дата створення:', 355, y);
-    doc.font(regularFont).text(order.createdAt.toLocaleDateString('uk-UA'), 455, y);
+    doc.font(boldFont).text('Дата видачі (прийому):', 345, y);
+    doc.font(regularFont).text((order.issuedDate || order.createdAt).toLocaleDateString('uk-UA'), 468, y);
 
     y += 18;
     doc.font(boldFont).text('Пацієнт:', 42, y);
     doc.font(regularFont).text(`${order.patientName}${order.toothShade ? ` • Відтінок: ${order.toothShade}` : ''}`, 145, y);
 
-    doc.font(boldFont).text('Термін здачі:', 355, y);
-    doc.font(regularFont).text(order.dueDate.toLocaleDateString('uk-UA'), 455, y);
+    doc.font(boldFont).text('Дедлайн (здача):', 345, y);
+    doc.font(regularFont).text(order.dueDate.toLocaleDateString('uk-UA'), 468, y);
 
     y += 18;
     doc.font(boldFont).text('Відпов. технік:', 42, y);
@@ -226,6 +226,20 @@ export class DocumentsService {
     // Totals
     if (cfg.showPricesToDoctor !== false) {
       y += 10;
+      const autoP = toNum(order.autoDoctorPrice || order.totalDoctorPrice);
+      const discAmt = toNum(order.discountAmount);
+      const surAmt = toNum(order.surchargeAmount);
+      if (order.isManualTotalPrice || discAmt > 0 || surAmt > 0) {
+        const parts = [`По прайсу: ${autoP.toFixed(2)} ${order.currency}`];
+        if (discAmt > 0) parts.push(`Знижка: -${discAmt.toFixed(2)}`);
+        if (surAmt > 0) parts.push(`Націнка: +${surAmt.toFixed(2)}`);
+        if (order.isManualTotalPrice) parts.push('Ручна сума');
+        doc.font(regularFont).fontSize(9).fillColor('#64748B').text(parts.join('  |  '), 160, y, {
+          align: 'right',
+          width: 388,
+        });
+        y += 14;
+      }
       doc.font(boldFont).fontSize(12).fillColor('#0F172A').text(
         `ЗАГАЛЬНА ВАРТІСТЬ: ${toNum(order.totalDoctorPrice).toFixed(2)} ${order.currency}`,
         300,
@@ -385,14 +399,15 @@ export class DocumentsService {
     const ws = wb.addWorksheet('Наряди');
     ws.columns = [
       { header: '№ Наряду', key: 'num', width: 16 },
-      { header: 'Дата', key: 'created', width: 14 },
-      { header: 'Термін', key: 'due', width: 14 },
+      { header: 'Дата видачі', key: 'issued', width: 14 },
+      { header: 'Дедлайн', key: 'due', width: 14 },
       { header: 'Статус', key: 'status', width: 18 },
       { header: 'Пріоритет', key: 'priority', width: 12 },
       { header: 'Лікар', key: 'doctor', width: 26 },
       { header: 'Пацієнт', key: 'patient', width: 26 },
       { header: 'Технік', key: 'tech', width: 22 },
       { header: 'Роботи', key: 'works', width: 38 },
+      { header: 'Авторозрахунок', key: 'autoPrice', width: 16 },
       { header: 'Вартість лікаря', key: 'docPrice', width: 16 },
       { header: 'Оплата техніку', key: 'techPay', width: 16 },
       { header: 'Матеріали', key: 'matCost', width: 14 },
@@ -404,7 +419,7 @@ export class DocumentsService {
     for (const o of orders) {
       ws.addRow({
         num: o.orderNumber,
-        created: o.createdAt.toISOString().slice(0, 10),
+        issued: (o.issuedDate || o.createdAt).toISOString().slice(0, 10),
         due: o.dueDate.toISOString().slice(0, 10),
         status: o.status.name,
         priority: o.priority,
@@ -412,6 +427,7 @@ export class DocumentsService {
         patient: o.patientName,
         tech: o.technician?.user.fullName || '',
         works: o.items.map((i) => `${i.titleSnapshot} x${toNum(i.quantity)}`).join('; '),
+        autoPrice: toNum(o.autoDoctorPrice || o.totalDoctorPrice),
         docPrice: toNum(o.totalDoctorPrice),
         techPay: toNum(o.totalTechPay),
         matCost: toNum(o.totalMaterialCost),
@@ -423,7 +439,7 @@ export class DocumentsService {
     const arrayBuf = await wb.xlsx.writeBuffer();
     return {
       buffer: Buffer.from(arrayBuf),
-      filename: `DentalLab_Orders_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      filename: `DA_Lab_Orders_${new Date().toISOString().slice(0, 10)}.xlsx`,
     };
   }
 
@@ -498,7 +514,7 @@ export class DocumentsService {
     const arrayBuf = await wb.xlsx.writeBuffer();
     return {
       buffer: Buffer.from(arrayBuf),
-      filename: `DentalLab_Finance_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      filename: `DA_Lab_Finance_${new Date().toISOString().slice(0, 10)}.xlsx`,
     };
   }
 }

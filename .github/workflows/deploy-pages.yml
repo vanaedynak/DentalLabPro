@@ -1,4 +1,4 @@
-name: Deploy DentalLab PRO to GitHub Pages
+name: Deploy D.A. Lab to GitHub Pages
 
 on:
   push:

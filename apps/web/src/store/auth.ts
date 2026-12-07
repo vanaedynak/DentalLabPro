@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  DEFAULT_HOTKEYS,
   DEFAULT_SIDEBAR_ITEMS,
   DEFAULT_USER_PREFERENCES,
   type UserPreferencesPayload,
@@ -158,6 +159,10 @@ function mergeUserPreferences(raw?: Partial<UserPreferencesPayload> | null): Use
   const merged: UserPreferencesPayload = {
     ...DEFAULT_USER_PREFERENCES,
     ...(raw || {}),
+    hotkeys: {
+      ...DEFAULT_HOTKEYS,
+      ...(raw?.hotkeys || {}),
+    },
   };
   // Ensure newly added sidebar modules (e.g. patients, personalization) appear for returning users
   const existing = Array.isArray(merged.sidebarItems) ? merged.sidebarItems : [];

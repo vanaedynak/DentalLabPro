@@ -84,11 +84,11 @@ export const LoginPage: React.FC = () => {
 
         <div className="relative z-10 flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-blue-500 text-white flex items-center justify-center font-display font-extrabold text-lg shadow-lg shadow-blue-500/30">
-            DL
+            DA
           </div>
           <div>
             <div className="font-display font-extrabold text-xl tracking-tight">
-              DentalLab <span className="text-blue-400">PRO</span>
+              D.A. <span className="text-blue-400">Lab</span>
             </div>
             <div className="text-xs text-slate-300/75">Commercial Dental Laboratory ERP</div>
           </div>
@@ -126,7 +126,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <div className="relative z-10 text-xs text-slate-500">
-          © {new Date().getFullYear()} DentalLab PRO • PostgreSQL + Real-time Sync
+          © {new Date().getFullYear()} D.A. Lab • PostgreSQL + Real-time Sync
         </div>
       </div>
 
@@ -136,9 +136,9 @@ export const LoginPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="lg:hidden flex items-center gap-2">
               <div className="w-9 h-9 rounded-xl accent-bg text-white flex items-center justify-center font-bold">
-                DL
+                DA
               </div>
-              <span className="font-display font-bold text-lg">DentalLab PRO</span>
+              <span className="font-display font-bold text-lg">D.A. Lab</span>
             </div>
             <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 ml-auto">
               {(['uk', 'ru', 'en'] as const).map((lng) => (

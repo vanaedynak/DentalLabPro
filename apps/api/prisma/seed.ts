@@ -10,13 +10,19 @@ import { hashPassword, newId } from '../src/common/crypto';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('Seeding DentalLab PRO database...');
+  console.log('Seeding D.A. Lab database...');
 
   const existingLab = await prisma.laboratory.findUnique({
     where: { slug: 'dentallab-kyiv' },
   });
 
   if (existingLab) {
+    if (existingLab.name.includes('DentalLab')) {
+      await prisma.laboratory.update({
+        where: { id: existingLab.id },
+        data: { name: 'D.A. Lab — Цифрова Лабораторія' },
+      });
+    }
     console.log('Seed data already exists for dentallab-kyiv. Skipping.');
     return;
   }
@@ -26,7 +32,7 @@ async function main() {
   await prisma.laboratory.create({
     data: {
       id: labId,
-      name: 'DentalLab PRO — Цифрова Лабораторія',
+      name: 'D.A. Lab — Цифрова Лабораторія',
       slug: 'dentallab-kyiv',
       address: 'м. Київ, вул. Велика Васильківська, 72, оф. 405',
       phone: '+380 (67) 450-22-10',
@@ -864,10 +870,12 @@ async function main() {
         statusId: statusIds[o.status],
         priority: o.priority,
         createdAt: o.created,
+        issuedDate: o.created,
         dueDate: o.due,
         completedAt: o.completed,
         deliveredAt: o.status === 'DELIVERED' ? o.completed : null,
         comment: o.comment,
+        autoDoctorPrice: totalDoc,
         totalDoctorPrice: totalDoc,
         totalTechPay: totalTech,
         totalMaterialCost: totalMat,
@@ -1089,14 +1097,14 @@ async function main() {
       entityType: 'laboratory',
       entityId: labId,
       afterJson: {
-        laboratory: 'DentalLab PRO — Цифрова Лабораторія',
+        laboratory: 'D.A. Lab — Цифрова Лабораторія',
         categories: 17,
         orders: 12,
       },
     },
   });
 
-  console.log('✅ DentalLab PRO seeded successfully!');
+  console.log('✅ D.A. Lab seeded successfully!');
   console.log('   Owner login:  owner / Owner123!');
   console.log('   Admin login:  admin / Admin123!');
   console.log('   Tech login:   tech1 / Tech123!');

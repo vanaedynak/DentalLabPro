@@ -198,6 +198,7 @@ export class CatalogService {
         ...(body.materialCost !== undefined ? { materialCost: Number(body.materialCost) } : {}),
         ...(body.estimatedHours !== undefined ? { estimatedHours: Number(body.estimatedHours) } : {}),
         ...(body.defaultColor ? { defaultColor: body.defaultColor } : {}),
+        ...(body.sortOrder !== undefined ? { sortOrder: Number(body.sortOrder) } : {}),
         ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
         ...(body.metadata ? { metadataJson: body.metadata } : {}),
       },

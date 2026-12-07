@@ -237,7 +237,7 @@ export const AppShell: React.FC = () => {
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9.5 h-9.5 rounded-2xl primary-bg flex items-center justify-center font-display font-extrabold text-sm shadow-sm shrink-0">
-              DL
+              DA
             </div>
             {!collapsed && (
               <div className="min-w-0">
@@ -247,7 +247,7 @@ export const AppShell: React.FC = () => {
                     sidebarIsDark ? 'text-white' : 'text-slate-900 dark:text-white',
                   )}
                 >
-                  DentalLab <span className="accent-text">PRO</span>
+                  D.A. <span className="accent-text">Lab</span>
                 </div>
                 <div
                   className={cn(
@@ -400,7 +400,7 @@ export const AppShell: React.FC = () => {
             )}
           >
             <div className="w-8.5 h-8.5 rounded-full primary-bg flex items-center justify-center text-xs font-bold shrink-0">
-              {user?.fullName?.slice(0, 2).toUpperCase() || 'DL'}
+              {user?.fullName?.slice(0, 2).toUpperCase() || 'DA'}
             </div>
             {!collapsed && (
               <div className="flex-1 min-w-0">
@@ -446,10 +446,10 @@ export const AppShell: React.FC = () => {
             {/* Mobile Brand Pill */}
             <div className="lg:hidden flex items-center gap-2 shrink-0">
               <div className="w-8.5 h-8.5 rounded-full primary-bg flex items-center justify-center font-display font-extrabold text-xs shadow-sm">
-                DL
+                DA
               </div>
               <span className="font-display font-extrabold text-sm tracking-tight text-slate-900 dark:text-white truncate max-w-[140px]">
-                {activeLaboratory?.name?.split('—')[0]?.trim() || 'DentalLab'}
+                {activeLaboratory?.name?.split('—')[0]?.trim() || 'D.A. Lab'}
               </span>
             </div>
 
@@ -754,7 +754,7 @@ export const AppShell: React.FC = () => {
             <div className="px-5 py-3 flex items-center justify-between">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 rounded-full primary-bg flex items-center justify-center font-bold text-sm shrink-0">
-                  {user?.fullName?.slice(0, 2).toUpperCase() || 'DL'}
+                  {user?.fullName?.slice(0, 2).toUpperCase() || 'DA'}
                 </div>
                 <div className="min-w-0">
                   <div className="font-display font-bold text-base text-slate-900 dark:text-white truncate">

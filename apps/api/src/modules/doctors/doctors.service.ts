@@ -90,10 +90,17 @@ export class DoctorsService {
           where: { deletedAt: null },
           include: {
             status: true,
-            technician: { include: { user: { select: { fullName: true } } } },
+            technician: { include: { user: { select: { id: true, fullName: true } } } },
+            teeth: { orderBy: { toothCode: 'asc' } },
+            items: {
+              include: {
+                workItem: { select: { id: true, code: true, defaultColor: true, categoryId: true } },
+              },
+              orderBy: { createdAt: 'asc' },
+            },
+            _count: { select: { attachments: true, comments: true } },
           },
           orderBy: { createdAt: 'desc' },
-          take: 50,
         },
         payments: {
           orderBy: { paidAt: 'desc' },
@@ -130,8 +137,20 @@ export class DoctorsService {
       attachments,
       orders: doctor.orders.map((o) => ({
         ...o,
+        autoDoctorPrice: toNum(o.autoDoctorPrice || o.totalDoctorPrice),
+        discountAmount: toNum(o.discountAmount),
+        surchargeAmount: toNum(o.surchargeAmount),
+        manualTotalPrice: o.manualTotalPrice != null ? toNum(o.manualTotalPrice) : null,
         totalDoctorPrice: toNum(o.totalDoctorPrice),
         paidAmount: toNum(o.paidAmount),
+        debtAmount: round2(Math.max(0, toNum(o.totalDoctorPrice) - toNum(o.paidAmount))),
+        items: (o.items || []).map((it) => ({
+          ...it,
+          quantity: toNum(it.quantity),
+          unitDoctorPrice: toNum(it.unitDoctorPrice),
+          lineDoctorTotal: toNum(it.lineDoctorTotal),
+          toothCodes: Array.isArray(it.toothCodesJson) ? it.toothCodesJson : [],
+        })),
       })),
       payments: doctor.payments.map((p) => ({ ...p, amount: toNum(p.amount) })),
       priceOverrides: doctor.priceOverrides.map((po) => ({

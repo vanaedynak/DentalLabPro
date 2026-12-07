@@ -15,6 +15,7 @@ import { PersonalizationPage } from './features/personalization/PersonalizationP
 import { CatalogPage } from './features/catalog/CatalogPage';
 import { FormulasPage } from './features/formulas/FormulasPage';
 import { DoctorsPage } from './features/doctors/DoctorsPage';
+import { DoctorDetailPage } from './features/doctors/DoctorDetailPage';
 import { EmployeesPage } from './features/employees/EmployeesPage';
 import { FinancePage } from './features/finance/FinancePage';
 import { InventoryPage } from './features/inventory/InventoryPage';
@@ -94,6 +95,7 @@ export function App() {
             <Route path="/catalog" element={<CatalogPage />} />
             <Route path="/formulas" element={<FormulasPage />} />
             <Route path="/doctors" element={<DoctorsPage />} />
+            <Route path="/doctors/:id" element={<DoctorDetailPage />} />
             <Route path="/employees" element={<EmployeesPage />} />
             <Route path="/finance" element={<FinancePage />} />
             <Route path="/inventory" element={<InventoryPage />} />

@@ -21,6 +21,7 @@ import {
   Eye,
   EyeOff,
   Upload,
+  Keyboard,
 } from 'lucide-react';
 import {
   DEFAULT_SIDEBAR_ITEMS,
@@ -33,6 +34,7 @@ import { apiRequest, buildDownloadUrl } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { cn, formatDateTime } from '@/lib/format';
 import { Badge, Button, Card, Input, Modal, Select, Switch } from '@/components/ui/Primitives';
+import { HotkeysEditorPanel } from '@/components/ui/HotkeysManager';
 import { toast } from 'sonner';
 
 const ACCENT_PRESETS = [
@@ -51,7 +53,7 @@ export const SettingsPage: React.FC = () => {
   const { preferences, setPreferences, setSession, can } = useAuthStore();
 
   const [tab, setTab] = useState<
-    'lab' | 'orders' | 'pricing' | 'salaries' | 'users' | 'interface' | 'notifications' | 'backups'
+    'lab' | 'orders' | 'pricing' | 'salaries' | 'users' | 'interface' | 'hotkeys' | 'notifications' | 'backups'
   >('lab');
 
   const { data: settings } = useQuery({
@@ -236,6 +238,7 @@ export const SettingsPage: React.FC = () => {
     { id: 'salaries', label: t('settings.tabs.salaries'), icon: Wallet },
     { id: 'users', label: t('settings.tabs.users'), icon: Shield },
     { id: 'interface', label: t('settings.tabs.interface'), icon: Palette },
+    { id: 'hotkeys', label: 'Гарячі клавіші', icon: Keyboard },
     { id: 'notifications', label: t('settings.tabs.notifications'), icon: Bell },
     { id: 'backups', label: t('settings.tabs.backups'), icon: DatabaseBackup },
   ] as const;
@@ -300,7 +303,7 @@ export const SettingsPage: React.FC = () => {
                   <img src={settings.laboratory.logoUrl} alt="Logo" className="w-16 h-16 rounded-2xl object-cover border" />
                 ) : (
                   <div className="w-16 h-16 rounded-2xl accent-bg text-white flex items-center justify-center font-display font-extrabold text-xl">
-                    DL
+                    DA
                   </div>
                 )}
                 <div>
@@ -730,6 +733,19 @@ export const SettingsPage: React.FC = () => {
             </Card>
           )}
 
+          {/* 9.6.5 HOTKEYS */}
+          {tab === 'hotkeys' && (
+            <Card className="space-y-4">
+              <div>
+                <h2 className="font-display font-bold text-lg">Гарячі клавіші робочого простору</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Налаштуйте зручні комбінації клавіш для швидкої роботи із зубною формулою та нарядами на ПК
+                </p>
+              </div>
+              <HotkeysEditorPanel />
+            </Card>
+          )}
+
           {/* 9.8 BACKUPS */}
           {tab === 'backups' && (
             <Card className="space-y-4">
@@ -877,7 +893,7 @@ export const SettingsPage: React.FC = () => {
           label="Назва нової лабораторії *"
           value={newLabName}
           onChange={(e) => setNewLabName(e.target.value)}
-          placeholder="DentalLab PRO — Львів"
+          placeholder="D.A. Lab — Львів"
         />
       </Modal>
     </div>

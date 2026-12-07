@@ -55,8 +55,10 @@ export const DoctorsPage: React.FC = () => {
 
   useEffect(() => {
     const openParam = searchParams.get('open');
-    if (openParam) setSelectedId(openParam);
-  }, [searchParams]);
+    if (openParam) {
+      navigate(`/doctors/${openParam}`, { replace: true });
+    }
+  }, [searchParams, navigate]);
 
   const { data: doctors = [] } = useQuery({
     queryKey: ['doctors', search],
@@ -159,7 +161,7 @@ export const DoctorsPage: React.FC = () => {
         {(doctors as any[]).map((d) => (
           <Card
             key={d.id}
-            onClick={() => setSelectedId(d.id)}
+            onClick={() => navigate(`/doctors/${d.id}`)}
             className="hover:border-[var(--accent)] hover:shadow-md transition cursor-pointer flex flex-col justify-between gap-3.5"
           >
             <div className="space-y-2.5">

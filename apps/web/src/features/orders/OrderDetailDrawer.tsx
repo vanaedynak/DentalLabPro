@@ -12,6 +12,7 @@ import {
   ImagePlus,
   CheckCircle2,
   X,
+  Calendar,
 } from 'lucide-react';
 import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest, buildDownloadUrl } from '@/lib/api';
@@ -269,10 +270,16 @@ export const OrderDetailDrawer: React.FC<{
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Етап виробництва
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  <Clock className="w-3.5 h-3.5" />
-                  Термін: <strong>{formatDate(order.dueDate)}</strong>
-                </span>
+                <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                    Дата видачі: <strong>{formatDate(order.issuedDate || order.createdAt)}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-rose-500" />
+                    Дедлайн: <strong>{formatDate(order.dueDate)}</strong>
+                  </span>
+                </div>
               </div>
 
               {can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
@@ -319,9 +326,19 @@ export const OrderDetailDrawer: React.FC<{
               {order.totalDoctorPrice != null && (
                 <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5">
                   <div className="text-[11px] text-slate-400">Вартість / Оплата</div>
-                  <div className="font-display font-extrabold text-base tabular-nums mt-0.5">
-                    {formatMoney(order.totalDoctorPrice, order.currency)}
+                  <div className="font-display font-extrabold text-base tabular-nums mt-0.5 flex items-center gap-1.5 flex-wrap">
+                    <span>{formatMoney(order.totalDoctorPrice, order.currency)}</span>
+                    {order.isManualTotalPrice && (
+                      <Badge color="#D97706" className="text-[10px]">Ручна</Badge>
+                    )}
                   </div>
+                  {(order.isManualTotalPrice || (order.discountAmount ?? 0) > 0 || (order.surchargeAmount ?? 0) > 0) && (
+                    <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
+                      Прайс: {formatMoney(order.autoDoctorPrice ?? order.totalDoctorPrice, order.currency)}
+                      {(order.discountAmount ?? 0) > 0 ? ` · Знижка -${formatMoney(order.discountAmount, order.currency)}` : ''}
+                      {(order.surchargeAmount ?? 0) > 0 ? ` · Націнка +${formatMoney(order.surchargeAmount, order.currency)}` : ''}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-xs mt-0.5">
                     <span className="text-emerald-600 tabular-nums">
                       Опл: {formatMoney(order.paidAmount, order.currency)}
@@ -625,21 +642,31 @@ export const OrderDetailDrawer: React.FC<{
               badge={<History className="w-3.5 h-3.5 text-slate-400" />}
             >
               <div className="space-y-1.5">
-                {(order.history || []).map((h: any) => (
-                  <div
-                    key={h.id}
-                    className="flex items-center justify-between text-xs text-slate-500 py-1.5 border-b border-slate-100 dark:border-slate-800/70 last:border-none"
-                  >
-                    <span>
-                      <strong className="text-slate-700 dark:text-slate-300">
-                        {h.actor?.fullName || 'Система'}
-                      </strong>{' '}
-                      · {h.action}
-                      {h.changesJson?.to ? ` → ${h.changesJson.to}` : ''}
-                    </span>
-                    <span className="text-[11px]">{formatDateTime(h.createdAt)}</span>
-                  </div>
-                ))}
+                {(order.history || []).map((h: any) => {
+                  const cj = h.changesJson || {};
+                  const isPriceEvt = h.action === 'PRICE_ADJUSTED';
+                  return (
+                    <div
+                      key={h.id}
+                      className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 py-1.5 border-b border-slate-100 dark:border-slate-800/70 last:border-none"
+                    >
+                      <span>
+                        <strong className="text-slate-700 dark:text-slate-300">
+                          {h.actor?.fullName || 'Система'}
+                        </strong>{' '}
+                        · {isPriceEvt ? 'Зміна вартості' : h.action}
+                        {cj.to ? ` → ${cj.to}` : ''}
+                        {isPriceEvt && (
+                          <span className="ml-1.5 text-amber-600 dark:text-amber-400 font-semibold tabular-nums">
+                            (Початкова: {formatMoney(cj.initialAutoPrice ?? cj.previousTotalPrice ?? 0, order.currency)} → Змінена: {formatMoney(cj.newTotalPrice ?? 0, order.currency)}
+                            {cj.reason ? ` · ${cj.reason}` : ''})
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[11px]">{formatDateTime(h.createdAt)}</span>
+                    </div>
+                  );
+                })}
               </div>
             </CollapsibleSection>
           </div>

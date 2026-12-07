@@ -178,6 +178,11 @@ export class FormulasService {
       technicianId?: string | null;
       priority?: 'low' | 'normal' | 'high' | 'urgent';
       isWeekend?: boolean;
+      discountType?: 'none' | 'percent' | 'fixed';
+      discountValue?: number;
+      surchargeType?: 'none' | 'percent' | 'fixed';
+      surchargeValue?: number;
+      manualTotalPrice?: number | null;
       items: Array<{
         workItemId: string;
         quantity: number;
@@ -243,6 +248,14 @@ export class FormulasService {
       technicianId: body.technicianId,
       doctorDefaultDiscountPct: doctor ? toNum(doctor.defaultDiscountPct) : 0,
       isWeekend: body.isWeekend,
+      discountType: body.discountType || 'none',
+      discountValue: Number(body.discountValue) || 0,
+      surchargeType: body.surchargeType || 'none',
+      surchargeValue: Number(body.surchargeValue) || 0,
+      manualTotalPrice:
+        body.manualTotalPrice !== undefined && body.manualTotalPrice !== null && body.manualTotalPrice !== ('' as any)
+          ? Number(body.manualTotalPrice)
+          : null,
     });
   }
 }

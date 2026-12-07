@@ -3,7 +3,7 @@ import { initReactI18next } from 'react-i18next';
 
 const uk = {
   app: {
-    name: 'DentalLab PRO',
+    name: 'D.A. Lab',
     tagline: 'Професійна система управління зуботехнічною лабораторією',
     online: 'Синхронізовано',
     offline: 'Офлайн-режим',
@@ -41,7 +41,7 @@ const uk = {
     moreTools: 'Інструменти',
   },
   auth: {
-    title: 'Вхід у DentalLab PRO',
+    title: 'Вхід у D.A. Lab',
     subtitle: 'Єдина цифрова платформа для вашої зуботехнічної лабораторії',
     loginTab: 'Вхід',
     registerTab: 'Нова лабораторія',
@@ -144,7 +144,7 @@ const uk = {
     addExpense: 'Додати витрату',
   },
   settings: {
-    title: 'Центр налаштувань DentalLab PRO',
+    title: 'Центр налаштувань D.A. Lab',
     tabs: {
       lab: 'Лабораторія',
       orders: 'Наряди і статуси',
@@ -160,7 +160,7 @@ const uk = {
 
 const ru = {
   app: {
-    name: 'DentalLab PRO',
+    name: 'D.A. Lab',
     tagline: 'Профессиональная система управления зуботехнической лабораторией',
     online: 'Синхронизировано',
     offline: 'Офлайн-режим',
@@ -198,7 +198,7 @@ const ru = {
     moreTools: 'Инструменты',
   },
   auth: {
-    title: 'Вход в DentalLab PRO',
+    title: 'Вход в D.A. Lab',
     subtitle: 'Единая цифровая платформа для вашей зуботехнической лаборатории',
     loginTab: 'Вход',
     registerTab: 'Новая лаборатория',
@@ -301,7 +301,7 @@ const ru = {
     addExpense: 'Добавить расход',
   },
   settings: {
-    title: 'Центр настроек DentalLab PRO',
+    title: 'Центр настроек D.A. Lab',
     tabs: {
       lab: 'Лаборатория',
       orders: 'Наряды и статусы',
@@ -317,7 +317,7 @@ const ru = {
 
 const en = {
   app: {
-    name: 'DentalLab PRO',
+    name: 'D.A. Lab',
     tagline: 'Professional Dental Laboratory Management System',
     online: 'Synced',
     offline: 'Offline Mode',
@@ -355,7 +355,7 @@ const en = {
     moreTools: 'More Tools',
   },
   auth: {
-    title: 'Sign in to DentalLab PRO',
+    title: 'Sign in to D.A. Lab',
     subtitle: 'Unified platform for your digital dental laboratory',
     loginTab: 'Sign In',
     registerTab: 'New Laboratory',
@@ -458,7 +458,7 @@ const en = {
     addExpense: 'Add Expense',
   },
   settings: {
-    title: 'DentalLab PRO Settings',
+    title: 'D.A. Lab Settings',
     tabs: {
       lab: 'Laboratory',
       orders: 'Orders & Statuses',

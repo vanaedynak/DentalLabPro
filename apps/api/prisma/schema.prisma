@@ -441,13 +441,24 @@ model Order {
   toothShade        String?   @map("tooth_shade")
   technicianId      String?   @map("technician_id") @db.Uuid
   statusId          String    @map("status_id") @db.Uuid
-  priority          String    @default("normal") // low | normal | high | urgent
-  dueDate           DateTime  @map("due_date") @db.Timestamptz(3)
-  completedAt       DateTime? @map("completed_at") @db.Timestamptz(3)
-  deliveredAt       DateTime? @map("delivered_at") @db.Timestamptz(3)
-  comment           String?
-  currency          String    @default("UAH")
-  totalDoctorPrice  Decimal   @default(0) @map("total_doctor_price") @db.Decimal(12, 2)
+  priority              String    @default("normal") // low | normal | high | urgent
+  issuedDate            DateTime  @default(now()) @map("issued_date") @db.Timestamptz(3)
+  dueDate               DateTime  @map("due_date") @db.Timestamptz(3)
+  completedAt           DateTime? @map("completed_at") @db.Timestamptz(3)
+  deliveredAt           DateTime? @map("delivered_at") @db.Timestamptz(3)
+  comment               String?
+  currency              String    @default("UAH")
+  autoDoctorPrice       Decimal   @default(0) @map("auto_doctor_price") @db.Decimal(12, 2)
+  discountType          String    @default("none") @map("discount_type") // none | percent | fixed
+  discountValue         Decimal   @default(0) @map("discount_value") @db.Decimal(12, 2)
+  discountAmount        Decimal   @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  surchargeType         String    @default("none") @map("surcharge_type") // none | percent | fixed
+  surchargeValue        Decimal   @default(0) @map("surcharge_value") @db.Decimal(12, 2)
+  surchargeAmount       Decimal   @default(0) @map("surcharge_amount") @db.Decimal(12, 2)
+  manualTotalPrice      Decimal?  @map("manual_total_price") @db.Decimal(12, 2)
+  isManualTotalPrice    Boolean   @default(false) @map("is_manual_total_price")
+  priceAdjustmentReason String?   @map("price_adjustment_reason")
+  totalDoctorPrice      Decimal   @default(0) @map("total_doctor_price") @db.Decimal(12, 2)
   totalTechPay      Decimal   @default(0) @map("total_tech_pay") @db.Decimal(12, 2)
   totalMaterialCost Decimal   @default(0) @map("total_material_cost") @db.Decimal(12, 2)
   labProfit         Decimal   @default(0) @map("lab_profit") @db.Decimal(12, 2)

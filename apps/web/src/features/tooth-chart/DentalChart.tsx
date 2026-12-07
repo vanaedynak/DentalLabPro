@@ -12,7 +12,7 @@ import {
   type ToothNumberingSystem,
   type ToothState,
 } from '@dentallab/shared';
-import { RotateCcw, SlidersHorizontal, ChevronDown, Check } from 'lucide-react';
+import { RotateCcw, SlidersHorizontal, ChevronDown, Check, Copy, Hand } from 'lucide-react';
 import { cn } from '@/lib/format';
 import { useAuthStore } from '@/store/auth';
 
@@ -483,19 +483,29 @@ function OcclusalToothArtwork({
 export const DentalChart: React.FC<{
   selectedTeeth: string[];
   onSelectionChange?: (codes: string[]) => void;
+  activeTooth?: string | null;
+  onActiveToothChange?: (code: string | null) => void;
   annotations: ToothAnnotation[];
   onAnnotationsChange?: (next: ToothAnnotation[]) => void;
   workColorByTooth?: Record<string, string>;
   workLabelByTooth?: Record<string, string>;
+  workCodeByTooth?: Record<string, string>;
+  copyModeLabel?: string | null;
+  onCopyTargetClick?: (code: string) => void;
   readOnly?: boolean;
   compact?: boolean;
 }> = ({
   selectedTeeth,
   onSelectionChange,
+  activeTooth: controlledActiveTooth,
+  onActiveToothChange,
   annotations,
   onAnnotationsChange,
   workColorByTooth = {},
   workLabelByTooth = {},
+  workCodeByTooth = {},
+  copyModeLabel = null,
+  onCopyTargetClick,
   readOnly = false,
   compact = false,
 }) => {
@@ -506,13 +516,31 @@ export const DentalChart: React.FC<{
   const [numbering, setNumbering] = useState<ToothNumberingSystem>(defaultSystem);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [hoveredTooth, setHoveredTooth] = useState<string | null>(null);
-  const [activeToothForEdit, setActiveToothForEdit] = useState<string | null>(null);
+  const [internalActiveTooth, setInternalActiveTooth] = useState<string | null>(null);
+  // On touch screens, default to scroll-safe tap mode (zero scroll blocking!).
+  // Users can optionally toggle brush-select mode when wanting to swipe across teeth.
+  const [touchBrushMode, setTouchBrushMode] = useState(false);
 
-  // Touch & mouse drag-to-select support
+  const activeToothForEdit =
+    controlledActiveTooth !== undefined ? controlledActiveTooth : internalActiveTooth;
+
+  const setActiveToothForEdit = (code: string | null) => {
+    setInternalActiveTooth(code);
+    onActiveToothChange?.(code);
+  };
+
+  // Mouse drag-to-select & scroll-safe touch tap detection
   const draggingRef = useRef<{ active: boolean; mode: 'add' | 'remove' }>({
     active: false,
     mode: 'add',
   });
+  const touchTapRef = useRef<{
+    code: string;
+    x: number;
+    y: number;
+    moved: boolean;
+  } | null>(null);
+  const lastClickedToothRef = useRef<string | null>(null);
 
   const teethList = dentition === 'permanent' ? PERMANENT_TEETH : PRIMARY_TEETH;
   const layoutMap = dentition === 'permanent' ? PERMANENT_LAYOUT : PRIMARY_LAYOUT;
@@ -535,6 +563,32 @@ export const DentalChart: React.FC<{
     } else {
       next.delete(code);
     }
+    onSelectionChange(Array.from(next).sort());
+  };
+
+  const selectRangeBetween = (fromCode: string, toCode: string) => {
+    if (readOnly || !onSelectionChange) return;
+    const upperOrder = dentition === 'permanent'
+      ? ['18','17','16','15','14','13','12','11','21','22','23','24','25','26','27','28']
+      : ['55','54','53','52','51','61','62','63','64','65'];
+    const lowerOrder = dentition === 'permanent'
+      ? ['48','47','46','45','44','43','42','41','31','32','33','34','35','36','37','38']
+      : ['85','84','83','82','81','71','72','73','74','75'];
+    const arch = upperOrder.includes(fromCode) && upperOrder.includes(toCode)
+      ? upperOrder
+      : lowerOrder.includes(fromCode) && lowerOrder.includes(toCode)
+        ? lowerOrder
+        : null;
+    if (!arch) {
+      applySelectionMode(toCode, 'add');
+      return;
+    }
+    const i1 = arch.indexOf(fromCode);
+    const i2 = arch.indexOf(toCode);
+    const [start, end] = i1 <= i2 ? [i1, i2] : [i2, i1];
+    const next = new Set(selectedTeeth);
+    for (let i = start; i <= end; i++) next.add(arch[i]);
+    setActiveToothForEdit(toCode);
     onSelectionChange(Array.from(next).sort());
   };
 
@@ -619,13 +673,17 @@ export const DentalChart: React.FC<{
               { id: 'lower_jaw' as const, label: 'Нижня', active: isLowerAllSelected },
               { id: 'upper_front' as const, label: 'Фронт В', active: false },
               { id: 'lower_front' as const, label: 'Фронт Н', active: false },
+              { id: 'q1' as const, label: 'Q1', active: false },
+              { id: 'q2' as const, label: 'Q2', active: false },
+              { id: 'q3' as const, label: 'Q3', active: false },
+              { id: 'q4' as const, label: 'Q4', active: false },
             ].map((seg) => (
               <button
                 key={seg.id}
                 type="button"
                 onClick={() => selectSegment(seg.id)}
                 className={cn(
-                  'px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer border',
+                  'px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer border',
                   seg.active
                     ? 'primary-bg border-transparent shadow-xs'
                     : 'surface-card border-slate-200/80 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-[var(--accent)]',
@@ -645,15 +703,42 @@ export const DentalChart: React.FC<{
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setAdvancedOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Параметри</span>
-            <ChevronDown className={cn('w-3.5 h-3.5 transition', advancedOpen && 'rotate-180')} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTouchBrushMode((v) => !v)}
+              title="Режим малювання виділення на сенсорному екрані (блокує прокрутку над формулою)"
+              className={cn(
+                'lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer border',
+                touchBrushMode
+                  ? 'accent-bg border-transparent'
+                  : 'surface-card border-slate-200/80 dark:border-slate-700 text-slate-500',
+              )}
+            >
+              <Hand className="w-3.5 h-3.5" />
+              <span>{touchBrushMode ? 'Проведення' : 'Дотик'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Параметри</span>
+              <ChevronDown className={cn('w-3.5 h-3.5 transition', advancedOpen && 'rotate-180')} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Copy Assignment Mode Banner */}
+      {copyModeLabel && !readOnly && (
+        <div className="px-3.5 py-2 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs font-semibold flex items-center justify-between gap-2 animate-fadeIn">
+          <span className="inline-flex items-center gap-1.5">
+            <Copy className="w-3.5 h-3.5 shrink-0" />
+            Режим копіювання: натисніть на зуби, щоб скопіювати «{copyModeLabel}»
+          </span>
         </div>
       )}
 
@@ -736,21 +821,35 @@ export const DentalChart: React.FC<{
         </div>
       )}
 
-      {/* Main Anatomical Curved Occlusal Arch */}
+      {/* Main Anatomical Curved Occlusal Arch — Scroll-Safe on Desktop, Trackpad & Android Touch! */}
       <div
         className={cn(
-          'relative flex flex-col items-center justify-center overflow-hidden',
-          compact ? 'py-1' : 'py-2',
+          'relative flex flex-col items-center justify-center',
+          compact ? 'py-1' : 'py-1.5',
         )}
       >
         <svg
           viewBox="0 0 420 610"
           className={cn(
-            'w-full h-auto touch-none',
-            compact ? 'max-w-[300px]' : 'max-w-[400px] mx-auto',
+            'w-full h-auto',
+            touchBrushMode ? 'touch-none' : 'touch-pan-y',
+            compact ? 'max-w-[300px]' : 'max-w-[430px] mx-auto',
           )}
           role="img"
           aria-label="Інтерактивна зубна формула FDI"
+          onPointerMove={(e) => {
+            if (touchTapRef.current) {
+              const dx = Math.abs(e.clientX - touchTapRef.current.x);
+              const dy = Math.abs(e.clientY - touchTapRef.current.y);
+              if (dx > 10 || dy > 10) {
+                touchTapRef.current.moved = true;
+              }
+            }
+          }}
+          onPointerCancel={() => {
+            draggingRef.current.active = false;
+            touchTapRef.current = null;
+          }}
         >
           <defs>
             {/* Silky porcelain tooth gradient — Light mode (DentBridge aesthetic) */}
@@ -863,7 +962,9 @@ export const DentalChart: React.FC<{
             const ann = annotationMap.get(tooth.fdi);
             const state = ann?.state || 'present';
             const isSel = selectedSet.has(tooth.fdi);
+            const isActiveFocus = activeToothForEdit === tooth.fdi;
             const workColor = workColorByTooth[tooth.fdi] || (state !== 'present' ? ann?.colorHex : undefined);
+            const workCode = workCodeByTooth[tooth.fdi];
             const isDarkDoc =
               typeof document !== 'undefined' &&
               document.documentElement.classList.contains('dark');
@@ -881,13 +982,15 @@ export const DentalChart: React.FC<{
 
             const toothStroke = isSel
               ? '#1D4ED8'
-              : workColor
-                ? workColor
-                : state === 'missing'
-                  ? '#94A3B8'
-                  : isDarkDoc
-                    ? '#64748B'
-                    : '#7A8599';
+              : isActiveFocus
+                ? '#F59E0B'
+                : workColor
+                  ? workColor
+                  : state === 'missing'
+                    ? '#94A3B8'
+                    : isDarkDoc
+                      ? '#64748B'
+                      : '#7A8599';
 
             const fissureStroke = isSel
               ? 'rgba(255,255,255,0.65)'
@@ -909,14 +1012,54 @@ export const DentalChart: React.FC<{
                     setActiveToothForEdit(tooth.fdi);
                     return;
                   }
-                  e.preventDefault();
+                  // Touch in default mode: do NOT preventDefault so vertical/horizontal scroll works smoothly!
+                  if (e.pointerType === 'touch' && !touchBrushMode) {
+                    touchTapRef.current = {
+                      code: tooth.fdi,
+                      x: e.clientX,
+                      y: e.clientY,
+                      moved: false,
+                    };
+                    return;
+                  }
+                  // Mouse or explicit brush mode
+                  if (e.pointerType === 'mouse' && e.button !== 0) return;
+                  if (copyModeLabel && onCopyTargetClick) {
+                    onCopyTargetClick(tooth.fdi);
+                    setActiveToothForEdit(tooth.fdi);
+                    return;
+                  }
+                  if (e.shiftKey && lastClickedToothRef.current) {
+                    selectRangeBetween(lastClickedToothRef.current, tooth.fdi);
+                    lastClickedToothRef.current = tooth.fdi;
+                    return;
+                  }
                   const nextMode = selectedSet.has(tooth.fdi) ? 'remove' : 'add';
                   draggingRef.current = { active: true, mode: nextMode };
+                  lastClickedToothRef.current = tooth.fdi;
                   applySelectionMode(tooth.fdi, nextMode);
                 }}
-                onPointerEnter={() => {
+                onPointerUp={(e) => {
+                  if (readOnly) return;
+                  if (e.pointerType === 'touch' && !touchBrushMode && touchTapRef.current) {
+                    const tap = touchTapRef.current;
+                    touchTapRef.current = null;
+                    const dx = Math.abs(e.clientX - tap.x);
+                    const dy = Math.abs(e.clientY - tap.y);
+                    if (!tap.moved && dx < 12 && dy < 12 && tap.code === tooth.fdi) {
+                      if (copyModeLabel && onCopyTargetClick) {
+                        onCopyTargetClick(tooth.fdi);
+                        setActiveToothForEdit(tooth.fdi);
+                      } else {
+                        lastClickedToothRef.current = tooth.fdi;
+                        applySelectionMode(tooth.fdi, 'toggle');
+                      }
+                    }
+                  }
+                }}
+                onPointerEnter={(e) => {
                   setHoveredTooth(tooth.fdi);
-                  if (!readOnly && draggingRef.current.active) {
+                  if (!readOnly && draggingRef.current.active && (e.pointerType !== 'touch' || touchBrushMode)) {
                     applySelectionMode(tooth.fdi, draggingRef.current.mode);
                   }
                 }}
@@ -940,6 +1083,20 @@ export const DentalChart: React.FC<{
                 >
                   {/* Generous invisible hit circle for effortless mobile tapping */}
                   <circle cx="0" cy="0" r="20" fill="transparent" />
+
+                  {/* Active keyboard/editing focus halo */}
+                  {isActiveFocus && !readOnly && (
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="20"
+                      fill="none"
+                      stroke="#F59E0B"
+                      strokeWidth="2.2"
+                      strokeDasharray="4 2.5"
+                      opacity="0.92"
+                    />
+                  )}
 
                   {/* Active selection outer halo */}
                   {isSel && (
@@ -1014,16 +1171,14 @@ export const DentalChart: React.FC<{
                     <circle cx="0" cy="0" r="3.5" fill="#E11D48" stroke="#FFFFFF" strokeWidth="1.2" />
                   )}
 
-                  {/* Assigned work tiny indicator dot when not currently selected */}
+                  {/* Assigned work tiny indicator dot or short code */}
                   {workColor && !isSel && state !== 'missing' && (
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="3.2"
-                      fill="#FFFFFF"
-                      opacity="0.9"
-                      pointerEvents="none"
-                    />
+                    <g pointerEvents="none">
+                      <circle cx="0" cy="0" r="3.4" fill="#FFFFFF" opacity="0.92" />
+                      {workCode && (
+                        <title>{workCode}</title>
+                      )}
+                    </g>
                   )}
                 </g>
 
@@ -1059,7 +1214,7 @@ export const DentalChart: React.FC<{
         </svg>
 
         {/* Subtle Hover / Active Tooth Caption */}
-        <div className="h-5 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
+        <div className="min-h-6 flex flex-wrap items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 text-center px-2">
           {hoveredMeta ? (
             <span>
               <strong className="font-mono-num text-slate-800 dark:text-white">
@@ -1072,12 +1227,25 @@ export const DentalChart: React.FC<{
                 </span>
               )}
             </span>
+          ) : inspectedTooth ? (
+            <span>
+              Редагується зуб:{' '}
+              <strong className="font-mono-num text-amber-600 dark:text-amber-400">
+                {formatToothCode(inspectedTooth.fdi, numbering)}
+              </strong>{' '}
+              · {inspectedTooth.nameUk}
+              {workLabelByTooth[inspectedTooth.fdi] && (
+                <span className="accent-text font-semibold ml-1.5">
+                  [{workLabelByTooth[inspectedTooth.fdi]}]
+                </span>
+              )}
+            </span>
           ) : selectedTeeth.length > 0 ? (
             <span className="font-semibold text-slate-700 dark:text-slate-200">
               Обрано: <span className="font-mono-num accent-text">{formatToothRanges(selectedTeeth)}</span>
             </span>
           ) : !readOnly ? (
-            <span>Натисніть або проведіть по зубах для вибору</span>
+            <span>Оберіть зуб(и) на формулі або використовуйте ← → та Пробіл</span>
           ) : null}
         </div>
       </div>

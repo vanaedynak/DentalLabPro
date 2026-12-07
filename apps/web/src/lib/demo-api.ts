@@ -10,7 +10,7 @@ import {
   roundMoney,
 } from '@dentallab/shared';
 
-const DEMO_DB_KEY = 'dentallab_pro_ghpages_db_v2';
+const DEMO_DB_KEY = 'da_lab_ghpages_db_v3';
 
 const uid = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -169,7 +169,7 @@ function createInitialDb() {
   return {
     laboratory: {
       id: labId,
-      name: 'DentalLab PRO — Цифрова Лабораторія',
+      name: 'D.A. Lab — Цифрова Лабораторія',
       slug: 'dentallab-kyiv',
       logoUrl: null,
       address: 'м. Київ, вул. Велика Васильківська, 72, оф. 405',
@@ -330,6 +330,17 @@ function enrichOrder(db: any, o: any, roleCode: string, empId: string) {
 
   return {
     ...o,
+    issuedDate: o.issuedDate || o.createdAt,
+    autoDoctorPrice: canFin || isDoc ? (o.autoDoctorPrice ?? o.totalDoctorPrice) : null,
+    discountType: o.discountType || 'none',
+    discountValue: canFin || isDoc ? (o.discountValue || 0) : null,
+    discountAmount: canFin || isDoc ? (o.discountAmount || 0) : null,
+    surchargeType: o.surchargeType || 'none',
+    surchargeValue: canFin || isDoc ? (o.surchargeValue || 0) : null,
+    surchargeAmount: canFin || isDoc ? (o.surchargeAmount || 0) : null,
+    manualTotalPrice: canFin || isDoc ? (o.manualTotalPrice ?? null) : null,
+    isManualTotalPrice: Boolean(o.isManualTotalPrice),
+    priceAdjustmentReason: canFin || isDoc ? (o.priceAdjustmentReason || null) : null,
     doctor,
     technician: tech,
     status,
@@ -515,17 +526,23 @@ export async function demoApiRequest<T = any>(
   }
 
   if (pathname === '/orders' && method === 'POST') {
+    const canOv = currentRole.code === 'OWNER' || currentRole.code === 'ADMIN';
     const pricing = await demoApiRequest<any>('/formulas/simulate', {
       method: 'POST',
       body: {
         doctorId: body.doctorId,
         technicianId: body.technicianId,
         priority: body.priority || 'normal',
+        discountType: canOv ? body.discountType || 'none' : 'none',
+        discountValue: canOv ? Number(body.discountValue) || 0 : 0,
+        surchargeType: canOv ? body.surchargeType || 'none' : 'none',
+        surchargeValue: canOv ? Number(body.surchargeValue) || 0 : 0,
+        manualTotalPrice: canOv && body.manualTotalPrice !== '' && body.manualTotalPrice != null ? Number(body.manualTotalPrice) : null,
         items: body.items || [],
       },
     });
     const seq = db.config.nextOrderSequence++;
-    const num = `${db.config.orderNumberPrefix || 'DL'}-${new Date().getFullYear()}-${String(seq).padStart(4, '0')}`;
+    const num = `${db.config.orderNumberPrefix || 'DA'}-${new Date().getFullYear()}-${String(seq).padStart(4, '0')}`;
     let resolvedPatientId = body.patientId || null;
     if (!resolvedPatientId && body.patientName?.trim()) {
       const existingP = db.patients.find(
@@ -552,6 +569,36 @@ export async function demoApiRequest<T = any>(
         resolvedPatientId = createdP.id;
       }
     }
+    const issuedDateIso = body.issuedDate || new Date().toISOString();
+    const historyEntries: any[] = [
+      {
+        id: uid(),
+        action: 'ORDER_CREATED',
+        createdAt: new Date().toISOString(),
+        actor: { fullName: currentEmp.user.fullName },
+        changesJson: {
+          initialAutoPrice: pricing.autoDoctorPrice,
+          totalDoctorPrice: pricing.totalDoctorPrice,
+          isManualTotalPrice: pricing.isManualTotalPrice,
+        },
+      },
+    ];
+    if (pricing.isManualTotalPrice || pricing.discountAmount > 0 || pricing.surchargeAmount > 0) {
+      historyEntries.unshift({
+        id: uid(),
+        action: 'PRICE_ADJUSTED',
+        createdAt: new Date().toISOString(),
+        actor: { fullName: currentEmp.user.fullName },
+        changesJson: {
+          initialAutoPrice: pricing.autoDoctorPrice,
+          newTotalPrice: pricing.totalDoctorPrice,
+          discountAmount: pricing.discountAmount,
+          surchargeAmount: pricing.surchargeAmount,
+          isManualTotalPrice: pricing.isManualTotalPrice,
+          reason: body.priceAdjustmentReason || null,
+        },
+      });
+    }
     const newOrder = {
       id: uid(),
       orderNumber: num,
@@ -564,10 +611,21 @@ export async function demoApiRequest<T = any>(
       statusId: body.statusId || db.statuses[0].id,
       priority: body.priority || 'normal',
       createdAt: new Date().toISOString(),
+      issuedDate: issuedDateIso,
       dueDate: body.dueDate || new Date(Date.now() + 5 * 86400000).toISOString(),
       completedAt: null,
       comment: body.comment || '',
       currency: db.laboratory.defaultCurrency,
+      autoDoctorPrice: pricing.autoDoctorPrice,
+      discountType: canOv ? body.discountType || 'none' : 'none',
+      discountValue: canOv ? Number(body.discountValue) || 0 : 0,
+      discountAmount: pricing.discountAmount,
+      surchargeType: canOv ? body.surchargeType || 'none' : 'none',
+      surchargeValue: canOv ? Number(body.surchargeValue) || 0 : 0,
+      surchargeAmount: pricing.surchargeAmount,
+      manualTotalPrice: pricing.isManualTotalPrice ? pricing.totalDoctorPrice : null,
+      isManualTotalPrice: pricing.isManualTotalPrice,
+      priceAdjustmentReason: canOv ? body.priceAdjustmentReason || null : null,
       totalDoctorPrice: pricing.totalDoctorPrice,
       totalTechPay: pricing.totalTechPay,
       totalMaterialCost: pricing.totalMaterialCost,
@@ -590,15 +648,17 @@ export async function demoApiRequest<T = any>(
           unitDoctorPrice: c.unitDoctorPrice,
           unitTechPay: c.unitTechPay,
           unitMaterialCost: c.unitMaterialCost,
+          isManualPrice: Boolean(it.manualDoctorPrice != null),
           lineDoctorTotal: c.lineDoctorTotal,
           lineTechTotal: c.lineTechTotal,
           lineMaterialTotal: c.lineMaterialTotal,
           lineLabProfit: c.lineLabProfit,
+          notes: it.notes || '',
         };
       }),
       attachments: [],
       comments: [],
-      history: [{ id: uid(), action: 'ORDER_CREATED', createdAt: new Date().toISOString(), actor: { fullName: currentEmp.user.fullName }, changesJson: {} }],
+      history: historyEntries,
     };
     db.orders.unshift(newOrder);
     db.auditLogs.unshift({ id: uid(), module: 'orders', action: 'ORDER_CREATED', entityType: 'order', afterJson: { orderNumber: num, totalDoctorPrice: pricing.totalDoctorPrice }, actor: { fullName: currentEmp.user.fullName }, createdAt: new Date().toISOString() });
@@ -697,16 +757,117 @@ export async function demoApiRequest<T = any>(
     const id = pathname.split('/')[2];
     const order = db.orders.find((o: any) => o.id === id);
     if (order) {
+      const prevTotal = order.totalDoctorPrice;
+      const canOv = currentRole.code === 'OWNER' || currentRole.code === 'ADMIN';
+      const nextItems = Array.isArray(body.items) ? body.items : null;
+      const nextDiscountType = canOv && body.discountType !== undefined ? body.discountType : order.discountType || 'none';
+      const nextDiscountValue = canOv && body.discountValue !== undefined ? Number(body.discountValue) || 0 : order.discountValue || 0;
+      const nextSurchargeType = canOv && body.surchargeType !== undefined ? body.surchargeType : order.surchargeType || 'none';
+      const nextSurchargeValue = canOv && body.surchargeValue !== undefined ? Number(body.surchargeValue) || 0 : order.surchargeValue || 0;
+      const nextManualTotal =
+        canOv && body.manualTotalPrice !== undefined
+          ? body.manualTotalPrice === '' || body.manualTotalPrice === null
+            ? null
+            : Number(body.manualTotalPrice)
+          : order.manualTotalPrice ?? null;
+
+      if (nextItems || body.discountType !== undefined || body.surchargeType !== undefined || body.manualTotalPrice !== undefined) {
+        const calcItems = (nextItems || order.items || []).map((it: any) => ({
+          workItemId: it.workItemId,
+          quantity: Number(it.quantity) || 1,
+          teethCount: Array.isArray(it.toothCodes) ? it.toothCodes.length || Number(it.quantity) || 1 : Number(it.quantity) || 1,
+          manualDoctorPrice: it.manualDoctorPrice ?? (it.isManualPrice ? it.unitDoctorPrice : null),
+          manualTechPay: it.manualTechPay ?? null,
+        }));
+        const pricing = await demoApiRequest<any>('/formulas/simulate', {
+          method: 'POST',
+          body: {
+            doctorId: body.doctorId ?? order.doctorId,
+            technicianId: body.technicianId !== undefined ? body.technicianId : order.technicianId,
+            priority: body.priority ?? order.priority,
+            discountType: nextDiscountType,
+            discountValue: nextDiscountValue,
+            surchargeType: nextSurchargeType,
+            surchargeValue: nextSurchargeValue,
+            manualTotalPrice: nextManualTotal,
+            items: calcItems,
+          },
+        });
+        order.autoDoctorPrice = pricing.autoDoctorPrice;
+        order.discountType = nextDiscountType;
+        order.discountValue = nextDiscountValue;
+        order.discountAmount = pricing.discountAmount;
+        order.surchargeType = nextSurchargeType;
+        order.surchargeValue = nextSurchargeValue;
+        order.surchargeAmount = pricing.surchargeAmount;
+        order.manualTotalPrice = pricing.isManualTotalPrice ? pricing.totalDoctorPrice : null;
+        order.isManualTotalPrice = pricing.isManualTotalPrice;
+        order.priceAdjustmentReason = body.priceAdjustmentReason !== undefined ? body.priceAdjustmentReason : order.priceAdjustmentReason;
+        order.totalDoctorPrice = pricing.totalDoctorPrice;
+        order.totalTechPay = pricing.totalTechPay;
+        order.totalMaterialCost = pricing.totalMaterialCost;
+        order.labProfit = pricing.labProfit;
+        const paid = order.paidAmount || 0;
+        order.paymentStatus = paid <= 0 ? 'unpaid' : paid > order.totalDoctorPrice ? 'overpaid' : paid >= order.totalDoctorPrice ? 'paid' : 'partial';
+        if (nextItems) {
+          order.items = nextItems.map((it: any, idx: number) => {
+            const w = db.works.find((x: any) => x.id === it.workItemId);
+            const c = pricing.items[idx];
+            return {
+              id: uid(),
+              workItemId: it.workItemId,
+              titleSnapshot: w?.name || 'Робота',
+              unit: w?.unit || 'tooth',
+              quantity: c.quantity,
+              toothCodes: it.toothCodes || [],
+              unitDoctorPrice: c.unitDoctorPrice,
+              unitTechPay: c.unitTechPay,
+              unitMaterialCost: c.unitMaterialCost,
+              isManualPrice: Boolean(it.manualDoctorPrice != null),
+              lineDoctorTotal: c.lineDoctorTotal,
+              lineTechTotal: c.lineTechTotal,
+              lineMaterialTotal: c.lineMaterialTotal,
+              lineLabProfit: c.lineLabProfit,
+              notes: it.notes || '',
+            };
+          });
+        }
+        if (prevTotal !== order.totalDoctorPrice) {
+          order.history = [
+            {
+              id: uid(),
+              action: 'PRICE_ADJUSTED',
+              createdAt: new Date().toISOString(),
+              actor: { fullName: currentEmp.user.fullName },
+              changesJson: {
+                previousTotalPrice: prevTotal,
+                initialAutoPrice: order.autoDoctorPrice,
+                newTotalPrice: order.totalDoctorPrice,
+                discountAmount: order.discountAmount,
+                surchargeAmount: order.surchargeAmount,
+                isManualTotalPrice: order.isManualTotalPrice,
+                reason: order.priceAdjustmentReason,
+              },
+            },
+            ...(order.history || []),
+          ];
+        }
+      }
+
       Object.assign(order, {
         doctorId: body.doctorId ?? order.doctorId,
+        patientId: body.patientId !== undefined ? body.patientId : order.patientId,
         patientName: body.patientName ?? order.patientName,
+        patientAge: body.patientAge !== undefined ? body.patientAge : order.patientAge,
         toothShade: body.toothShade ?? order.toothShade,
         technicianId: body.technicianId !== undefined ? body.technicianId : order.technicianId,
         statusId: body.statusId ?? order.statusId,
         priority: body.priority ?? order.priority,
+        issuedDate: body.issuedDate ?? order.issuedDate,
         dueDate: body.dueDate ?? order.dueDate,
         comment: body.comment ?? order.comment,
         teeth: body.teeth ?? order.teeth,
+        version: (order.version || 1) + 1,
       });
       saveDb(db);
       return enrichOrder(db, order, currentRole.code, currentEmp.id) as T;
@@ -722,12 +883,15 @@ export async function demoApiRequest<T = any>(
 
   // CATALOG
   if (pathname === '/catalog' && method === 'GET') {
-    return db.categories.map((c: any) => ({
-      ...c,
-      workItems: db.works
-        .filter((w: any) => w.categoryId === c.id)
-        .map((w: any) => ({ ...w, labProfit: roundMoney(w.doctorPrice - w.technicianPay - w.materialCost) })),
-    })) as T;
+    return [...db.categories]
+      .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .map((c: any) => ({
+        ...c,
+        workItems: db.works
+          .filter((w: any) => w.categoryId === c.id)
+          .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+          .map((w: any) => ({ ...w, labProfit: roundMoney(w.doctorPrice - w.technicianPay - w.materialCost) })),
+      })) as T;
   }
   if (pathname === '/catalog/categories' && method === 'POST') {
     const cat = { id: uid(), name: body.name, color: body.color || '#0D9488', sortOrder: db.categories.length };
@@ -735,11 +899,30 @@ export async function demoApiRequest<T = any>(
     saveDb(db);
     return cat as T;
   }
+  if (pathname.startsWith('/catalog/categories/') && method === 'PATCH') {
+    const id = pathname.split('/').pop();
+    const cat = db.categories.find((c: any) => c.id === id);
+    if (cat) Object.assign(cat, body);
+    saveDb(db);
+    return cat as T;
+  }
+  if (pathname.startsWith('/catalog/categories/') && method === 'DELETE') {
+    const id = pathname.split('/').pop();
+    db.categories = db.categories.filter((c: any) => c.id !== id);
+    saveDb(db);
+    return { ok: true } as T;
+  }
   if (pathname === '/catalog/works' && method === 'POST') {
-    const w = { id: uid(), ...body, materialLinks: [] };
+    const w = { id: uid(), sortOrder: db.works.length, ...body, materialLinks: [] };
     db.works.push(w);
     saveDb(db);
     return w as T;
+  }
+  if (pathname.startsWith('/catalog/works/') && method === 'DELETE') {
+    const id = pathname.split('/').pop();
+    db.works = db.works.filter((x: any) => x.id !== id);
+    saveDb(db);
+    return { ok: true } as T;
   }
   if (pathname.startsWith('/catalog/works/') && method === 'PATCH') {
     const id = pathname.split('/').pop();
@@ -818,6 +1001,14 @@ export async function demoApiRequest<T = any>(
       doctorId: body.doctorId,
       technicianId: body.technicianId,
       doctorDefaultDiscountPct: doc?.defaultDiscountPct || 0,
+      discountType: body.discountType || 'none',
+      discountValue: Number(body.discountValue) || 0,
+      surchargeType: body.surchargeType || 'none',
+      surchargeValue: Number(body.surchargeValue) || 0,
+      manualTotalPrice:
+        body.manualTotalPrice !== undefined && body.manualTotalPrice !== null && body.manualTotalPrice !== ''
+          ? Number(body.manualTotalPrice)
+          : null,
     }) as T;
   }
 
