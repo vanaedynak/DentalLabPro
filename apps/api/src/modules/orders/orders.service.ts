@@ -28,45 +28,63 @@ export class OrdersService {
   private sanitizeOrderForRole(order: any, auth: AuthContext) {
     const canSeeFinancials = auth.permissions.has(PERMISSIONS.ORDERS_VIEW_FINANCIALS);
     const isDoctor = auth.roleCode === 'DOCTOR';
+    const canSeeAllSalaries = auth.permissions.has(PERMISSIONS.SALARIES_VIEW_ALL);
     const canSeeOwnSalary =
-      auth.permissions.has(PERMISSIONS.SALARIES_VIEW_ALL) ||
+      canSeeAllSalaries ||
       (auth.permissions.has(PERMISSIONS.SALARIES_VIEW_OWN) &&
-        order.technicianId === auth.memberId);
+        (order.technicianId === auth.memberId ||
+          (order.items || []).some((it: any) => it.assignedTechnicianId === auth.memberId)));
 
     return {
       ...order,
-      autoDoctorPrice: canSeeFinancials || isDoctor ? toNum(order.autoDoctorPrice || order.totalDoctorPrice) : null,
-      discountType: order.discountType || 'none',
-      discountValue: canSeeFinancials || isDoctor ? toNum(order.discountValue) : null,
-      discountAmount: canSeeFinancials || isDoctor ? toNum(order.discountAmount) : null,
-      surchargeType: order.surchargeType || 'none',
-      surchargeValue: canSeeFinancials || isDoctor ? toNum(order.surchargeValue) : null,
-      surchargeAmount: canSeeFinancials || isDoctor ? toNum(order.surchargeAmount) : null,
-      manualTotalPrice:
-        (canSeeFinancials || isDoctor) && order.manualTotalPrice != null ? toNum(order.manualTotalPrice) : null,
-      isManualTotalPrice: Boolean(order.isManualTotalPrice),
-      priceAdjustmentReason: canSeeFinancials || isDoctor ? order.priceAdjustmentReason || null : null,
-      totalDoctorPrice: canSeeFinancials || isDoctor ? toNum(order.totalDoctorPrice) : null,
-      totalTechPay: canSeeFinancials || canSeeOwnSalary ? toNum(order.totalTechPay) : null,
-      totalMaterialCost: canSeeFinancials ? toNum(order.totalMaterialCost) : null,
-      labProfit: canSeeFinancials ? toNum(order.labProfit) : null,
+      autoDoctorPrice: null,
+      discountType: 'none',
+      discountValue: null,
+      discountAmount: null,
+      surchargeType: 'none',
+      surchargeValue: null,
+      surchargeAmount: null,
+      manualTotalPrice: null,
+      isManualTotalPrice: false,
+      priceAdjustmentReason: null,
+      totalDoctorPrice: null,
+      totalTechPay: null,
+      totalMaterialCost: null,
+      labProfit: null,
       paidAmount: canSeeFinancials || isDoctor ? toNum(order.paidAmount) : null,
-      debtAmount:
-        canSeeFinancials || isDoctor
-          ? round2(Math.max(0, toNum(order.totalDoctorPrice) - toNum(order.paidAmount)))
-          : null,
-      items: (order.items || []).map((it: any) => ({
-        ...it,
-        quantity: toNum(it.quantity),
-        unitDoctorPrice: canSeeFinancials || isDoctor ? toNum(it.unitDoctorPrice) : null,
-        unitTechPay: canSeeFinancials || canSeeOwnSalary ? toNum(it.unitTechPay) : null,
-        unitMaterialCost: canSeeFinancials ? toNum(it.unitMaterialCost) : null,
-        lineDoctorTotal: canSeeFinancials || isDoctor ? toNum(it.lineDoctorTotal) : null,
-        lineTechTotal: canSeeFinancials || canSeeOwnSalary ? toNum(it.lineTechTotal) : null,
-        lineMaterialTotal: canSeeFinancials ? toNum(it.lineMaterialTotal) : null,
-        lineLabProfit: canSeeFinancials ? toNum(it.lineLabProfit) : null,
-        toothCodes: Array.isArray(it.toothCodesJson) ? it.toothCodesJson : [],
-      })),
+      debtAmount: null,
+      items: (order.items || []).map((it: any) => {
+        const meta = (it.metadataJson && typeof it.metadataJson === 'object' ? it.metadataJson : {}) as any;
+        const canSeeItemPay =
+          canSeeFinancials ||
+          canSeeAllSalaries ||
+          (auth.permissions.has(PERMISSIONS.SALARIES_VIEW_OWN) &&
+            (it.assignedTechnicianId === auth.memberId ||
+              (!it.assignedTechnicianId && order.technicianId === auth.memberId)));
+        const rawManualPay =
+          meta.manualTechPay !== undefined
+            ? meta.manualTechPay
+            : toNum(it.lineTechTotal) > 0
+              ? toNum(it.lineTechTotal)
+              : null;
+        return {
+          ...it,
+          quantity: toNum(it.quantity),
+          unitDoctorPrice: null,
+          unitTechPay: canSeeItemPay ? (rawManualPay != null ? toNum(rawManualPay) : null) : null,
+          unitMaterialCost: null,
+          lineDoctorTotal: null,
+          lineTechTotal: canSeeItemPay ? (rawManualPay != null ? toNum(rawManualPay) : null) : null,
+          manualTechPay: canSeeItemPay ? (rawManualPay != null ? toNum(rawManualPay) : null) : null,
+          lineMaterialTotal: null,
+          lineLabProfit: null,
+          metadata: {
+            ...meta,
+            manualTechPay: canSeeItemPay ? (rawManualPay != null ? toNum(rawManualPay) : null) : null,
+          },
+          toothCodes: Array.isArray(it.toothCodesJson) ? it.toothCodesJson : [],
+        };
+      }),
       comments: (order.comments || []).filter((c: any) => !(isDoctor && c.isInternal)),
     };
   }
@@ -314,6 +332,56 @@ export class OrdersService {
     return cfg.orderNumberIncludeYear ? `${prefix}-${year}-${seqStr}` : `${prefix}-${seqStr}`;
   }
 
+  private normalizeManualWorkItem(raw: any, work: any, defaultTechnicianId: string | null) {
+    const meta = raw.metadata && typeof raw.metadata === 'object' ? { ...raw.metadata } : {};
+    const toothCodes: string[] = Array.isArray(raw.toothCodes)
+      ? raw.toothCodes.map(String)
+      : Array.isArray(meta.teeth)
+        ? meta.teeth.map((t: any) => String(t.toothCode))
+        : [];
+    const rawPay =
+      raw.manualTechPay !== undefined
+        ? raw.manualTechPay
+        : meta.manualTechPay !== undefined
+          ? meta.manualTechPay
+          : null;
+    const manualTechPay =
+      rawPay !== null && rawPay !== undefined && String(rawPay).trim() !== ''
+        ? round2(Math.max(0, Number(rawPay) || 0))
+        : null;
+
+    const titleSnapshot =
+      (raw.titleSnapshot && String(raw.titleSnapshot).trim()) ||
+      (meta.groupName && String(meta.groupName).trim()) ||
+      work?.name ||
+      'Конструкция';
+
+    return {
+      workItemId: raw.workItemId || null,
+      titleSnapshot,
+      unit: work?.unit || raw.unit || 'tooth',
+      quantity: toothCodes.length > 0 ? toothCodes.length : Math.max(1, Number(raw.quantity) || 1),
+      toothCodesJson: toothCodes,
+      // Strict manual technician pay: NEVER multiplied by teeth count, NEVER auto-calculated!
+      unitDoctorPrice: 0,
+      unitTechPay: manualTechPay ?? 0,
+      unitMaterialCost: 0,
+      isManualPrice: manualTechPay !== null,
+      appliedRulesJson: [],
+      lineDoctorTotal: 0,
+      lineTechTotal: manualTechPay ?? 0,
+      lineMaterialTotal: 0,
+      lineLabProfit: 0,
+      metadataJson: {
+        ...meta,
+        groupName: meta.groupName || titleSnapshot,
+        manualTechPay,
+      },
+      assignedTechnicianId: raw.assignedTechnicianId || defaultTechnicianId || null,
+      notes: raw.notes || null,
+    };
+  }
+
   async createOrder(auth: AuthContext, body: any) {
     const doctorId =
       auth.roleCode === 'DOCTOR' && auth.doctorProfileId ? auth.doctorProfileId : body.doctorId;
@@ -334,42 +402,13 @@ export class OrdersService {
       statusId = initStatus.id;
     }
 
-    const canOverridePrice = auth.permissions.has(PERMISSIONS.ORDERS_OVERRIDE_PRICE);
     const rawItems: any[] = Array.isArray(body.items) ? body.items : [];
-    const discountType = canOverridePrice && body.discountType ? body.discountType : 'none';
-    const discountValue = canOverridePrice ? Math.max(0, Number(body.discountValue) || 0) : 0;
-    const surchargeType = canOverridePrice && body.surchargeType ? body.surchargeType : 'none';
-    const surchargeValue = canOverridePrice ? Math.max(0, Number(body.surchargeValue) || 0) : 0;
-    const manualTotalPrice =
-      canOverridePrice && body.manualTotalPrice !== undefined && body.manualTotalPrice !== null && body.manualTotalPrice !== ''
-        ? Math.max(0, Number(body.manualTotalPrice))
-        : null;
-    const priceAdjustmentReason =
-      canOverridePrice && body.priceAdjustmentReason ? String(body.priceAdjustmentReason).trim() : null;
-
-    const pricing = await this.formulas.simulate(auth.laboratoryId, {
-      doctorId,
-      technicianId: body.technicianId || null,
-      priority: body.priority || 'normal',
-      discountType,
-      discountValue,
-      surchargeType,
-      surchargeValue,
-      manualTotalPrice,
-      items: rawItems.map((it) => ({
-        workItemId: it.workItemId,
-        quantity: Number(it.quantity) || 1,
-        teethCount: Array.isArray(it.toothCodes) ? it.toothCodes.length || Number(it.quantity) || 1 : Number(it.quantity) || 1,
-        manualDoctorPrice: canOverridePrice && it.manualDoctorPrice != null ? Number(it.manualDoctorPrice) : null,
-        manualTechPay: canOverridePrice && it.manualTechPay != null ? Number(it.manualTechPay) : null,
-        manualMaterialCost: canOverridePrice && it.manualMaterialCost != null ? Number(it.manualMaterialCost) : null,
-      })),
-    });
-
     const workIds = rawItems.map((i) => i.workItemId).filter(Boolean);
-    const workCatalog = await this.prisma.workItem.findMany({
-      where: { laboratoryId: auth.laboratoryId, id: { in: workIds } },
-    });
+    const workCatalog = workIds.length
+      ? await this.prisma.workItem.findMany({
+          where: { laboratoryId: auth.laboratoryId, id: { in: workIds } },
+        })
+      : [];
     const workMap = new Map(workCatalog.map((w) => [w.id, w]));
 
     const orderNumber = body.orderNumber?.trim() || (await this.generateOrderNumber(auth.laboratoryId));
@@ -428,48 +467,33 @@ export class OrdersService {
           dueDate,
           comment: body.comment || null,
           currency: body.currency || lab?.defaultCurrency || 'UAH',
-          autoDoctorPrice: pricing.autoDoctorPrice,
-          discountType,
-          discountValue,
-          discountAmount: pricing.discountAmount,
-          surchargeType,
-          surchargeValue,
-          surchargeAmount: pricing.surchargeAmount,
-          manualTotalPrice: pricing.isManualTotalPrice ? pricing.totalDoctorPrice : null,
-          isManualTotalPrice: pricing.isManualTotalPrice,
-          priceAdjustmentReason,
-          totalDoctorPrice: pricing.totalDoctorPrice,
-          totalTechPay: pricing.totalTechPay,
-          totalMaterialCost: pricing.totalMaterialCost,
-          labProfit: pricing.labProfit,
-          appliedRulesJson: pricing.orderLevelRules as any,
+          // No automatic price calculation, summing, or lab profit computation
+          autoDoctorPrice: 0,
+          discountType: 'none',
+          discountValue: 0,
+          discountAmount: 0,
+          surchargeType: 'none',
+          surchargeValue: 0,
+          surchargeAmount: 0,
+          manualTotalPrice: null,
+          isManualTotalPrice: false,
+          priceAdjustmentReason: null,
+          totalDoctorPrice: 0,
+          totalTechPay: 0,
+          totalMaterialCost: 0,
+          labProfit: 0,
+          appliedRulesJson: [],
         },
       });
 
-      for (let i = 0; i < rawItems.length; i++) {
-        const raw = rawItems[i];
-        const calc = pricing.items[i];
-        const work = workMap.get(raw.workItemId);
+      for (const raw of rawItems) {
+        const work = raw.workItemId ? workMap.get(raw.workItemId) : null;
+        const normalized = this.normalizeManualWorkItem(raw, work, body.technicianId || null);
         await tx.orderItem.create({
           data: {
             id: newId(),
             orderId,
-            workItemId: raw.workItemId || null,
-            titleSnapshot: raw.titleSnapshot || work?.name || 'Робота',
-            unit: work?.unit || raw.unit || 'tooth',
-            quantity: calc.quantity,
-            toothCodesJson: Array.isArray(raw.toothCodes) ? raw.toothCodes : [],
-            unitDoctorPrice: calc.unitDoctorPrice,
-            unitTechPay: calc.unitTechPay,
-            unitMaterialCost: calc.unitMaterialCost,
-            isManualPrice: Boolean(raw.manualDoctorPrice != null || raw.manualTechPay != null),
-            appliedRulesJson: calc.appliedRules as any,
-            lineDoctorTotal: calc.lineDoctorTotal,
-            lineTechTotal: calc.lineTechTotal,
-            lineMaterialTotal: calc.lineMaterialTotal,
-            lineLabProfit: calc.lineLabProfit,
-            assignedTechnicianId: raw.assignedTechnicianId || body.technicianId || null,
-            notes: raw.notes || null,
+            ...normalized,
           },
         });
       }
@@ -500,34 +524,10 @@ export class OrdersService {
             patientName: body.patientName.trim(),
             issuedDate: issuedDate.toISOString(),
             dueDate: dueDate.toISOString(),
-            initialAutoPrice: pricing.autoDoctorPrice,
-            totalDoctorPrice: pricing.totalDoctorPrice,
-            discountAmount: pricing.discountAmount,
-            surchargeAmount: pricing.surchargeAmount,
-            isManualTotalPrice: pricing.isManualTotalPrice,
-            priceAdjustmentReason,
+            worksCount: rawItems.length,
           },
         },
       });
-
-      if (pricing.isManualTotalPrice || pricing.discountAmount > 0 || pricing.surchargeAmount > 0) {
-        await tx.orderHistory.create({
-          data: {
-            id: newId(),
-            orderId,
-            actorId: auth.userId,
-            action: 'PRICE_ADJUSTED',
-            changesJson: {
-              initialAutoPrice: pricing.autoDoctorPrice,
-              newTotalPrice: pricing.totalDoctorPrice,
-              discountAmount: pricing.discountAmount,
-              surchargeAmount: pricing.surchargeAmount,
-              isManualTotalPrice: pricing.isManualTotalPrice,
-              reason: priceAdjustmentReason,
-            },
-          },
-        });
-      }
     });
 
     // Optional automatic inventory consumption based on material recipes
@@ -542,7 +542,7 @@ export class OrdersService {
       action: 'ORDER_CREATED',
       entityType: 'order',
       entityId: orderId,
-      after: { orderNumber, patientName: body.patientName, totalDoctorPrice: pricing.totalDoctorPrice },
+      after: { orderNumber, patientName: body.patientName, worksCount: rawItems.length },
     });
 
     if (cfg.notifications?.newOrder) {
@@ -552,12 +552,13 @@ export class OrdersService {
         excludeUserId: auth.userId,
         eventType: 'new_order',
         title: `Новий наряд ${orderNumber}`,
-        body: `Пацієнт: ${body.patientName.trim()} (${pricing.totalDoctorPrice} ${lab?.defaultCurrency || 'UAH'})`,
+        body: `Пацієнт: ${body.patientName.trim()} (робіт: ${rawItems.length})`,
         entityType: 'order',
         entityId: orderId,
       });
     }
 
+    await this.handleStatusSideEffects(auth, orderId, statusId);
     const fullOrder = await this.getById(auth, orderId);
     this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.ORDER_CREATED, { id: orderId, orderNumber });
     return fullOrder;
@@ -645,109 +646,17 @@ export class OrdersService {
     const technicianId = body.technicianId !== undefined ? body.technicianId : existing.technicianId;
     const priority = body.priority || existing.priority;
 
-    const canOverridePrice = auth.permissions.has(PERMISSIONS.ORDERS_OVERRIDE_PRICE);
     const hasItemsUpdate = Array.isArray(body.items);
-    const hasPriceAdjustmentUpdate =
-      canOverridePrice &&
-      (body.discountType !== undefined ||
-        body.discountValue !== undefined ||
-        body.surchargeType !== undefined ||
-        body.surchargeValue !== undefined ||
-        body.manualTotalPrice !== undefined ||
-        body.priceAdjustmentReason !== undefined);
-
-    const nextDiscountType =
-      canOverridePrice && body.discountType !== undefined ? body.discountType : existing.discountType || 'none';
-    const nextDiscountValue =
-      canOverridePrice && body.discountValue !== undefined
-        ? Math.max(0, Number(body.discountValue) || 0)
-        : toNum(existing.discountValue);
-    const nextSurchargeType =
-      canOverridePrice && body.surchargeType !== undefined ? body.surchargeType : existing.surchargeType || 'none';
-    const nextSurchargeValue =
-      canOverridePrice && body.surchargeValue !== undefined
-        ? Math.max(0, Number(body.surchargeValue) || 0)
-        : toNum(existing.surchargeValue);
-    const nextManualTotalPrice =
-      canOverridePrice && body.manualTotalPrice !== undefined
-        ? body.manualTotalPrice === null || body.manualTotalPrice === ''
-          ? null
-          : Math.max(0, Number(body.manualTotalPrice))
-        : existing.manualTotalPrice != null
-          ? toNum(existing.manualTotalPrice)
-          : null;
-    const nextPriceAdjustmentReason =
-      canOverridePrice && body.priceAdjustmentReason !== undefined
-        ? body.priceAdjustmentReason
-          ? String(body.priceAdjustmentReason).trim()
-          : null
-        : existing.priceAdjustmentReason;
-
-    let totalsUpdate: any = {};
-    let calculatedPricing: any = null;
     let workMap = new Map<string, any>();
 
-    if (hasItemsUpdate || hasPriceAdjustmentUpdate) {
-      const rawItems = hasItemsUpdate
-        ? (body.items as any[])
-        : existing.items.map((it) => ({
-            workItemId: it.workItemId,
-            quantity: toNum(it.quantity),
-            toothCodes: Array.isArray(it.toothCodesJson) ? it.toothCodesJson : [],
-            manualDoctorPrice: it.isManualPrice ? toNum(it.unitDoctorPrice) : null,
-            manualTechPay: null,
-            manualMaterialCost: null,
-          }));
-
-      calculatedPricing = await this.formulas.simulate(auth.laboratoryId, {
-        doctorId,
-        technicianId: technicianId || null,
-        priority,
-        discountType: nextDiscountType as any,
-        discountValue: nextDiscountValue,
-        surchargeType: nextSurchargeType as any,
-        surchargeValue: nextSurchargeValue,
-        manualTotalPrice: nextManualTotalPrice,
-        items: rawItems.map((it) => ({
-          workItemId: it.workItemId,
-          quantity: Number(it.quantity) || 1,
-          teethCount: Array.isArray(it.toothCodes) ? it.toothCodes.length || Number(it.quantity) || 1 : Number(it.quantity) || 1,
-          manualDoctorPrice: canOverridePrice && it.manualDoctorPrice != null ? Number(it.manualDoctorPrice) : null,
-          manualTechPay: canOverridePrice && it.manualTechPay != null ? Number(it.manualTechPay) : null,
-          manualMaterialCost: canOverridePrice && it.manualMaterialCost != null ? Number(it.manualMaterialCost) : null,
-        })),
-      });
-      if (hasItemsUpdate) {
-        const workIds = rawItems.map((i) => i.workItemId).filter(Boolean);
+    if (hasItemsUpdate) {
+      const workIds = (body.items as any[]).map((i) => i.workItemId).filter(Boolean);
+      if (workIds.length > 0) {
         const works = await this.prisma.workItem.findMany({
           where: { laboratoryId: auth.laboratoryId, id: { in: workIds } },
         });
         workMap = new Map(works.map((w) => [w.id, w]));
       }
-
-      const paid = toNum(existing.paidAmount);
-      const nextTotal = calculatedPricing.totalDoctorPrice;
-      const nextPayStatus =
-        paid <= 0 ? 'unpaid' : paid > nextTotal ? 'overpaid' : paid >= nextTotal ? 'paid' : 'partial';
-
-      totalsUpdate = {
-        autoDoctorPrice: calculatedPricing.autoDoctorPrice,
-        discountType: nextDiscountType,
-        discountValue: nextDiscountValue,
-        discountAmount: calculatedPricing.discountAmount,
-        surchargeType: nextSurchargeType,
-        surchargeValue: nextSurchargeValue,
-        surchargeAmount: calculatedPricing.surchargeAmount,
-        manualTotalPrice: calculatedPricing.isManualTotalPrice ? calculatedPricing.totalDoctorPrice : null,
-        isManualTotalPrice: calculatedPricing.isManualTotalPrice,
-        priceAdjustmentReason: nextPriceAdjustmentReason,
-        totalDoctorPrice: nextTotal,
-        totalTechPay: calculatedPricing.totalTechPay,
-        totalMaterialCost: calculatedPricing.totalMaterialCost,
-        labProfit: calculatedPricing.labProfit,
-        paymentStatus: nextPayStatus,
-        appliedRulesJson: calculatedPricing.orderLevelRules,
-      };
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -766,38 +675,36 @@ export class OrdersService {
           ...(body.issuedDate ? { issuedDate: new Date(body.issuedDate) } : {}),
           ...(body.dueDate ? { dueDate: new Date(body.dueDate) } : {}),
           ...(body.comment !== undefined ? { comment: body.comment } : {}),
-          ...totalsUpdate,
+          // Never auto-calculate totals or lab profit
+          autoDoctorPrice: 0,
+          discountType: 'none',
+          discountValue: 0,
+          discountAmount: 0,
+          surchargeType: 'none',
+          surchargeValue: 0,
+          surchargeAmount: 0,
+          manualTotalPrice: null,
+          isManualTotalPrice: false,
+          totalDoctorPrice: 0,
+          totalTechPay: 0,
+          totalMaterialCost: 0,
+          labProfit: 0,
+          appliedRulesJson: [],
           version: { increment: 1 },
         },
       });
 
-      if (hasItemsUpdate && calculatedPricing) {
+      if (hasItemsUpdate) {
         await tx.orderItem.deleteMany({ where: { orderId: id } });
         const rawItems = body.items as any[];
-        for (let i = 0; i < rawItems.length; i++) {
-          const raw = rawItems[i];
-          const calc = calculatedPricing.items[i];
-          const work = workMap.get(raw.workItemId);
+        for (const raw of rawItems) {
+          const work = raw.workItemId ? workMap.get(raw.workItemId) : null;
+          const normalized = this.normalizeManualWorkItem(raw, work, technicianId || null);
           await tx.orderItem.create({
             data: {
               id: newId(),
               orderId: id,
-              workItemId: raw.workItemId || null,
-              titleSnapshot: raw.titleSnapshot || work?.name || 'Робота',
-              unit: work?.unit || raw.unit || 'tooth',
-              quantity: calc.quantity,
-              toothCodesJson: Array.isArray(raw.toothCodes) ? raw.toothCodes : [],
-              unitDoctorPrice: calc.unitDoctorPrice,
-              unitTechPay: calc.unitTechPay,
-              unitMaterialCost: calc.unitMaterialCost,
-              isManualPrice: Boolean(raw.manualDoctorPrice != null || raw.manualTechPay != null),
-              appliedRulesJson: calc.appliedRules as any,
-              lineDoctorTotal: calc.lineDoctorTotal,
-              lineTechTotal: calc.lineTechTotal,
-              lineMaterialTotal: calc.lineMaterialTotal,
-              lineLabProfit: calc.lineLabProfit,
-              assignedTechnicianId: raw.assignedTechnicianId || technicianId || null,
-              notes: raw.notes || null,
+              ...normalized,
             },
           });
         }
@@ -821,10 +728,6 @@ export class OrdersService {
         }
       }
 
-      const prevTotal = toNum(existing.totalDoctorPrice);
-      const nextTotal = totalsUpdate.totalDoctorPrice ?? prevTotal;
-      const nextAuto = totalsUpdate.autoDoctorPrice ?? toNum(existing.autoDoctorPrice || existing.totalDoctorPrice);
-
       await tx.orderHistory.create({
         data: {
           id: newId(),
@@ -834,39 +737,10 @@ export class OrdersService {
           changesJson: {
             patientName: body.patientName ?? existing.patientName,
             priority,
-            previousTotalPrice: prevTotal,
-            initialAutoPrice: nextAuto,
-            totalDoctorPrice: nextTotal,
-            isManualTotalPrice: totalsUpdate.isManualTotalPrice ?? existing.isManualTotalPrice,
+            worksCount: hasItemsUpdate ? (body.items as any[]).length : existing.items.length,
           },
         },
       });
-
-      if (
-        totalsUpdate.totalDoctorPrice !== undefined &&
-        (prevTotal !== nextTotal ||
-          Boolean(totalsUpdate.isManualTotalPrice) !== Boolean(existing.isManualTotalPrice) ||
-          toNum(existing.discountAmount) !== (totalsUpdate.discountAmount ?? 0) ||
-          toNum(existing.surchargeAmount) !== (totalsUpdate.surchargeAmount ?? 0))
-      ) {
-        await tx.orderHistory.create({
-          data: {
-            id: newId(),
-            orderId: id,
-            actorId: auth.userId,
-            action: 'PRICE_ADJUSTED',
-            changesJson: {
-              previousTotalPrice: prevTotal,
-              initialAutoPrice: nextAuto,
-              newTotalPrice: nextTotal,
-              discountAmount: totalsUpdate.discountAmount ?? 0,
-              surchargeAmount: totalsUpdate.surchargeAmount ?? 0,
-              isManualTotalPrice: Boolean(totalsUpdate.isManualTotalPrice),
-              reason: totalsUpdate.priceAdjustmentReason || null,
-            },
-          },
-        });
-      }
     });
 
     await this.audit.log({
@@ -876,8 +750,8 @@ export class OrdersService {
       action: 'ORDER_UPDATED',
       entityType: 'order',
       entityId: id,
-      before: { statusId: existing.statusId, totalDoctorPrice: toNum(existing.totalDoctorPrice) },
-      after: { statusId: body.statusId ?? existing.statusId, totalDoctorPrice: totalsUpdate.totalDoctorPrice ?? toNum(existing.totalDoctorPrice) },
+      before: { statusId: existing.statusId },
+      after: { statusId: body.statusId ?? existing.statusId },
     });
 
     if (body.statusId && body.statusId !== existing.statusId) {
@@ -957,7 +831,12 @@ export class OrdersService {
     const [order, status, lab] = await Promise.all([
       this.prisma.order.findUnique({
         where: { id: orderId },
-        include: { technician: { include: { user: true } } },
+        include: {
+          technician: { include: { user: true } },
+          items: {
+            include: { assignedTechnician: { include: { user: true } } },
+          },
+        },
       }),
       this.prisma.orderStatus.findUnique({ where: { id: statusId } }),
       this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } }),
@@ -965,48 +844,60 @@ export class OrdersService {
     if (!order || !status) return;
     const cfg = { ...DEFAULT_LAB_SETTINGS, ...((lab?.settingsJson as any) || {}) };
 
-    // Auto-accrue technician payroll when status triggers accrual (idempotent!)
-    if (
-      cfg.autoAccruePayrollOnStatus &&
-      status.triggersPayrollAccrual &&
-      !order.payrollAccrued &&
-      order.technicianId &&
-      toNum(order.totalTechPay) > 0
-    ) {
-      const now = new Date();
-      const periodKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      await this.prisma.$transaction(async (tx) => {
-        await tx.salaryAccrual.create({
-          data: {
-            id: newId(),
-            laboratoryId: auth.laboratoryId,
-            memberId: order.technicianId!,
-            orderId: order.id,
-            kind: 'piecework',
-            amount: toNum(order.totalTechPay),
-            periodKey,
-            description: `Автонарахування за наряд ${order.orderNumber} (${order.patientName})`,
-            createdById: auth.userId,
-          },
-        });
-        await tx.order.update({
-          where: { id: order.id },
-          data: { payrollAccrued: true },
-        });
+    // Accrue each work item's EXACT manually entered technician pay individually (no summing or multiplying!)
+    if (cfg.autoAccruePayrollOnStatus && status.triggersPayrollAccrual && !order.payrollAccrued) {
+      const payableItems = order.items.filter((it) => {
+        const pay = toNum(it.lineTechTotal);
+        const targetMember = it.assignedTechnicianId || order.technicianId;
+        return pay > 0 && Boolean(targetMember);
       });
 
-      if (order.technician?.userId) {
-        await this.notifications.notifyUser({
-          laboratoryId: auth.laboratoryId,
-          userId: order.technician.userId,
-          eventType: 'salary_accrued',
-          title: `Нараховано ЗП за ${order.orderNumber}`,
-          body: `+${toNum(order.totalTechPay)} ${order.currency} (${order.patientName})`,
-          entityType: 'order',
-          entityId: order.id,
+      if (payableItems.length > 0) {
+        const now = new Date();
+        const periodKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        await this.prisma.$transaction(async (tx) => {
+          for (const item of payableItems) {
+            const targetMemberId = item.assignedTechnicianId || order.technicianId!;
+            const teethList = Array.isArray(item.toothCodesJson)
+              ? (item.toothCodesJson as string[]).join(', ')
+              : '';
+            await tx.salaryAccrual.create({
+              data: {
+                id: newId(),
+                laboratoryId: auth.laboratoryId,
+                memberId: targetMemberId,
+                orderId: order.id,
+                orderItemId: item.id,
+                kind: 'piecework',
+                amount: toNum(item.lineTechTotal),
+                periodKey,
+                description: `${item.titleSnapshot}${teethList ? ` (зуби: ${teethList})` : ''} — ${order.orderNumber} (${order.patientName})`,
+                createdById: auth.userId,
+              },
+            });
+          }
+          await tx.order.update({
+            where: { id: order.id },
+            data: { payrollAccrued: true },
+          });
         });
+
+        for (const item of payableItems) {
+          const targetUserId = item.assignedTechnician?.userId || order.technician?.userId;
+          if (targetUserId) {
+            await this.notifications.notifyUser({
+              laboratoryId: auth.laboratoryId,
+              userId: targetUserId,
+              eventType: 'salary_accrued',
+              title: `Оплата за роботу (${order.orderNumber})`,
+              body: `${item.titleSnapshot}: ${toNum(item.lineTechTotal)} ${order.currency} (${order.patientName})`,
+              entityType: 'order',
+              entityId: order.id,
+            });
+          }
+        }
+        this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.FINANCE_UPDATED, {});
       }
-      this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.FINANCE_UPDATED, {});
     }
 
     if (cfg.notifications?.statusChanged) {

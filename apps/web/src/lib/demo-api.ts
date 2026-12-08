@@ -10,7 +10,7 @@ import {
   roundMoney,
 } from '@dentallab/shared';
 
-const DEMO_DB_KEY = 'da_lab_ghpages_db_v3';
+const DEMO_DB_KEY = 'da_lab_ghpages_db_v4';
 
 const uid = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -112,7 +112,134 @@ function createInitialDb() {
   ];
 
   const orders = [
-    { id: 'ord-1', orderNumber: 'DL-2026-0001', doctorId: 'doc-1', patientName: 'Петренко Іван Васильович', toothShade: 'A2', technicianId: 'emp-tech1', statusId: 'st-del', priority: 'normal', createdAt: dAgo(22), dueDate: dAgo(17), completedAt: dAgo(17), comment: 'Міст 14-16, хороший контактний пункт', currency: 'UAH', totalDoctorPrice: 3000, totalTechPay: 1050, totalMaterialCost: 450, labProfit: 1500, paidAmount: 3000, paymentStatus: 'paid', payrollAccrued: true, version: 1, teeth: [{ toothCode: '14', dentition: 'permanent', state: 'abutment', colorHex: '#0D9488' }, { toothCode: '15', dentition: 'permanent', state: 'pontic', colorHex: '#7C3AED', comment: 'Проміжна частина' }, { toothCode: '16', dentition: 'permanent', state: 'abutment', colorHex: '#0D9488' }], items: [{ id: 'oi-1', workItemId: 'w-mk1', titleSnapshot: 'Металокерамічна коронка стандарт', unit: 'tooth', quantity: 3, toothCodes: ['14', '15', '16'], unitDoctorPrice: 1000, unitTechPay: 350, unitMaterialCost: 150, lineDoctorTotal: 3000, lineTechTotal: 1050, lineMaterialTotal: 450, lineLabProfit: 1500 }], attachments: [], comments: [], history: [{ id: 'h-1', action: 'ORDER_CREATED', createdAt: dAgo(22), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
+    {
+      id: 'ord-1',
+      orderNumber: 'DA-2026-0001',
+      doctorId: 'doc-1',
+      patientName: 'Петренко Іван Васильович',
+      toothShade: 'A2',
+      technicianId: 'emp-tech1',
+      statusId: 'st-prog',
+      priority: 'normal',
+      createdAt: dAgo(3),
+      dueDate: dAhead(4),
+      completedAt: null,
+      comment: 'Два незалежні мости на верхній щелепі + вінір на 11 зуб',
+      currency: 'UAH',
+      totalDoctorPrice: 0,
+      totalTechPay: 0,
+      totalMaterialCost: 0,
+      labProfit: 0,
+      paidAmount: 0,
+      paymentStatus: 'unpaid',
+      payrollAccrued: false,
+      version: 1,
+      teeth: [
+        { toothCode: '14', dentition: 'permanent', state: 'abutment', colorHex: '#16A34A' },
+        { toothCode: '15', dentition: 'permanent', state: 'pontic', colorHex: '#16A34A' },
+        { toothCode: '16', dentition: 'permanent', state: 'abutment', colorHex: '#16A34A' },
+        { toothCode: '24', dentition: 'permanent', state: 'abutment', colorHex: '#2563EB' },
+        { toothCode: '25', dentition: 'permanent', state: 'pontic', colorHex: '#2563EB' },
+        { toothCode: '26', dentition: 'permanent', state: 'abutment', colorHex: '#2563EB' },
+        { toothCode: '11', dentition: 'permanent', state: 'present', colorHex: '#DB2777' },
+      ],
+      items: [
+        {
+          id: 'oi-1a',
+          workItemId: null,
+          titleSnapshot: 'Мост №1 (МК)',
+          unit: 'tooth',
+          quantity: 3,
+          toothCodes: ['14', '15', '16'],
+          unitDoctorPrice: 0,
+          unitTechPay: 400,
+          unitMaterialCost: 0,
+          lineDoctorTotal: 0,
+          lineTechTotal: 400,
+          manualTechPay: 400,
+          lineMaterialTotal: 0,
+          lineLabProfit: 0,
+          assignedTechnicianId: 'emp-tech1',
+          metadata: {
+            groupId: 'bridge-demo-1',
+            groupName: 'Мост №1 (МК)',
+            constructionType: 'bridge',
+            constructionTypeName: 'Мостовидная конструкция',
+            bridgeNumber: 1,
+            color: '#16A34A',
+            manualTechPay: 400,
+            teeth: [
+              { toothCode: '14', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'abutment', roleName: 'Опорный зуб', color: '#16A34A' },
+              { toothCode: '15', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'pontic', roleName: 'Промежуточный зуб (понтик)', color: '#16A34A' },
+              { toothCode: '16', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'abutment', roleName: 'Опорный зуб', color: '#16A34A' },
+            ],
+          },
+        },
+        {
+          id: 'oi-1b',
+          workItemId: null,
+          titleSnapshot: 'Мост №2 (МК)',
+          unit: 'tooth',
+          quantity: 3,
+          toothCodes: ['24', '25', '26'],
+          unitDoctorPrice: 0,
+          unitTechPay: 400,
+          unitMaterialCost: 0,
+          lineDoctorTotal: 0,
+          lineTechTotal: 400,
+          manualTechPay: 400,
+          lineMaterialTotal: 0,
+          lineLabProfit: 0,
+          assignedTechnicianId: 'emp-tech1',
+          metadata: {
+            groupId: 'bridge-demo-2',
+            groupName: 'Мост №2 (МК)',
+            constructionType: 'bridge',
+            constructionTypeName: 'Мостовидная конструкция',
+            bridgeNumber: 2,
+            color: '#2563EB',
+            manualTechPay: 400,
+            teeth: [
+              { toothCode: '24', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'abutment', roleName: 'Опорный зуб', color: '#2563EB' },
+              { toothCode: '25', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'pontic', roleName: 'Промежуточный зуб (понтик)', color: '#2563EB' },
+              { toothCode: '26', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'abutment', roleName: 'Опорный зуб', color: '#2563EB' },
+            ],
+          },
+        },
+        {
+          id: 'oi-1c',
+          workItemId: null,
+          titleSnapshot: 'Винир (зуб 11)',
+          unit: 'tooth',
+          quantity: 1,
+          toothCodes: ['11'],
+          unitDoctorPrice: 0,
+          unitTechPay: 150,
+          unitMaterialCost: 0,
+          lineDoctorTotal: 0,
+          lineTechTotal: 150,
+          manualTechPay: 150,
+          lineMaterialTotal: 0,
+          lineLabProfit: 0,
+          assignedTechnicianId: 'emp-tech1',
+          metadata: {
+            groupId: 'single-demo-11',
+            groupName: 'Винир (зуб 11)',
+            constructionType: 'single',
+            constructionTypeName: 'Одиночная коронка',
+            bridgeNumber: null,
+            color: '#DB2777',
+            manualTechPay: 150,
+            teeth: [
+              { toothCode: '11', workTypeId: 'veneer', workTypeName: 'Винир', shortLabel: 'Винир', role: '', roleName: '', color: '#DB2777' },
+            ],
+          },
+        },
+      ],
+      attachments: [],
+      comments: [],
+      history: [{ id: 'h-1', action: 'ORDER_CREATED', createdAt: dAgo(3), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }],
+    },
     { id: 'ord-2', orderNumber: 'DL-2026-0002', doctorId: 'doc-2', patientName: 'Сидоренко Марія Олексіївна', toothShade: 'A1', technicianId: 'emp-tech2', statusId: 'st-del', priority: 'normal', createdAt: dAgo(18), dueDate: dAgo(12), completedAt: dAgo(13), comment: 'Індивідуальний прайс д-ра Поліщука', currency: 'UAH', totalDoctorPrice: 7800, totalTechPay: 2400, totalMaterialCost: 1360, labProfit: 4040, paidAmount: 7800, paymentStatus: 'paid', payrollAccrued: true, version: 1, teeth: ['12','11','21','22'].map((c) => ({ toothCode: c, dentition: 'permanent', state: 'present', colorHex: '#2563EB' })), items: [{ id: 'oi-2', workItemId: 'w-zr1', titleSnapshot: 'Коронка з діоксиду цирконію Multi-Layer', unit: 'tooth', quantity: 4, toothCodes: ['12', '11', '21', '22'], unitDoctorPrice: 1950, unitTechPay: 600, unitMaterialCost: 340, lineDoctorTotal: 7800, lineTechTotal: 2400, lineMaterialTotal: 1360, lineLabProfit: 4040 }], attachments: [], comments: [], history: [{ id: 'h-2', action: 'ORDER_CREATED', createdAt: dAgo(18), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
     { id: 'ord-3', orderNumber: 'DL-2026-0003', doctorId: 'doc-3', patientName: 'Климчук Оксана Петрівна', toothShade: 'BL2', technicianId: 'emp-tech1', statusId: 'st-del', priority: 'urgent', createdAt: dAgo(15), dueDate: dAgo(11), completedAt: dAgo(11), comment: 'Закрити діастему 1мм, часткова оплата', currency: 'UAH', totalDoctorPrice: 25920, totalTechPay: 6900, totalMaterialCost: 2880, labProfit: 16140, paidAmount: 15000, paymentStatus: 'partial', payrollAccrued: true, version: 1, teeth: ['13','12','11','21','22','23'].map((c) => ({ toothCode: c, dentition: 'permanent', state: 'present', colorHex: '#DB2777' })), items: [{ id: 'oi-3', workItemId: 'w-vn1', titleSnapshot: 'Керамічний вінір E.max естетичний', unit: 'tooth', quantity: 6, toothCodes: ['13','12','11','21','22','23'], unitDoctorPrice: 3600, unitTechPay: 1000, unitMaterialCost: 480, lineDoctorTotal: 21600, lineTechTotal: 6000, lineMaterialTotal: 2880, lineLabProfit: 12720 }], attachments: [], comments: [], history: [{ id: 'h-3', action: 'ORDER_CREATED', createdAt: dAgo(15), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
     { id: 'ord-4', orderNumber: 'DL-2026-0004', doctorId: 'doc-1', patientName: 'Мороз Дмитро Андрійович', toothShade: 'A2', technicianId: 'emp-tech2', statusId: 'st-rdy', priority: 'high', createdAt: dAgo(9), dueDate: dAgo(1), completedAt: dAgo(1), comment: 'Готово до видачі, імпланти Straumann', currency: 'UAH', totalDoctorPrice: 6800, totalTechPay: 1700, totalMaterialCost: 1300, labProfit: 3800, paidAmount: 3000, paymentStatus: 'partial', payrollAccrued: true, version: 1, teeth: [{ toothCode: '36', dentition: 'permanent', state: 'implant', colorHex: '#D97706', comment: 'Straumann RC' }, { toothCode: '37', dentition: 'permanent', state: 'implant', colorHex: '#D97706' }], items: [{ id: 'oi-4', workItemId: 'w-zr3', titleSnapshot: 'Цирконієва коронка на титановій основі (імплант)', unit: 'tooth', quantity: 2, toothCodes: ['36', '37'], unitDoctorPrice: 3400, unitTechPay: 850, unitMaterialCost: 650, lineDoctorTotal: 6800, lineTechTotal: 1700, lineMaterialTotal: 1300, lineLabProfit: 3800 }], attachments: [], comments: [], history: [{ id: 'h-4', action: 'ORDER_CREATED', createdAt: dAgo(9), actor: { fullName: 'Ірина Мельник' }, changesJson: {} }] },
@@ -326,30 +453,59 @@ function enrichOrder(db: any, o: any, roleCode: string, empId: string) {
   const status = db.statuses.find((s: any) => s.id === o.statusId) || db.statuses[0];
   const canFin = roleCode === 'OWNER' || roleCode === 'ADMIN';
   const isDoc = roleCode === 'DOCTOR';
-  const canTech = canFin || (roleCode === 'TECHNICIAN' && o.technicianId === empId);
 
   return {
     ...o,
     issuedDate: o.issuedDate || o.createdAt,
-    autoDoctorPrice: canFin || isDoc ? (o.autoDoctorPrice ?? o.totalDoctorPrice) : null,
-    discountType: o.discountType || 'none',
-    discountValue: canFin || isDoc ? (o.discountValue || 0) : null,
-    discountAmount: canFin || isDoc ? (o.discountAmount || 0) : null,
-    surchargeType: o.surchargeType || 'none',
-    surchargeValue: canFin || isDoc ? (o.surchargeValue || 0) : null,
-    surchargeAmount: canFin || isDoc ? (o.surchargeAmount || 0) : null,
-    manualTotalPrice: canFin || isDoc ? (o.manualTotalPrice ?? null) : null,
-    isManualTotalPrice: Boolean(o.isManualTotalPrice),
-    priceAdjustmentReason: canFin || isDoc ? (o.priceAdjustmentReason || null) : null,
+    autoDoctorPrice: null,
+    discountType: 'none',
+    discountValue: null,
+    discountAmount: null,
+    surchargeType: 'none',
+    surchargeValue: null,
+    surchargeAmount: null,
+    manualTotalPrice: null,
+    isManualTotalPrice: false,
+    priceAdjustmentReason: null,
     doctor,
     technician: tech,
     status,
-    totalDoctorPrice: canFin || isDoc ? o.totalDoctorPrice : null,
-    totalTechPay: canTech ? o.totalTechPay : null,
-    totalMaterialCost: canFin ? o.totalMaterialCost : null,
-    labProfit: canFin ? o.labProfit : null,
+    totalDoctorPrice: null,
+    totalTechPay: null,
+    totalMaterialCost: null,
+    labProfit: null,
     paidAmount: canFin || isDoc ? o.paidAmount : null,
-    debtAmount: canFin || isDoc ? roundMoney(Math.max(0, o.totalDoctorPrice - o.paidAmount)) : null,
+    debtAmount: null,
+    items: (o.items || []).map((it: any) => {
+      const canSeeItemPay =
+        canFin ||
+        (roleCode === 'TECHNICIAN' &&
+          (it.assignedTechnicianId === empId || (!it.assignedTechnicianId && o.technicianId === empId)));
+      const meta = (it.metadata && typeof it.metadata === 'object' ? it.metadata : {}) as any;
+      const rawPay =
+        it.manualTechPay !== undefined
+          ? it.manualTechPay
+          : meta.manualTechPay !== undefined
+            ? meta.manualTechPay
+            : Number(it.lineTechTotal) > 0
+              ? Number(it.lineTechTotal)
+              : null;
+      const assignedTechnician = it.assignedTechnicianId
+        ? db.employees.find((e: any) => e.id === it.assignedTechnicianId) || null
+        : null;
+      return {
+        ...it,
+        unitDoctorPrice: null,
+        lineDoctorTotal: null,
+        lineMaterialTotal: null,
+        lineLabProfit: null,
+        unitTechPay: canSeeItemPay ? rawPay : null,
+        lineTechTotal: canSeeItemPay ? rawPay : null,
+        manualTechPay: canSeeItemPay ? rawPay : null,
+        assignedTechnician,
+        metadata: { ...meta, manualTechPay: canSeeItemPay ? rawPay : null },
+      };
+    }),
     _count: { attachments: o.attachments?.length || 0, comments: o.comments?.length || 0 },
   };
 }
@@ -526,21 +682,6 @@ export async function demoApiRequest<T = any>(
   }
 
   if (pathname === '/orders' && method === 'POST') {
-    const canOv = currentRole.code === 'OWNER' || currentRole.code === 'ADMIN';
-    const pricing = await demoApiRequest<any>('/formulas/simulate', {
-      method: 'POST',
-      body: {
-        doctorId: body.doctorId,
-        technicianId: body.technicianId,
-        priority: body.priority || 'normal',
-        discountType: canOv ? body.discountType || 'none' : 'none',
-        discountValue: canOv ? Number(body.discountValue) || 0 : 0,
-        surchargeType: canOv ? body.surchargeType || 'none' : 'none',
-        surchargeValue: canOv ? Number(body.surchargeValue) || 0 : 0,
-        manualTotalPrice: canOv && body.manualTotalPrice !== '' && body.manualTotalPrice != null ? Number(body.manualTotalPrice) : null,
-        items: body.items || [],
-      },
-    });
     const seq = db.config.nextOrderSequence++;
     const num = `${db.config.orderNumberPrefix || 'DA'}-${new Date().getFullYear()}-${String(seq).padStart(4, '0')}`;
     let resolvedPatientId = body.patientId || null;
@@ -570,35 +711,6 @@ export async function demoApiRequest<T = any>(
       }
     }
     const issuedDateIso = body.issuedDate || new Date().toISOString();
-    const historyEntries: any[] = [
-      {
-        id: uid(),
-        action: 'ORDER_CREATED',
-        createdAt: new Date().toISOString(),
-        actor: { fullName: currentEmp.user.fullName },
-        changesJson: {
-          initialAutoPrice: pricing.autoDoctorPrice,
-          totalDoctorPrice: pricing.totalDoctorPrice,
-          isManualTotalPrice: pricing.isManualTotalPrice,
-        },
-      },
-    ];
-    if (pricing.isManualTotalPrice || pricing.discountAmount > 0 || pricing.surchargeAmount > 0) {
-      historyEntries.unshift({
-        id: uid(),
-        action: 'PRICE_ADJUSTED',
-        createdAt: new Date().toISOString(),
-        actor: { fullName: currentEmp.user.fullName },
-        changesJson: {
-          initialAutoPrice: pricing.autoDoctorPrice,
-          newTotalPrice: pricing.totalDoctorPrice,
-          discountAmount: pricing.discountAmount,
-          surchargeAmount: pricing.surchargeAmount,
-          isManualTotalPrice: pricing.isManualTotalPrice,
-          reason: body.priceAdjustmentReason || null,
-        },
-      });
-    }
     const newOrder = {
       id: uid(),
       orderNumber: num,
@@ -616,52 +728,65 @@ export async function demoApiRequest<T = any>(
       completedAt: null,
       comment: body.comment || '',
       currency: db.laboratory.defaultCurrency,
-      autoDoctorPrice: pricing.autoDoctorPrice,
-      discountType: canOv ? body.discountType || 'none' : 'none',
-      discountValue: canOv ? Number(body.discountValue) || 0 : 0,
-      discountAmount: pricing.discountAmount,
-      surchargeType: canOv ? body.surchargeType || 'none' : 'none',
-      surchargeValue: canOv ? Number(body.surchargeValue) || 0 : 0,
-      surchargeAmount: pricing.surchargeAmount,
-      manualTotalPrice: pricing.isManualTotalPrice ? pricing.totalDoctorPrice : null,
-      isManualTotalPrice: pricing.isManualTotalPrice,
-      priceAdjustmentReason: canOv ? body.priceAdjustmentReason || null : null,
-      totalDoctorPrice: pricing.totalDoctorPrice,
-      totalTechPay: pricing.totalTechPay,
-      totalMaterialCost: pricing.totalMaterialCost,
-      labProfit: pricing.labProfit,
+      autoDoctorPrice: 0,
+      discountType: 'none',
+      discountValue: 0,
+      discountAmount: 0,
+      surchargeType: 'none',
+      surchargeValue: 0,
+      surchargeAmount: 0,
+      manualTotalPrice: null,
+      isManualTotalPrice: false,
+      priceAdjustmentReason: null,
+      totalDoctorPrice: 0,
+      totalTechPay: 0,
+      totalMaterialCost: 0,
+      labProfit: 0,
       paidAmount: 0,
       paymentStatus: 'unpaid',
       payrollAccrued: false,
       version: 1,
       teeth: body.teeth || [],
-      items: (body.items || []).map((it: any, idx: number) => {
-        const w = db.works.find((x: any) => x.id === it.workItemId);
-        const c = pricing.items[idx];
+      items: (body.items || []).map((it: any) => {
+        const pay =
+          it.manualTechPay != null && String(it.manualTechPay).trim() !== ''
+            ? Math.max(0, Number(it.manualTechPay) || 0)
+            : null;
         return {
           id: uid(),
-          workItemId: it.workItemId,
-          titleSnapshot: w?.name || 'Робота',
-          unit: w?.unit || 'tooth',
-          quantity: c.quantity,
+          workItemId: it.workItemId || null,
+          titleSnapshot: it.titleSnapshot || it.metadata?.groupName || 'Конструкция',
+          unit: it.unit || 'tooth',
+          quantity: Array.isArray(it.toothCodes) && it.toothCodes.length > 0 ? it.toothCodes.length : 1,
           toothCodes: it.toothCodes || [],
-          unitDoctorPrice: c.unitDoctorPrice,
-          unitTechPay: c.unitTechPay,
-          unitMaterialCost: c.unitMaterialCost,
-          isManualPrice: Boolean(it.manualDoctorPrice != null),
-          lineDoctorTotal: c.lineDoctorTotal,
-          lineTechTotal: c.lineTechTotal,
-          lineMaterialTotal: c.lineMaterialTotal,
-          lineLabProfit: c.lineLabProfit,
+          unitDoctorPrice: 0,
+          unitTechPay: pay ?? 0,
+          unitMaterialCost: 0,
+          isManualPrice: pay !== null,
+          lineDoctorTotal: 0,
+          lineTechTotal: pay ?? 0,
+          manualTechPay: pay,
+          lineMaterialTotal: 0,
+          lineLabProfit: 0,
+          assignedTechnicianId: it.assignedTechnicianId || body.technicianId || null,
+          metadata: { ...(it.metadata || {}), manualTechPay: pay },
           notes: it.notes || '',
         };
       }),
       attachments: [],
       comments: [],
-      history: historyEntries,
+      history: [
+        {
+          id: uid(),
+          action: 'ORDER_CREATED',
+          createdAt: new Date().toISOString(),
+          actor: { fullName: currentEmp.user.fullName },
+          changesJson: { worksCount: (body.items || []).length },
+        },
+      ],
     };
     db.orders.unshift(newOrder);
-    db.auditLogs.unshift({ id: uid(), module: 'orders', action: 'ORDER_CREATED', entityType: 'order', afterJson: { orderNumber: num, totalDoctorPrice: pricing.totalDoctorPrice }, actor: { fullName: currentEmp.user.fullName }, createdAt: new Date().toISOString() });
+    db.auditLogs.unshift({ id: uid(), module: 'orders', action: 'ORDER_CREATED', entityType: 'order', afterJson: { orderNumber: num }, actor: { fullName: currentEmp.user.fullName }, createdAt: new Date().toISOString() });
     saveDb(db);
     return enrichOrder(db, newOrder, currentRole.code, currentEmp.id) as T;
   }
@@ -673,9 +798,24 @@ export async function demoApiRequest<T = any>(
       const nextSt = db.statuses.find((s: any) => s.id === body.statusId);
       order.statusId = body.statusId;
       order.history.unshift({ id: uid(), action: 'STATUS_CHANGED', createdAt: new Date().toISOString(), actor: { fullName: currentEmp.user.fullName }, changesJson: { to: nextSt?.name } });
-      if (nextSt?.triggersPayrollAccrual && !order.payrollAccrued && order.technicianId) {
-        order.payrollAccrued = true;
-        db.salaryAccruals.unshift({ id: uid(), memberId: order.technicianId, orderId: order.id, kind: 'piecework', amount: order.totalTechPay, periodKey: '2026-12', description: `Автонарахування за ${order.orderNumber}`, createdAt: new Date().toISOString() });
+      if (nextSt?.triggersPayrollAccrual && !order.payrollAccrued) {
+        const payable = (order.items || []).filter((it: any) => Number(it.lineTechTotal) > 0 && (it.assignedTechnicianId || order.technicianId));
+        if (payable.length > 0) {
+          order.payrollAccrued = true;
+          for (const it of payable) {
+            db.salaryAccruals.unshift({
+              id: uid(),
+              memberId: it.assignedTechnicianId || order.technicianId,
+              orderId: order.id,
+              orderItemId: it.id,
+              kind: 'piecework',
+              amount: Number(it.lineTechTotal),
+              periodKey: '2026-12',
+              description: `${it.titleSnapshot} — ${order.orderNumber} (${order.patientName})`,
+              createdAt: new Date().toISOString(),
+            });
+          }
+        }
       }
       saveDb(db);
       return enrichOrder(db, order, currentRole.code, currentEmp.id) as T;
@@ -757,102 +897,37 @@ export async function demoApiRequest<T = any>(
     const id = pathname.split('/')[2];
     const order = db.orders.find((o: any) => o.id === id);
     if (order) {
-      const prevTotal = order.totalDoctorPrice;
-      const canOv = currentRole.code === 'OWNER' || currentRole.code === 'ADMIN';
-      const nextItems = Array.isArray(body.items) ? body.items : null;
-      const nextDiscountType = canOv && body.discountType !== undefined ? body.discountType : order.discountType || 'none';
-      const nextDiscountValue = canOv && body.discountValue !== undefined ? Number(body.discountValue) || 0 : order.discountValue || 0;
-      const nextSurchargeType = canOv && body.surchargeType !== undefined ? body.surchargeType : order.surchargeType || 'none';
-      const nextSurchargeValue = canOv && body.surchargeValue !== undefined ? Number(body.surchargeValue) || 0 : order.surchargeValue || 0;
-      const nextManualTotal =
-        canOv && body.manualTotalPrice !== undefined
-          ? body.manualTotalPrice === '' || body.manualTotalPrice === null
-            ? null
-            : Number(body.manualTotalPrice)
-          : order.manualTotalPrice ?? null;
-
-      if (nextItems || body.discountType !== undefined || body.surchargeType !== undefined || body.manualTotalPrice !== undefined) {
-        const calcItems = (nextItems || order.items || []).map((it: any) => ({
-          workItemId: it.workItemId,
-          quantity: Number(it.quantity) || 1,
-          teethCount: Array.isArray(it.toothCodes) ? it.toothCodes.length || Number(it.quantity) || 1 : Number(it.quantity) || 1,
-          manualDoctorPrice: it.manualDoctorPrice ?? (it.isManualPrice ? it.unitDoctorPrice : null),
-          manualTechPay: it.manualTechPay ?? null,
-        }));
-        const pricing = await demoApiRequest<any>('/formulas/simulate', {
-          method: 'POST',
-          body: {
-            doctorId: body.doctorId ?? order.doctorId,
-            technicianId: body.technicianId !== undefined ? body.technicianId : order.technicianId,
-            priority: body.priority ?? order.priority,
-            discountType: nextDiscountType,
-            discountValue: nextDiscountValue,
-            surchargeType: nextSurchargeType,
-            surchargeValue: nextSurchargeValue,
-            manualTotalPrice: nextManualTotal,
-            items: calcItems,
-          },
+      if (Array.isArray(body.items)) {
+        order.items = body.items.map((it: any) => {
+          const pay =
+            it.manualTechPay != null && String(it.manualTechPay).trim() !== ''
+              ? Math.max(0, Number(it.manualTechPay) || 0)
+              : null;
+          return {
+            id: uid(),
+            workItemId: it.workItemId || null,
+            titleSnapshot: it.titleSnapshot || it.metadata?.groupName || 'Конструкция',
+            unit: it.unit || 'tooth',
+            quantity: Array.isArray(it.toothCodes) && it.toothCodes.length > 0 ? it.toothCodes.length : 1,
+            toothCodes: it.toothCodes || [],
+            unitDoctorPrice: 0,
+            unitTechPay: pay ?? 0,
+            unitMaterialCost: 0,
+            isManualPrice: pay !== null,
+            lineDoctorTotal: 0,
+            lineTechTotal: pay ?? 0,
+            manualTechPay: pay,
+            lineMaterialTotal: 0,
+            lineLabProfit: 0,
+            assignedTechnicianId: it.assignedTechnicianId || body.technicianId || order.technicianId || null,
+            metadata: { ...(it.metadata || {}), manualTechPay: pay },
+            notes: it.notes || '',
+          };
         });
-        order.autoDoctorPrice = pricing.autoDoctorPrice;
-        order.discountType = nextDiscountType;
-        order.discountValue = nextDiscountValue;
-        order.discountAmount = pricing.discountAmount;
-        order.surchargeType = nextSurchargeType;
-        order.surchargeValue = nextSurchargeValue;
-        order.surchargeAmount = pricing.surchargeAmount;
-        order.manualTotalPrice = pricing.isManualTotalPrice ? pricing.totalDoctorPrice : null;
-        order.isManualTotalPrice = pricing.isManualTotalPrice;
-        order.priceAdjustmentReason = body.priceAdjustmentReason !== undefined ? body.priceAdjustmentReason : order.priceAdjustmentReason;
-        order.totalDoctorPrice = pricing.totalDoctorPrice;
-        order.totalTechPay = pricing.totalTechPay;
-        order.totalMaterialCost = pricing.totalMaterialCost;
-        order.labProfit = pricing.labProfit;
-        const paid = order.paidAmount || 0;
-        order.paymentStatus = paid <= 0 ? 'unpaid' : paid > order.totalDoctorPrice ? 'overpaid' : paid >= order.totalDoctorPrice ? 'paid' : 'partial';
-        if (nextItems) {
-          order.items = nextItems.map((it: any, idx: number) => {
-            const w = db.works.find((x: any) => x.id === it.workItemId);
-            const c = pricing.items[idx];
-            return {
-              id: uid(),
-              workItemId: it.workItemId,
-              titleSnapshot: w?.name || 'Робота',
-              unit: w?.unit || 'tooth',
-              quantity: c.quantity,
-              toothCodes: it.toothCodes || [],
-              unitDoctorPrice: c.unitDoctorPrice,
-              unitTechPay: c.unitTechPay,
-              unitMaterialCost: c.unitMaterialCost,
-              isManualPrice: Boolean(it.manualDoctorPrice != null),
-              lineDoctorTotal: c.lineDoctorTotal,
-              lineTechTotal: c.lineTechTotal,
-              lineMaterialTotal: c.lineMaterialTotal,
-              lineLabProfit: c.lineLabProfit,
-              notes: it.notes || '',
-            };
-          });
-        }
-        if (prevTotal !== order.totalDoctorPrice) {
-          order.history = [
-            {
-              id: uid(),
-              action: 'PRICE_ADJUSTED',
-              createdAt: new Date().toISOString(),
-              actor: { fullName: currentEmp.user.fullName },
-              changesJson: {
-                previousTotalPrice: prevTotal,
-                initialAutoPrice: order.autoDoctorPrice,
-                newTotalPrice: order.totalDoctorPrice,
-                discountAmount: order.discountAmount,
-                surchargeAmount: order.surchargeAmount,
-                isManualTotalPrice: order.isManualTotalPrice,
-                reason: order.priceAdjustmentReason,
-              },
-            },
-            ...(order.history || []),
-          ];
-        }
       }
+      order.totalDoctorPrice = 0;
+      order.totalTechPay = 0;
+      order.labProfit = 0;
 
       Object.assign(order, {
         doctorId: body.doctorId ?? order.doctorId,
@@ -1228,7 +1303,44 @@ export async function demoApiRequest<T = any>(
     const pay = db.salaryPayouts.filter((p: any) => p.memberId === id);
     const totalAccrued = roundMoney(acc.reduce((s: number, a: any) => s + a.amount, 0));
     const totalPaidOut = roundMoney(pay.reduce((s: number, p: any) => s + p.amount, 0));
-    return { ...e, role, salaryAccruals: acc, salaryPayouts: pay, payrollSummary: { totalAccrued, totalPaidOut, balanceOwed: roundMoney(totalAccrued - totalPaidOut) } } as T;
+    const assignedWorkItems: any[] = [];
+    for (const o of db.orders) {
+      const st = db.statuses.find((s: any) => s.id === o.statusId) || null;
+      for (const it of o.items || []) {
+        const belongsToTech =
+          it.assignedTechnicianId === id || (!it.assignedTechnicianId && o.technicianId === id);
+        if (!belongsToTech) continue;
+        const rawPay =
+          it.manualTechPay !== undefined
+            ? it.manualTechPay
+            : it.metadata?.manualTechPay !== undefined
+              ? it.metadata.manualTechPay
+              : Number(it.lineTechTotal) > 0
+                ? Number(it.lineTechTotal)
+                : null;
+        assignedWorkItems.push({
+          id: it.id,
+          orderId: o.id,
+          orderNumber: o.orderNumber,
+          patientName: o.patientName,
+          currency: o.currency,
+          status: st,
+          createdAt: o.createdAt,
+          titleSnapshot: it.titleSnapshot,
+          toothCodes: it.toothCodes || [],
+          metadata: it.metadata || {},
+          manualTechPay: rawPay,
+        });
+      }
+    }
+    return {
+      ...e,
+      role,
+      assignedWorkItems,
+      salaryAccruals: acc,
+      salaryPayouts: pay,
+      payrollSummary: { totalAccrued, totalPaidOut, balanceOwed: roundMoney(totalAccrued - totalPaidOut) },
+    } as T;
   }
   if (pathname.match(/^\/employees\/[^/]+\/accruals$/) && method === 'POST') {
     const id = pathname.split('/')[2];

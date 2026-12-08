@@ -534,6 +534,7 @@ model OrderItem {
   lineTechTotal        Decimal  @map("line_tech_total") @db.Decimal(12, 2)
   lineMaterialTotal    Decimal  @default(0) @map("line_material_total") @db.Decimal(12, 2)
   lineLabProfit        Decimal  @default(0) @map("line_lab_profit") @db.Decimal(12, 2)
+  metadataJson         Json     @default("{}") @map("metadata_json")
   assignedTechnicianId String?  @map("assigned_technician_id") @db.Uuid
   notes                String?
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

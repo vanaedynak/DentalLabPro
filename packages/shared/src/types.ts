@@ -2,6 +2,88 @@ export type AppLanguage = 'uk' | 'ru' | 'en';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type UiDensity = 'compact' | 'comfortable' | 'spacious';
 export type CurrencyCode = 'UAH' | 'USD' | 'EUR' | 'PLN';
+export type DentalChartVariant = 'arch' | 'compact' | 'tiles';
+
+export interface ToothWorkOption {
+  id: string;
+  name: string;
+  shortLabel: string;
+  color: string;
+  defaultConstructionType?: 'single' | 'bridge' | 'other';
+  defaultRole?: 'abutment' | 'pontic' | 'none';
+  isActive?: boolean;
+}
+
+export interface ConstructionTypeOption {
+  id: string;
+  code: 'single' | 'bridge' | 'other' | string;
+  name: string;
+}
+
+export interface BridgeRoleOption {
+  id: string;
+  code: 'abutment' | 'pontic' | string;
+  name: string;
+  shortLabel: string;
+}
+
+export interface ToothAssignmentEntry {
+  toothCode: string;
+  workTypeId?: string;
+  workTypeName: string;
+  shortLabel?: string;
+  role?: 'abutment' | 'pontic' | string;
+  roleName?: string;
+  color?: string;
+  note?: string;
+}
+
+export interface OrderWorkGroupMeta {
+  groupId: string;
+  groupName: string;
+  constructionType: 'single' | 'bridge' | 'other' | string;
+  constructionTypeName: string;
+  bridgeNumber?: number | null;
+  color: string;
+  teeth: ToothAssignmentEntry[];
+  manualTechPay: number | null;
+}
+
+export const BRIDGE_COLOR_PALETTE = [
+  '#16A34A', // Emerald (like Photo 1)
+  '#2563EB', // Cobalt Blue
+  '#7C3AED', // Violet
+  '#EA580C', // Orange
+  '#DB2777', // Pink
+  '#0891B2', // Cyan
+  '#D97706', // Amber
+  '#E11D48', // Rose
+  '#0D9488', // Teal
+  '#4F46E5', // Indigo
+];
+
+export const DEFAULT_TOOTH_WORK_OPTIONS: ToothWorkOption[] = [
+  { id: 'mk', name: 'Металлокерамика', shortLabel: 'МК', color: '#16A34A', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'zirconia', name: 'Циркониевая коронка', shortLabel: 'Циркон', color: '#2563EB', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'ceramic', name: 'Керамическая коронка', shortLabel: 'Керам', color: '#0891B2', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'veneer', name: 'Винир', shortLabel: 'Винир', color: '#DB2777', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'facet', name: 'Фасетка', shortLabel: 'Фасетка', color: '#E11D48', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'inlay', name: 'Вкладка', shortLabel: 'Вкладка', color: '#EA580C', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'abutment_crown', name: 'Опорная коронка', shortLabel: 'Опора', color: '#0D9488', defaultConstructionType: 'bridge', defaultRole: 'abutment', isActive: true },
+  { id: 'pontic', name: 'Промежуточная часть (понтик)', shortLabel: 'Понтик', color: '#7C3AED', defaultConstructionType: 'bridge', defaultRole: 'pontic', isActive: true },
+  { id: 'other', name: 'Другая конструкция', shortLabel: 'Другое', color: '#64748B', defaultConstructionType: 'other', defaultRole: 'none', isActive: true },
+];
+
+export const DEFAULT_CONSTRUCTION_TYPES: ConstructionTypeOption[] = [
+  { id: 'ct-single', code: 'single', name: 'Одиночная коронка' },
+  { id: 'ct-bridge', code: 'bridge', name: 'Мостовидная конструкция' },
+  { id: 'ct-other', code: 'other', name: 'Другая конструкция' },
+];
+
+export const DEFAULT_BRIDGE_ROLES: BridgeRoleOption[] = [
+  { id: 'br-abutment', code: 'abutment', name: 'Опорный зуб', shortLabel: 'Опора' },
+  { id: 'br-pontic', code: 'pontic', name: 'Промежуточный зуб (понтик)', shortLabel: 'Понтик' },
+];
 
 export interface DashboardWidgetConfig {
   id: string;
@@ -249,10 +331,36 @@ export interface UserPreferencesPayload {
   tableColumns: Record<string, string[]>;
   hiddenBlocks: string[];
   toothNumbering: 'FDI' | 'UNIVERSAL' | 'PALMER';
+  dentalChartVariant?: DentalChartVariant;
+  liquidGlass?: boolean;
   hotkeys: HotkeyMap;
 }
 
 export const BUILTIN_THEME_PRESETS: CustomThemePreset[] = [
+  {
+    id: 'telegram-liquid-light',
+    name: 'Telegram Liquid Glass',
+    theme: 'light',
+    primaryColor: '#1E3A5F',
+    accentColor: '#2AABEE',
+    buttonColor: '#2AABEE',
+    backgroundColor: '#EAF2FA',
+    cardColor: '#FFFFFF',
+    sidebarColor: '#F5F9FD',
+    borderRadius: 22,
+  },
+  {
+    id: 'telegram-liquid-dark',
+    name: 'Telegram Glass Dark',
+    theme: 'dark',
+    primaryColor: '#1E293B',
+    accentColor: '#38BDF8',
+    buttonColor: '#2AABEE',
+    backgroundColor: '#0A0F1A',
+    cardColor: '#141D2E',
+    sidebarColor: '#0E1624',
+    borderRadius: 22,
+  },
   {
     id: 'dentbridge-navy',
     name: 'DentBridge Navy',
@@ -353,23 +461,22 @@ export const DEFAULT_SIDEBAR_ITEMS: SidebarItemConfig[] = [
   { id: 'catalog', visible: true, order: 5 },
   { id: 'finance', visible: true, order: 6 },
   { id: 'personalization', visible: true, order: 7 },
-  { id: 'formulas', visible: true, order: 8 },
-  { id: 'inventory', visible: true, order: 9 },
-  { id: 'documents', visible: true, order: 10 },
-  { id: 'audit', visible: true, order: 11 },
-  { id: 'settings', visible: true, order: 12 },
+  { id: 'inventory', visible: true, order: 8 },
+  { id: 'documents', visible: true, order: 9 },
+  { id: 'audit', visible: true, order: 10 },
+  { id: 'settings', visible: true, order: 11 },
 ];
 
 export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
   theme: 'light',
-  primaryColor: '#243B64',
-  accentColor: '#3B82F6',
-  buttonColor: '#243B64',
+  primaryColor: '#1E3A5F',
+  accentColor: '#2AABEE',
+  buttonColor: '#2AABEE',
   backgroundColor: '',
   cardColor: '',
   sidebarColor: '',
-  borderRadius: 18,
-  activePresetId: 'dentbridge-navy',
+  borderRadius: 22,
+  activePresetId: 'telegram-liquid-light',
   customThemes: [],
   density: 'comfortable',
   fontScale: 1,
@@ -380,6 +487,8 @@ export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
   tableColumns: {},
   hiddenBlocks: [],
   toothNumbering: 'FDI',
+  dentalChartVariant: 'tiles',
+  liquidGlass: true,
   hotkeys: { ...DEFAULT_HOTKEYS },
 };
 
@@ -404,6 +513,9 @@ export interface LabSettingsPayload {
   autoAccruePayrollOnStatus: boolean;
   autoConsumeInventoryOnOrder: boolean;
   materialCostMode: 'catalog_fixed' | 'recipe_actual';
+  toothWorkOptions?: ToothWorkOption[];
+  constructionTypes?: ConstructionTypeOption[];
+  bridgeRoles?: BridgeRoleOption[];
   notifications: {
     newOrder: boolean;
     statusChanged: boolean;
@@ -435,6 +547,9 @@ export const DEFAULT_LAB_SETTINGS: LabSettingsPayload = {
   autoAccruePayrollOnStatus: true,
   autoConsumeInventoryOnOrder: true,
   materialCostMode: 'catalog_fixed',
+  toothWorkOptions: DEFAULT_TOOTH_WORK_OPTIONS,
+  constructionTypes: DEFAULT_CONSTRUCTION_TYPES,
+  bridgeRoles: DEFAULT_BRIDGE_ROLES,
   notifications: {
     newOrder: true,
     statusChanged: true,

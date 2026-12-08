@@ -192,67 +192,40 @@ export class DocumentsService {
       y = doc.y + 14;
     }
 
-    // Works Table
-    doc.font(boldFont).fontSize(11).fillColor('#0F172A').text('Перелік робіт:', 42, y);
+    // Works Table (per construction with manual technician pay, no auto-pricing)
+    doc.font(boldFont).fontSize(11).fillColor('#0F172A').text('Перелік робіт та конструкцій:', 42, y);
     y += 18;
 
     doc.rect(42, y, 511, 22).fill('#F1F5F9');
     doc.font(boldFont).fontSize(9).fillColor('#0F172A');
-    doc.text('Назва роботи', 48, y + 6, { width: 220 });
-    doc.text('Зуби', 272, y + 6, { width: 85 });
-    doc.text('К-сть', 360, y + 6, { width: 40, align: 'right' });
-    if (cfg.showPricesToDoctor !== false) {
-      doc.text('Ціна', 405, y + 6, { width: 65, align: 'right' });
-      doc.text('Сума', 475, y + 6, { width: 72, align: 'right' });
+    doc.text('Конструкція / Робота', 48, y + 6, { width: 230 });
+    doc.text('Зуби та ролі', 282, y + 6, { width: 170 });
+    if (cfg.showTechPay) {
+      doc.text('Оплата техніку', 456, y + 6, { width: 92, align: 'right' });
     }
     y += 26;
 
     doc.font(regularFont).fontSize(9).fillColor('#1E293B');
     for (const item of order.items) {
-      const teethStr = Array.isArray(item.toothCodesJson)
-        ? (item.toothCodesJson as string[]).join(', ')
-        : '';
-      doc.text(item.titleSnapshot, 48, y, { width: 220 });
-      doc.text(teethStr || '—', 272, y, { width: 85 });
-      doc.text(String(toNum(item.quantity)), 360, y, { width: 40, align: 'right' });
-      if (cfg.showPricesToDoctor !== false) {
-        doc.text(`${toNum(item.unitDoctorPrice).toFixed(2)}`, 405, y, { width: 65, align: 'right' });
-        doc.text(`${toNum(item.lineDoctorTotal).toFixed(2)}`, 475, y, { width: 72, align: 'right' });
+      const meta = (item.metadataJson && typeof item.metadataJson === 'object' ? item.metadataJson : {}) as any;
+      const teethDetail = Array.isArray(meta.teeth) && meta.teeth.length > 0
+        ? meta.teeth
+            .map((t: any) => `${t.toothCode} (${t.workTypeName}${t.roleName ? `, ${t.roleName}` : ''})`)
+            .join('; ')
+        : Array.isArray(item.toothCodesJson)
+          ? (item.toothCodesJson as string[]).join(', ')
+          : '';
+      const manualPay = meta.manualTechPay != null ? toNum(meta.manualTechPay) : toNum(item.lineTechTotal);
+      doc.text(item.titleSnapshot, 48, y, { width: 230 });
+      doc.text(teethDetail || '—', 282, y, { width: 170 });
+      if (cfg.showTechPay) {
+        doc.text(manualPay > 0 ? `${manualPay.toFixed(0)} ${order.currency}` : '—', 456, y, {
+          width: 92,
+          align: 'right',
+        });
       }
       y = Math.max(doc.y, y + 14) + 6;
       doc.moveTo(42, y - 3).lineTo(553, y - 3).strokeColor('#E2E8F0').stroke();
-    }
-
-    // Totals
-    if (cfg.showPricesToDoctor !== false) {
-      y += 10;
-      const autoP = toNum(order.autoDoctorPrice || order.totalDoctorPrice);
-      const discAmt = toNum(order.discountAmount);
-      const surAmt = toNum(order.surchargeAmount);
-      if (order.isManualTotalPrice || discAmt > 0 || surAmt > 0) {
-        const parts = [`По прайсу: ${autoP.toFixed(2)} ${order.currency}`];
-        if (discAmt > 0) parts.push(`Знижка: -${discAmt.toFixed(2)}`);
-        if (surAmt > 0) parts.push(`Націнка: +${surAmt.toFixed(2)}`);
-        if (order.isManualTotalPrice) parts.push('Ручна сума');
-        doc.font(regularFont).fontSize(9).fillColor('#64748B').text(parts.join('  |  '), 160, y, {
-          align: 'right',
-          width: 388,
-        });
-        y += 14;
-      }
-      doc.font(boldFont).fontSize(12).fillColor('#0F172A').text(
-        `ЗАГАЛЬНА ВАРТІСТЬ: ${toNum(order.totalDoctorPrice).toFixed(2)} ${order.currency}`,
-        300,
-        y,
-        { align: 'right', width: 248 },
-      );
-      y += 18;
-      doc.font(regularFont).fontSize(9.5).fillColor('#475569').text(
-        `Оплачено: ${toNum(order.paidAmount).toFixed(2)} ${order.currency}  |  До сплати: ${round2(Math.max(0, toNum(order.totalDoctorPrice) - toNum(order.paidAmount))).toFixed(2)} ${order.currency}`,
-        220,
-        y,
-        { align: 'right', width: 328 },
-      );
     }
 
     if (order.comment) {
@@ -406,13 +379,7 @@ export class DocumentsService {
       { header: 'Лікар', key: 'doctor', width: 26 },
       { header: 'Пацієнт', key: 'patient', width: 26 },
       { header: 'Технік', key: 'tech', width: 22 },
-      { header: 'Роботи', key: 'works', width: 38 },
-      { header: 'Авторозрахунок', key: 'autoPrice', width: 16 },
-      { header: 'Вартість лікаря', key: 'docPrice', width: 16 },
-      { header: 'Оплата техніку', key: 'techPay', width: 16 },
-      { header: 'Матеріали', key: 'matCost', width: 14 },
-      { header: 'Прибуток лаб.', key: 'profit', width: 16 },
-      { header: 'Оплачено', key: 'paid', width: 14 },
+      { header: 'Конструкції та оплата техніку', key: 'works', width: 52 },
     ];
     ws.getRow(1).font = { bold: true };
 
@@ -426,13 +393,13 @@ export class DocumentsService {
         doctor: o.doctor.fullName,
         patient: o.patientName,
         tech: o.technician?.user.fullName || '',
-        works: o.items.map((i) => `${i.titleSnapshot} x${toNum(i.quantity)}`).join('; '),
-        autoPrice: toNum(o.autoDoctorPrice || o.totalDoctorPrice),
-        docPrice: toNum(o.totalDoctorPrice),
-        techPay: toNum(o.totalTechPay),
-        matCost: toNum(o.totalMaterialCost),
-        profit: toNum(o.labProfit),
-        paid: toNum(o.paidAmount),
+        works: o.items
+          .map((i) => {
+            const pay = toNum(i.lineTechTotal);
+            const teeth = Array.isArray(i.toothCodesJson) ? (i.toothCodesJson as string[]).join(',') : '';
+            return `${i.titleSnapshot}${teeth ? ` [${teeth}]` : ''}${pay > 0 ? ` — ${pay} ${o.currency}` : ''}`;
+          })
+          .join('; '),
       });
     }
 

@@ -402,6 +402,55 @@ export const EmployeesPage: React.FC = () => {
               </div>
             )}
 
+            {/* Per-Work Manual Technician Pay from Orders (NO auto-summing, exact work amounts!) */}
+            <GroupedSection
+              title={`Работы в нарядах и оплата (${detail.assignedWorkItems?.length || 0})`}
+            >
+              <div className="divide-y divide-slate-100 dark:divide-white/10 max-h-72 overflow-y-auto">
+                {(detail.assignedWorkItems || []).length === 0 ? (
+                  <div className="p-4 text-center text-xs text-slate-400">
+                    Назначенных работ пока нет
+                  </div>
+                ) : (
+                  (detail.assignedWorkItems || []).map((wi: any) => (
+                    <div
+                      key={wi.id}
+                      className="flex items-start justify-between gap-3 p-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: wi.metadata?.color || '#16A34A' }}
+                          />
+                          <span>{wi.titleSnapshot}</span>
+                          {wi.toothCodes?.length > 0 && (
+                            <span className="font-mono-num text-[11px] text-slate-500">
+                              ({wi.toothCodes.join(', ')})
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono-num">{wi.orderNumber}</span>
+                          <span>· {wi.patientName}</span>
+                          {wi.status && (
+                            <Badge color={wi.status.color} className="text-[10px]">
+                              {wi.status.name}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                      <span className="font-display font-extrabold text-sm tabular-nums text-blue-600 dark:text-blue-400 shrink-0">
+                        {wi.manualTechPay != null && wi.manualTechPay > 0
+                          ? formatMoney(wi.manualTechPay, wi.currency || currency)
+                          : '—'}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </GroupedSection>
+
             <GroupedSection title={`Нарахування (${detail.salaryAccruals?.length || 0})`}>
               <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-60 overflow-y-auto">
                 {(detail.salaryAccruals || []).length === 0 ? (

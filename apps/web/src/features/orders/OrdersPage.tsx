@@ -50,7 +50,7 @@ const ALL_COLUMNS = [
   { key: 'status', label: 'Статус' },
   { key: 'issuedDate', label: 'Видача' },
   { key: 'dueDate', label: 'Дедлайн' },
-  { key: 'doctorPrice', label: 'Вартість' },
+  { key: 'doctorPrice', label: 'Оплата техн.' },
   { key: 'payment', label: 'Оплата' },
 ];
 
@@ -609,12 +609,6 @@ export const OrdersPage: React.FC = () => {
                 {!isCollapsed && (
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
                     {group.items.map((o) => {
-                      const totalUnits = (o.items || []).reduce(
-                        (s: number, it: any) => s + (Number(it.quantity) || 0),
-                        0,
-                      );
-                      const primaryWork = o.items?.[0]?.titleSnapshot || 'Робота';
-                      const extraWorks = (o.items?.length || 0) > 1 ? ` +${o.items.length - 1}` : '';
                       const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
                       const dueInfo = formatDueBadge(o.dueDate, isDone);
 
@@ -672,23 +666,36 @@ export const OrdersPage: React.FC = () => {
                           {/* Hairline Divider (like Screenshot #2) */}
                           <div className="h-px bg-white/14" />
 
-                          {/* Work Summary + Bold Price + Due Date */}
+                          {/* Individual Constructions + Manual Technician Pay (NO auto-summing!) */}
                           <div className="space-y-2">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <div className="text-sm opacity-90 truncate">
-                                {primaryWork}
-                                {extraWorks}
-                                {totalUnits > 0 && (
-                                  <span className="opacity-70"> · {totalUnits} од.</span>
-                                )}
-                              </div>
-                              {!hiddenBlocks.has('card_prices') && (
-                                <div className="font-display font-extrabold text-base sm:text-lg tabular-nums shrink-0">
-                                  {o.totalDoctorPrice != null
-                                    ? formatMoney(o.totalDoctorPrice, o.currency || currency)
-                                    : o.totalTechPay != null
-                                      ? formatMoney(o.totalTechPay, o.currency || currency)
-                                      : ''}
+                            <div className="space-y-1">
+                              {(o.items || []).slice(0, 3).map((it: any) => {
+                                const pay = it.manualTechPay ?? it.metadata?.manualTechPay ?? null;
+                                return (
+                                  <div
+                                    key={it.id}
+                                    className="flex items-baseline justify-between gap-2 text-xs sm:text-sm"
+                                  >
+                                    <span className="opacity-90 truncate">
+                                      {it.titleSnapshot}
+                                      {it.toothCodes?.length > 0 && (
+                                        <span className="opacity-65 font-mono-num text-[11px]">
+                                          {' '}
+                                          ({it.toothCodes.join(', ')})
+                                        </span>
+                                      )}
+                                    </span>
+                                    {!hiddenBlocks.has('card_prices') && pay != null && pay > 0 && (
+                                      <span className="font-display font-extrabold tabular-nums shrink-0 text-xs sm:text-sm">
+                                        {formatMoney(pay, o.currency || currency)}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                              {(o.items?.length || 0) > 3 && (
+                                <div className="text-[11px] opacity-65">
+                                  + ещё {o.items.length - 3} констр.
                                 </div>
                               )}
                             </div>
@@ -892,12 +899,13 @@ export const OrdersPage: React.FC = () => {
                         </td>
                       )}
                       {visibleCols.includes('doctorPrice') && (
-                        <td className="table-cell-density text-right font-bold tabular-nums whitespace-nowrap">
-                          {o.totalDoctorPrice != null
-                            ? formatMoney(o.totalDoctorPrice, o.currency || currency)
-                            : o.totalTechPay != null
-                              ? formatMoney(o.totalTechPay, o.currency || currency)
-                              : '—'}
+                        <td className="table-cell-density text-right text-xs tabular-nums">
+                          {(o.items || []).filter((it: any) => (it.manualTechPay ?? 0) > 0).length > 0
+                            ? (o.items || [])
+                                .filter((it: any) => (it.manualTechPay ?? 0) > 0)
+                                .map((it: any) => formatMoney(it.manualTechPay, o.currency || currency))
+                                .join(' · ')
+                            : '—'}
                         </td>
                       )}
                       {visibleCols.includes('payment') && (
@@ -974,10 +982,8 @@ export const OrdersPage: React.FC = () => {
                           >
                             {formatDate(o.dueDate)}
                           </span>
-                          <span className="font-bold tabular-nums">
-                            {o.totalDoctorPrice != null
-                              ? formatMoney(o.totalDoctorPrice, o.currency)
-                              : ''}
+                          <span className="font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                            {(o.items || []).length > 0 ? `${o.items.length} констр.` : ''}
                           </span>
                         </div>
                       </div>

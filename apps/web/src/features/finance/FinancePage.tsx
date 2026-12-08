@@ -137,22 +137,11 @@ export const FinancePage: React.FC = () => {
         </div>
       </div>
 
-      {/* 5 Core Financial Contours — NEVER Mixing Accrual vs Cash */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3.5">
-        <Card className="border-l-4 border-l-rose-500">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>1. {t('finance.doctorDebt')}</span>
-            <CreditCard className="w-4 h-4 text-rose-500" />
-          </div>
-          <div className="font-display font-extrabold text-xl tabular-nums text-rose-600 mt-2">
-            {formatMoney(s.doctorDebtTotal, currency)}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">Дебіторка за всіма нарядами</div>
-        </Card>
-
+      {/* Financial Contours (No automatic lab profit calculation) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <Card className="border-l-4 border-l-blue-500">
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>2. {t('finance.techPayable')}</span>
+            <span>{t('finance.techPayable')}</span>
             <Users className="w-4 h-4 text-blue-500" />
           </div>
           <div className="font-display font-extrabold text-xl tabular-nums text-blue-600 dark:text-blue-400 mt-2">
@@ -161,41 +150,37 @@ export const FinancePage: React.FC = () => {
           <div className="text-[11px] text-slate-400 mt-1">Залишок нарахованої ЗП</div>
         </Card>
 
-        <Card className="border-l-4 border-l-emerald-500">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>3. {t('finance.accruedProfit')}</span>
-            <TrendingUp className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="font-display font-extrabold text-xl tabular-nums text-emerald-600 mt-2">
-            {formatMoney(s.accruedNetProfit, currency)}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">
-            Виручка {formatMoney(s.accruedRevenue, currency)} (P&L)
-          </div>
-        </Card>
-
         <Card className="border-l-4 border-l-teal-500">
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>4. {t('finance.cashIn')}</span>
+            <span>{t('finance.cashIn')}</span>
             <Banknote className="w-4 h-4 text-teal-500" />
           </div>
           <div className="font-display font-extrabold text-xl tabular-nums text-teal-700 dark:text-teal-400 mt-2">
             {formatMoney(s.actualCashIn, currency)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">Реальні оплати в касу/банк</div>
+          <div className="text-[11px] text-slate-400 mt-1">Фактичні оплати від лікарів</div>
+        </Card>
+
+        <Card className="border-l-4 border-l-rose-500">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Операційні витрати</span>
+            <CreditCard className="w-4 h-4 text-rose-500" />
+          </div>
+          <div className="font-display font-extrabold text-xl tabular-nums text-rose-600 mt-2">
+            {formatMoney(s.labExpensesTotal, currency)}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-1">Внесені витрати лабораторії</div>
         </Card>
 
         <Card className="border-l-4 border-l-violet-500">
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>5. {t('finance.payrollOut')}</span>
+            <span>{t('finance.payrollOut')}</span>
             <Wallet className="w-4 h-4 text-violet-500" />
           </div>
           <div className="font-display font-extrabold text-xl tabular-nums text-violet-600 dark:text-violet-400 mt-2">
             {formatMoney(s.actualPayrollOut, currency)}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
-            Грошовий потік: {formatMoney(s.actualCashNetFlow, currency)}
-          </div>
+          <div className="text-[11px] text-slate-400 mt-1">Фактичні виплати технікам</div>
         </Card>
       </div>
 
@@ -223,34 +208,6 @@ export const FinancePage: React.FC = () => {
       {tab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card className="space-y-3">
-            <h3 className="font-display font-bold text-base">{t('finance.accrualBlock')}</h3>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-              <div className="py-2.5 flex justify-between">
-                <span className="text-slate-500">Нарахована виручка ({s.ordersCountInPeriod || 0} нарядів)</span>
-                <span className="font-bold tabular-nums">{formatMoney(s.accruedRevenue, currency)}</span>
-              </div>
-              <div className="py-2.5 flex justify-between">
-                <span className="text-slate-500">Нарахована оплата технікам</span>
-                <span className="font-semibold tabular-nums text-rose-600">-{formatMoney(s.accruedTechCost, currency)}</span>
-              </div>
-              <div className="py-2.5 flex justify-between">
-                <span className="text-slate-500">Собівартість матеріалів у нарядах</span>
-                <span className="font-semibold tabular-nums text-amber-600">-{formatMoney(s.accruedMaterialCost, currency)}</span>
-              </div>
-              <div className="py-2.5 flex justify-between">
-                <span className="text-slate-500">Операційні витрати лабораторії</span>
-                <span className="font-semibold tabular-nums text-rose-600">-{formatMoney(s.labExpensesTotal, currency)}</span>
-              </div>
-              <div className="py-3 flex justify-between text-base">
-                <span className="font-bold">Чистий нарахований прибуток</span>
-                <span className="font-display font-extrabold tabular-nums text-emerald-600">
-                  {formatMoney(s.accruedNetProfit, currency)}
-                </span>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="space-y-3">
             <h3 className="font-display font-bold text-base">{t('finance.cashBlock')}</h3>
             <div className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
               <div className="py-2.5 flex justify-between">
@@ -265,12 +222,19 @@ export const FinancePage: React.FC = () => {
                 <span className="text-slate-500">Фактичні виплати співробітникам (ЗП/Аванси)</span>
                 <span className="font-semibold tabular-nums text-rose-600">-{formatMoney(s.actualPayrollOut, currency)}</span>
               </div>
-              <div className="py-3 flex justify-between text-base">
-                <span className="font-bold">Чистий грошовий потік (Cash Flow)</span>
-                <span className={`font-display font-extrabold tabular-nums ${(s.actualCashNetFlow ?? 0) < 0 ? 'text-rose-600' : 'accent-text'}`}>
-                  {formatMoney(s.actualCashNetFlow, currency)}
-                </span>
-              </div>
+            </div>
+          </Card>
+
+          <Card className="space-y-3">
+            <h3 className="font-display font-bold text-base">Оплата технікам (ручні суми по роботах)</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Загальний прайс-лист і автоматичний розрахунок прибутку лабораторії вимкнено. Оплата техніку задається вручну для кожної окремої роботи або моста в наряді.
+            </p>
+            <div className="pt-2 flex justify-between text-sm border-t border-slate-100 dark:border-slate-800">
+              <span className="text-slate-500">Залишок до виплати технікам</span>
+              <span className="font-display font-extrabold tabular-nums text-blue-600 dark:text-blue-400">
+                {formatMoney(s.technicianPayableTotal, currency)}
+              </span>
             </div>
           </Card>
         </div>

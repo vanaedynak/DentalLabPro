@@ -128,9 +128,37 @@ export class EmployeesService {
           include: {
             status: true,
             doctor: { select: { id: true, fullName: true } },
+            items: {
+              select: {
+                id: true,
+                titleSnapshot: true,
+                toothCodesJson: true,
+                lineTechTotal: true,
+                metadataJson: true,
+                assignedTechnicianId: true,
+              },
+            },
           },
           orderBy: { createdAt: 'desc' },
           take: 50,
+        },
+        assignedItems: {
+          where: { order: { deletedAt: null } },
+          include: {
+            order: {
+              select: {
+                id: true,
+                orderNumber: true,
+                patientName: true,
+                currency: true,
+                createdAt: true,
+                dueDate: true,
+                status: { select: { name: true, color: true, isFinal: true, isCancelled: true } },
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
         },
         salaryAccruals: {
           include: { order: { select: { id: true, orderNumber: true, patientName: true } } },
@@ -156,16 +184,66 @@ export class EmployeesService {
       member.salaryPayouts.reduce((acc, p) => acc + toNum(p.amount), 0),
     );
 
+    // Combine directly assigned items + items on orders assigned to this technician (deduplicated)
+    const workItemMap = new Map<string, any>();
+    for (const it of member.assignedItems || []) {
+      const meta = (it.metadataJson && typeof it.metadataJson === 'object' ? it.metadataJson : {}) as any;
+      const rawPay =
+        meta.manualTechPay !== undefined
+          ? meta.manualTechPay
+          : toNum(it.lineTechTotal) > 0
+            ? toNum(it.lineTechTotal)
+            : null;
+      workItemMap.set(it.id, {
+        id: it.id,
+        orderId: it.order.id,
+        orderNumber: it.order.orderNumber,
+        patientName: it.order.patientName,
+        currency: it.order.currency,
+        status: it.order.status,
+        createdAt: it.createdAt,
+        titleSnapshot: it.titleSnapshot,
+        toothCodes: Array.isArray(it.toothCodesJson) ? it.toothCodesJson : [],
+        metadata: meta,
+        manualTechPay: canSeeSalary && rawPay != null ? toNum(rawPay) : null,
+      });
+    }
+    for (const o of member.assignedOrders || []) {
+      for (const it of o.items || []) {
+        if (workItemMap.has(it.id)) continue;
+        if (it.assignedTechnicianId && it.assignedTechnicianId !== member.id) continue;
+        const meta = (it.metadataJson && typeof it.metadataJson === 'object' ? it.metadataJson : {}) as any;
+        const rawPay =
+          meta.manualTechPay !== undefined
+            ? meta.manualTechPay
+            : toNum(it.lineTechTotal) > 0
+              ? toNum(it.lineTechTotal)
+              : null;
+        workItemMap.set(it.id, {
+          id: it.id,
+          orderId: o.id,
+          orderNumber: o.orderNumber,
+          patientName: o.patientName,
+          currency: o.currency,
+          status: o.status,
+          createdAt: o.createdAt,
+          titleSnapshot: it.titleSnapshot,
+          toothCodes: Array.isArray(it.toothCodesJson) ? it.toothCodesJson : [],
+          metadata: meta,
+          manualTechPay: canSeeSalary && rawPay != null ? toNum(rawPay) : null,
+        });
+      }
+    }
+
     return {
       ...member,
       customPermissions: (member.customPermissionsJson as any) || {},
       salaryConfig: (member.salaryConfigJson as any) || {},
+      assignedWorkItems: Array.from(workItemMap.values()),
       assignedOrders: member.assignedOrders.map((o) => ({
         ...o,
-        totalDoctorPrice: auth.permissions.has(PERMISSIONS.ORDERS_VIEW_FINANCIALS)
-          ? toNum(o.totalDoctorPrice)
-          : null,
-        totalTechPay: canSeeSalary ? toNum(o.totalTechPay) : null,
+        totalDoctorPrice: null,
+        totalTechPay: null,
       })),
       salaryAccruals: canSeeSalary
         ? member.salaryAccruals.map((a) => ({ ...a, amount: toNum(a.amount) }))

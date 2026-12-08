@@ -519,6 +519,26 @@ export const PersonalizationPage: React.FC = () => {
                   <option value="PALMER">Palmer</option>
                 </Select>
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-white/10">
+                <Select
+                  label="Вариант зубной формулы по умолчанию"
+                  value={preferences.dentalChartVariant || 'tiles'}
+                  onChange={(e) => updatePref({ dentalChartVariant: e.target.value as any })}
+                >
+                  <option value="tiles">Плитки (Вариант 3 — как на фото)</option>
+                  <option value="arch">Анатомическая дуга (Вариант 1)</option>
+                  <option value="compact">Компактная сетка (Вариант 2)</option>
+                </Select>
+                <div className="flex items-end pb-1">
+                  <Switch
+                    checked={preferences.liquidGlass !== false}
+                    onChange={(v) => updatePref({ liquidGlass: v })}
+                    label="Эффект Liquid Glass"
+                    description="Полупрозрачное жидкое стекло в стиле Telegram"
+                  />
+                </div>
+              </div>
             </div>
           </GroupedSection>
 

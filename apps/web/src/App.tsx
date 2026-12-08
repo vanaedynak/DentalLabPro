@@ -93,7 +93,7 @@ export function App() {
             <Route path="/patients" element={<PatientsPage />} />
             <Route path="/personalization" element={<PersonalizationPage />} />
             <Route path="/catalog" element={<CatalogPage />} />
-            <Route path="/formulas" element={<FormulasPage />} />
+            <Route path="/formulas" element={<Navigate to="/catalog" replace />} />
             <Route path="/doctors" element={<DoctorsPage />} />
             <Route path="/doctors/:id" element={<DoctorDetailPage />} />
             <Route path="/employees" element={<EmployeesPage />} />
@@ -106,7 +106,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>
-      <Toaster position="bottom-right" richColors closeButton />
+      <Toaster position="top-right" richColors closeButton />
     </QueryClientProvider>
   );
 }

@@ -555,7 +555,7 @@ export const Modal: React.FC<{
       <div
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'w-full surface-card border border-slate-200/80 dark:border-slate-800 shadow-2xl flex flex-col max-h-[94vh] overflow-hidden rounded-b-none sm:radius-card animate-slideUp',
+          'w-full liquid-glass-modal shadow-2xl flex flex-col max-h-[94vh] overflow-hidden rounded-t-[28px] rounded-b-none sm:rounded-[28px] animate-slideUp',
           sizes[size],
         )}
       >
@@ -614,7 +614,7 @@ export const Drawer: React.FC<{
       <div className="flex-1" onClick={onClose} />
       <div
         className={cn(
-          'w-full h-full app-canvas border-l border-slate-200/80 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden',
+          'w-full h-full liquid-glass-modal border-l border-white/60 dark:border-white/12 shadow-2xl flex flex-col overflow-hidden',
           widths[width],
         )}
       >

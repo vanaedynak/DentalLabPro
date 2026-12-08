@@ -29,7 +29,8 @@ import {
   Modal,
   Select,
 } from '@/components/ui/Primitives';
-import { CompactToothGrid, DentalChart } from '@/features/tooth-chart/DentalChart';
+import { DentalChart, type ToothVisualInfo } from '@/features/tooth-chart/DentalChart';
+import type { OrderWorkGroupMeta } from '@dentallab/shared';
 import { PhotoManager, type MediaItem } from '@/components/ui/PhotoManager';
 import { StlViewer } from './StlViewer';
 import { toast } from 'sonner';
@@ -56,7 +57,6 @@ export const OrderDetailDrawer: React.FC<{
   const [payMethod, setPayMethod] = useState('cash');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [activeStl, setActiveStl] = useState<{ url: string; name: string } | null>(null);
-  const [showFullArch, setShowFullArch] = useState(false);
 
   const { data: order, isLoading } = useQuery({
     queryKey: ['order', orderId],
@@ -199,10 +199,44 @@ export const OrderDetailDrawer: React.FC<{
   };
 
   const workColorByTooth: Record<string, string> = {};
-  for (const it of order?.items || []) {
-    const col = it.workItem?.defaultColor || '#3B82F6';
-    for (const tc of it.toothCodes || []) workColorByTooth[tc] = col;
-  }
+  const toothVisuals: Record<string, ToothVisualInfo> = {};
+  const orderConstructions: OrderWorkGroupMeta[] = (order?.items || []).map((it: any, idx: number) => {
+    const meta = (it.metadata && typeof it.metadata === 'object' ? it.metadata : it.metadataJson || {}) as any;
+    const col = meta.color || it.workItem?.defaultColor || '#16A34A';
+    const codes: string[] = Array.isArray(it.toothCodes) ? it.toothCodes : [];
+    const teethEntries =
+      Array.isArray(meta.teeth) && meta.teeth.length > 0
+        ? meta.teeth
+        : codes.map((c: string) => ({
+            toothCode: c,
+            workTypeName: it.titleSnapshot,
+            shortLabel: (it.titleSnapshot || '').slice(0, 6),
+          }));
+    const bridgeLabel =
+      meta.constructionType === 'bridge' && meta.bridgeNumber ? `М${meta.bridgeNumber}` : undefined;
+    for (const te of teethEntries) {
+      workColorByTooth[te.toothCode] = col;
+      toothVisuals[te.toothCode] = {
+        color: col,
+        workLabel: `${te.workTypeName}${te.roleName ? ` · ${te.roleName}` : ''}`,
+        shortLabel: te.shortLabel || (te.workTypeName || '').slice(0, 6),
+        bridgeLabel,
+        role: te.role,
+        roleShort: te.role === 'abutment' ? 'Оп' : te.role === 'pontic' ? 'Понт' : undefined,
+        groupName: meta.groupName || it.titleSnapshot,
+      };
+    }
+    return {
+      groupId: meta.groupId || it.id || `grp-${idx}`,
+      groupName: meta.groupName || it.titleSnapshot,
+      constructionType: meta.constructionType || 'single',
+      constructionTypeName: meta.constructionTypeName || 'Конструкция',
+      bridgeNumber: meta.bridgeNumber ?? null,
+      color: col,
+      teeth: teethEntries,
+      manualTechPay: it.manualTechPay ?? meta.manualTechPay ?? null,
+    };
+  });
 
   const allAttachments: any[] = order?.attachments || [];
   const orderAttachments = allAttachments.filter((a) => !a.category || a.category === 'order');
@@ -215,13 +249,6 @@ export const OrderDetailDrawer: React.FC<{
       commentPhotosByCommentId.set(a.commentId, list);
     }
   }
-
-  const summaryLegend = (order?.items || []).map((it: any) => ({
-    title: it.titleSnapshot,
-    color: it.workItem?.defaultColor || '#3B82F6',
-    toothCodes: it.toothCodes || [],
-    shade: order?.toothShade,
-  }));
 
   return (
     <>
@@ -307,155 +334,146 @@ export const OrderDetailDrawer: React.FC<{
               )}
             </div>
 
-            {/* Key Info & Financials */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5">
-                <div className="text-[11px] text-slate-400">Лікар</div>
+            {/* Key Info (Doctor, Technician, Shade & Works Count — no auto price or lab profit) */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5">
+                <div className="text-[11px] text-slate-400">Врач</div>
                 <div className="font-bold text-sm mt-0.5 truncate">{order.doctor?.fullName}</div>
                 <div className="text-xs text-slate-500 truncate">
                   {order.doctor?.clinicName || order.doctor?.phone || '—'}
                 </div>
               </div>
-              <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5">
-                <div className="text-[11px] text-slate-400">Технік</div>
+              <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5">
+                <div className="text-[11px] text-slate-400">Техник</div>
                 <div className="font-bold text-sm mt-0.5 truncate">
-                  {order.technician?.user?.fullName || 'Не призначено'}
+                  {order.technician?.user?.fullName || 'Не назначен'}
                 </div>
                 <div className="text-xs text-slate-500">VITA: {order.toothShade || '—'}</div>
               </div>
-              {order.totalDoctorPrice != null && (
-                <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5">
-                  <div className="text-[11px] text-slate-400">Вартість / Оплата</div>
-                  <div className="font-display font-extrabold text-base tabular-nums mt-0.5 flex items-center gap-1.5 flex-wrap">
-                    <span>{formatMoney(order.totalDoctorPrice, order.currency)}</span>
-                    {order.isManualTotalPrice && (
-                      <Badge color="#D97706" className="text-[10px]">Ручна</Badge>
-                    )}
-                  </div>
-                  {(order.isManualTotalPrice || (order.discountAmount ?? 0) > 0 || (order.surchargeAmount ?? 0) > 0) && (
-                    <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
-                      Прайс: {formatMoney(order.autoDoctorPrice ?? order.totalDoctorPrice, order.currency)}
-                      {(order.discountAmount ?? 0) > 0 ? ` · Знижка -${formatMoney(order.discountAmount, order.currency)}` : ''}
-                      {(order.surchargeAmount ?? 0) > 0 ? ` · Націнка +${formatMoney(order.surchargeAmount, order.currency)}` : ''}
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between text-xs mt-0.5">
-                    <span className="text-emerald-600 tabular-nums">
-                      Опл: {formatMoney(order.paidAmount, order.currency)}
-                    </span>
-                    {can(PERMISSIONS.FINANCE_RECEIVE_PAYMENT) && (order.debtAmount ?? 0) > 0 && (
-                      <button
-                        onClick={() => {
-                          setPayAmount(String(order.debtAmount));
-                          setPayOpen(true);
-                        }}
-                        className="accent-text font-bold hover:underline inline-flex items-center gap-0.5 cursor-pointer"
-                      >
-                        <CreditCard className="w-3 h-3" /> Оплата
-                      </button>
-                    )}
-                  </div>
+              <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5 col-span-2 sm:col-span-1">
+                <div className="text-[11px] text-slate-400">Конструкций / Зубов</div>
+                <div className="font-display font-extrabold text-base tabular-nums mt-0.5">
+                  {orderConstructions.length} / {Object.keys(toothVisuals).length}
                 </div>
-              )}
-              {order.totalTechPay != null && (
-                <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5">
-                  <div className="text-[11px] text-slate-400">
-                    {order.labProfit != null ? 'Техніку / Прибуток' : 'Ваш заробіток'}
-                  </div>
-                  <div className="font-display font-extrabold text-base tabular-nums text-blue-600 dark:text-blue-400 mt-0.5">
-                    {formatMoney(order.totalTechPay, order.currency)}
-                  </div>
-                  {order.labProfit != null && (
-                    <div className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
-                      +{formatMoney(order.labProfit, order.currency)}
-                    </div>
-                  )}
-                </div>
-              )}
+                {can(PERMISSIONS.FINANCE_RECEIVE_PAYMENT) && (
+                  <button
+                    onClick={() => {
+                      setPayAmount('');
+                      setPayOpen(true);
+                    }}
+                    className="accent-text font-bold text-xs hover:underline inline-flex items-center gap-1 cursor-pointer mt-0.5"
+                  >
+                    <CreditCard className="w-3 h-3" /> Записать оплату врача
+                  </button>
+                )}
+              </div>
             </div>
 
             {order.comment && (
-              <div className="surface-card border border-slate-200/65 dark:border-slate-800 p-3.5 text-sm text-slate-700 dark:text-slate-200">
+              <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5 text-sm text-slate-700 dark:text-slate-200">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                  Коментар до наряду
+                  Комментарий к наряду
                 </span>
                 {order.comment}
               </div>
             )}
 
-            {/* Compact Tooth Grid + Optional Full Anatomical Arch Toggle */}
-            <GroupedSection
-              title="Зубна формула"
-              action={
-                <button
-                  type="button"
-                  onClick={() => setShowFullArch((v) => !v)}
-                  className="text-xs font-bold accent-text hover:underline cursor-pointer"
-                >
-                  {showFullArch ? 'Згорнути схему' : 'Показати анатомічну дугу'}
-                </button>
-              }
-            >
+            {/* Interactive Read-Only 3-Variant Dental Chart */}
+            <GroupedSection title="Зубная формула">
               <div className="p-4">
-                <CompactToothGrid
+                <DentalChart
+                  readOnly
+                  compact
+                  selectedTeeth={[]}
+                  annotations={(order.teeth || []).map((t: any) => ({
+                    toothCode: t.toothCode,
+                    dentition: t.dentition,
+                    state: t.state,
+                    colorHex: t.colorHex,
+                    comment: t.comment,
+                  }))}
                   workColorByTooth={workColorByTooth}
-                  legend={summaryLegend}
+                  toothVisuals={toothVisuals}
+                  constructions={orderConstructions}
                 />
-                {showFullArch && (
-                  <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-                    <DentalChart
-                      readOnly
-                      compact
-                      selectedTeeth={[]}
-                      annotations={(order.teeth || []).map((t: any) => ({
-                        toothCode: t.toothCode,
-                        dentition: t.dentition,
-                        state: t.state,
-                        colorHex: t.colorHex,
-                        comment: t.comment,
-                      }))}
-                      workColorByTooth={workColorByTooth}
-                    />
-                  </div>
-                )}
               </div>
             </GroupedSection>
 
-            {/* Works Breakdown */}
-            <GroupedSection title={`Перелік робіт (${order.items?.length || 0})`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50/70 dark:bg-slate-950/60 text-xs text-slate-400">
-                    <tr>
-                      <th className="p-3 text-left">Робота</th>
-                      <th className="p-3 text-left">Зуби</th>
-                      <th className="p-3 text-right">Од.</th>
-                      {order.totalDoctorPrice != null && <th className="p-3 text-right">Лікарю</th>}
-                      {order.totalTechPay != null && <th className="p-3 text-right">Техніку</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {(order.items || []).map((it: any) => (
-                      <tr key={it.id}>
-                        <td className="p-3 font-semibold">{it.titleSnapshot}</td>
-                        <td className="p-3 font-mono-num text-xs text-slate-500">
-                          {it.toothCodes?.length ? it.toothCodes.join(', ') : '—'}
-                        </td>
-                        <td className="p-3 text-right tabular-nums">{it.quantity}</td>
-                        {order.totalDoctorPrice != null && (
-                          <td className="p-3 text-right font-bold tabular-nums">
-                            {formatMoney(it.lineDoctorTotal, order.currency)}
-                          </td>
-                        )}
-                        {order.totalTechPay != null && (
-                          <td className="p-3 text-right tabular-nums text-blue-600 dark:text-blue-400">
-                            {formatMoney(it.lineTechTotal, order.currency)}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {/* Independent Constructions Breakdown (each with its exact manual technician pay) */}
+            <GroupedSection title={`Работы и оплата технику (${order.items?.length || 0})`}>
+              <div className="divide-y divide-slate-100 dark:divide-white/10">
+                {(order.items || []).map((it: any, idx: number) => {
+                  const grp = orderConstructions[idx];
+                  const manualPay = it.manualTechPay ?? grp?.manualTechPay ?? null;
+                  return (
+                    <div
+                      key={it.id}
+                      style={{ borderLeftColor: grp?.color || '#16A34A' }}
+                      className="p-4 border-l-4 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: grp?.color || '#16A34A' }}
+                            />
+                            <span className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                              {it.titleSnapshot}
+                            </span>
+                            {grp?.constructionType === 'bridge' && (
+                              <Badge color={grp.color} className="text-[10px]">
+                                Мостовидная конструкция
+                              </Badge>
+                            )}
+                          </div>
+                          {it.assignedTechnician?.user?.fullName && (
+                            <div className="text-xs text-slate-400 mt-0.5">
+                              Техник: {it.assignedTechnician.user.fullName}
+                            </div>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Оплата технику
+                          </div>
+                          <div className="font-display font-extrabold text-base tabular-nums text-blue-600 dark:text-blue-400">
+                            {manualPay != null && manualPay > 0
+                              ? formatMoney(manualPay, order.currency)
+                              : 'Не указана'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {grp?.teeth && grp.teeth.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {grp.teeth.map((te) => (
+                            <span
+                              key={te.toothCode}
+                              style={{
+                                backgroundColor: `${grp.color}18`,
+                                borderColor: `${grp.color}45`,
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs"
+                            >
+                              <strong className="font-mono-num" style={{ color: grp.color }}>
+                                {te.toothCode}
+                              </strong>
+                              <span className="text-slate-700 dark:text-slate-200 font-medium">
+                                {te.workTypeName}
+                              </span>
+                              {te.roleName && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-900/10 dark:bg-white/10 text-slate-600 dark:text-slate-300">
+                                  {te.role === 'abutment' ? 'Опора' : te.role === 'pontic' ? 'Понтик' : te.roleName}
+                                </span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </GroupedSection>
 

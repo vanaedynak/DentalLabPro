@@ -121,13 +121,14 @@ export function applyVisualPreferences(prefs: UserPreferencesPayload) {
   const effectiveDensity = prefs.compactMode ? 'compact' : prefs.density || 'comfortable';
   root.setAttribute('data-density', effectiveDensity);
 
-  const primary = prefs.primaryColor || '#243B64';
-  const accent = prefs.accentColor || '#3B82F6';
-  const buttonBg = prefs.buttonColor || primary;
-  const appBg = prefs.backgroundColor || (isDark ? '#0B111E' : '#F2F4F8');
-  const cardBg = prefs.cardColor || (isDark ? '#131C2E' : '#FFFFFF');
-  const sidebarBg = prefs.sidebarColor || (isDark ? '#0E1525' : '#FFFFFF');
-  const radius = Number.isFinite(Number(prefs.borderRadius)) ? Number(prefs.borderRadius) : 18;
+  const primary = prefs.primaryColor || '#1E3A5F';
+  const accent = prefs.accentColor || '#2AABEE';
+  const buttonBg = prefs.buttonColor || accent;
+  const appBg = prefs.backgroundColor || (isDark ? '#0A0F1A' : '#EAF2FA');
+  const cardBg = prefs.cardColor || (isDark ? '#141D2E' : '#FFFFFF');
+  const sidebarBg = prefs.sidebarColor || (isDark ? '#0E1624' : '#F5F9FD');
+  const radius = Number.isFinite(Number(prefs.borderRadius)) ? Number(prefs.borderRadius) : 22;
+  root.setAttribute('data-liquid-glass', prefs.liquidGlass === false ? 'false' : 'true');
 
   root.style.setProperty('--primary', primary);
   root.style.setProperty('--primary-fg', isColorDark(primary) ? '#FFFFFF' : '#0F172A');

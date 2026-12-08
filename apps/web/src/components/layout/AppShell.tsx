@@ -59,7 +59,6 @@ const NAV_DEFINITIONS: NavDef[] = [
   { id: 'finance', path: '/finance', icon: Wallet, perm: PERMISSIONS.FINANCE_VIEW, group: 'main' },
   { id: 'personalization', path: '/personalization', icon: Palette, perm: null, group: 'main' },
   // Secondary / advanced tools tucked inside collapsible group
-  { id: 'formulas', path: '/formulas', icon: Calculator, perm: PERMISSIONS.CATALOG_VIEW, group: 'more' },
   { id: 'inventory', path: '/inventory', icon: Package, perm: PERMISSIONS.INVENTORY_VIEW, group: 'more' },
   { id: 'documents', path: '/documents', icon: FileText, perm: PERMISSIONS.DOCUMENTS_PRINT, group: 'more' },
   { id: 'audit', path: '/audit', icon: ShieldCheck, perm: PERMISSIONS.AUDIT_VIEW, group: 'more' },
@@ -220,12 +219,12 @@ export const AppShell: React.FC = () => {
 
   return (
     <div className="min-h-screen flex app-canvas text-slate-900 dark:text-slate-100">
-      {/* Desktop Sidebar */}
+      {/* Desktop Floating Liquid Glass Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex flex-col shrink-0 border-r transition-all duration-200 sticky top-0 h-screen z-30 surface-sidebar',
-          sidebarIsDark ? 'border-white/10 text-white' : 'border-slate-200/70 dark:border-slate-800/80',
-          collapsed ? 'w-[78px]' : 'w-[254px]',
+          'hidden lg:flex flex-col shrink-0 border transition-all duration-200 sticky top-3 ml-3 my-3 h-[calc(100vh-24px)] rounded-[26px] z-30 surface-sidebar overflow-hidden',
+          sidebarIsDark ? 'border-white/12 text-white' : 'border-white/75 dark:border-white/10',
+          collapsed ? 'w-[78px]' : 'w-[258px]',
         )}
       >
         {/* Brand */}
@@ -430,17 +429,14 @@ export const AppShell: React.FC = () => {
         </div>
       </aside>
 
-      {/* Main Column */}
-      <div className={cn('flex-1 flex flex-col min-w-0', !isOrderEditorRoute && 'pb-24 lg:pb-0')}>
-        {/* Clean Minimal Top Bar (hidden on mobile full-focus Order Editor so its own DentBridge header shines) */}
+      {/* Main Column (extra bottom padding for floating Telegram Liquid Glass Dock) */}
+      <div className={cn('flex-1 flex flex-col min-w-0', !isOrderEditorRoute && 'pb-28')}>
+        {/* Floating Liquid Glass Top Bar */}
         <header
           className={cn(
-            'h-15.5 sticky top-0 z-20 px-3.5 sm:px-6 flex items-center justify-between gap-3 backdrop-blur-xl',
+            'h-15 sticky top-2.5 z-20 mx-3 sm:mx-6 mt-2.5 px-3.5 sm:px-5 rounded-full flex items-center justify-between gap-3 liquid-glass-header',
             isOrderEditorRoute && 'hidden lg:flex',
           )}
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--app-bg) 82%, transparent)',
-          }}
         >
           <div className="flex items-center gap-2.5 flex-1 min-w-0">
             {/* Mobile Brand Pill */}
@@ -657,19 +653,24 @@ export const AppShell: React.FC = () => {
         </main>
       </div>
 
-      {/* DentBridge-Style Floating Glassmorphic Pill Bottom Navigation (Mobile / Tablet) */}
+      {/* Telegram Liquid Glass Floating Pill Dock (Photo 2 — visible on Mobile, Tablet & Desktop!) */}
       {!isOrderEditorRoute && (
-        <nav className="lg:hidden fixed bottom-3 inset-x-3 z-30 flex justify-center pointer-events-none">
-          <div className="pointer-events-auto w-full max-w-md h-[66px] px-1.5 rounded-[30px] bg-white/92 dark:bg-slate-900/92 backdrop-blur-xl border border-slate-200/80 dark:border-slate-700/70 shadow-[0_12px_34px_rgba(15,23,42,0.16)] flex items-center justify-around">
+        <nav
+          className={cn(
+            'fixed bottom-3.5 inset-x-3 z-30 flex justify-center pointer-events-none transition-all duration-200',
+            collapsed ? 'lg:left-[102px]' : 'lg:left-[282px]',
+          )}
+        >
+          <div className="pointer-events-auto w-full max-w-[460px] h-[68px] px-2 rounded-full liquid-glass-dock flex items-center justify-around gap-1">
             <NavLink
               to="/"
               end
               className={({ isActive }) =>
                 cn(
-                  'flex flex-col items-center justify-center gap-0.5 min-w-[60px] h-13 px-2.5 rounded-[22px] text-[10px] font-semibold transition-all',
+                  'relative flex flex-col items-center justify-center gap-0.5 flex-1 h-[54px] px-2 rounded-full text-[10px] font-semibold transition-all duration-200',
                   isActive
-                    ? 'bg-slate-200/80 dark:bg-white/12 accent-text font-bold'
-                    : 'text-slate-600 dark:text-slate-400',
+                    ? 'liquid-glass-active-lens accent-text font-extrabold'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white',
                 )
               }
             >
@@ -681,71 +682,78 @@ export const AppShell: React.FC = () => {
               to="/orders"
               className={({ isActive }) =>
                 cn(
-                  'flex flex-col items-center justify-center gap-0.5 min-w-[60px] h-13 px-2.5 rounded-[22px] text-[10px] font-semibold transition-all',
+                  'relative flex flex-col items-center justify-center gap-0.5 flex-1 h-[54px] px-2 rounded-full text-[10px] font-semibold transition-all duration-200',
                   isActive
-                    ? 'bg-slate-200/80 dark:bg-white/12 accent-text font-bold'
-                    : 'text-slate-600 dark:text-slate-400',
+                    ? 'liquid-glass-active-lens accent-text font-extrabold'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white',
                 )
               }
             >
-              <ClipboardList className="w-5 h-5" />
-              <span>Наряди</span>
+              <div className="relative">
+                <ClipboardList className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold flex items-center justify-center shadow-sm">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </div>
+              <span>Наряды</span>
             </NavLink>
 
             {can(PERMISSIONS.ORDERS_CREATE) && (
               <button
                 type="button"
                 onClick={() => navigate('/orders/new')}
-                className="flex flex-col items-center justify-center gap-0.5 min-w-[66px] h-13 px-2 rounded-[22px] text-[10px] font-semibold text-slate-800 dark:text-slate-100 cursor-pointer active:scale-95 transition"
+                className="flex flex-col items-center justify-center gap-0.5 min-w-[68px] h-[54px] px-2 rounded-full text-[10px] font-bold text-slate-800 dark:text-slate-100 cursor-pointer active:scale-95 hover:scale-105 transition-all"
               >
-                <span className="w-7 h-7 rounded-full btn-primary-themed flex items-center justify-center shadow-sm">
-                  <Plus className="w-4 h-4" />
+                <span className="w-8 h-8 rounded-full btn-primary-themed flex items-center justify-center shadow-md">
+                  <Plus className="w-4.5 h-4.5" />
                 </span>
-                <span>Новий</span>
+                <span>Новый</span>
               </button>
             )}
 
             <NavLink
-              to="/patients"
+              to="/employees"
               className={({ isActive }) =>
                 cn(
-                  'flex flex-col items-center justify-center gap-0.5 min-w-[60px] h-13 px-2.5 rounded-[22px] text-[10px] font-semibold transition-all',
+                  'relative flex flex-col items-center justify-center gap-0.5 flex-1 h-[54px] px-2 rounded-full text-[10px] font-semibold transition-all duration-200',
                   isActive
-                    ? 'bg-slate-200/80 dark:bg-white/12 accent-text font-bold'
-                    : 'text-slate-600 dark:text-slate-400',
+                    ? 'liquid-glass-active-lens accent-text font-extrabold'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white',
                 )
               }
             >
               <Users className="w-5 h-5" />
-              <span>Пацієнти</span>
+              <span>Техники</span>
             </NavLink>
 
             <button
               type="button"
               onClick={() => setProfileSheetOpen(true)}
               className={cn(
-                'flex flex-col items-center justify-center gap-0.5 min-w-[60px] h-13 px-2.5 rounded-[22px] text-[10px] font-semibold cursor-pointer transition-all',
+                'relative flex flex-col items-center justify-center gap-0.5 flex-1 h-[54px] px-2 rounded-full text-[10px] font-semibold cursor-pointer transition-all duration-200',
                 profileSheetOpen
-                  ? 'bg-slate-200/80 dark:bg-white/12 accent-text font-bold'
-                  : 'text-slate-600 dark:text-slate-400',
+                  ? 'liquid-glass-active-lens accent-text font-extrabold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white',
               )}
             >
               <User className="w-5 h-5" />
-              <span>Профіль</span>
+              <span>Меню</span>
             </button>
           </div>
         </nav>
       )}
 
-      {/* Mobile Profile & All-Sections Slide-Up Sheet */}
+      {/* Quick All-Sections Liquid Glass Sheet */}
       {profileSheetOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden flex items-end bg-slate-950/50 backdrop-blur-[3px] animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 backdrop-blur-sm animate-fadeIn p-0 sm:p-4"
           onClick={() => setProfileSheetOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full app-canvas rounded-t-[28px] shadow-2xl max-h-[86vh] flex flex-col overflow-hidden animate-slideUp"
+            className="w-full max-w-lg liquid-glass-modal rounded-t-[30px] sm:rounded-[30px] shadow-2xl max-h-[86vh] flex flex-col overflow-hidden animate-slideUp"
           >
             <div className="flex justify-center pt-2.5 pb-1">
               <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />

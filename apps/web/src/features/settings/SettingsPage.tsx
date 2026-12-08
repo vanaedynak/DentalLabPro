@@ -53,7 +53,7 @@ export const SettingsPage: React.FC = () => {
   const { preferences, setPreferences, setSession, can } = useAuthStore();
 
   const [tab, setTab] = useState<
-    'lab' | 'orders' | 'pricing' | 'salaries' | 'users' | 'interface' | 'hotkeys' | 'notifications' | 'backups'
+    'lab' | 'orders' | 'salaries' | 'users' | 'interface' | 'hotkeys' | 'notifications' | 'backups'
   >('lab');
 
   const { data: settings } = useQuery({
@@ -234,7 +234,6 @@ export const SettingsPage: React.FC = () => {
   const tabs = [
     { id: 'lab', label: t('settings.tabs.lab'), icon: Building2 },
     { id: 'orders', label: t('settings.tabs.orders'), icon: ClipboardList },
-    { id: 'pricing', label: t('settings.tabs.pricing'), icon: Calculator },
     { id: 'salaries', label: t('settings.tabs.salaries'), icon: Wallet },
     { id: 'users', label: t('settings.tabs.users'), icon: Shield },
     { id: 'interface', label: t('settings.tabs.interface'), icon: Palette },
@@ -420,32 +419,6 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </Card>
             </div>
-          )}
-
-          {/* 9.3 PRICING SETTINGS */}
-          {tab === 'pricing' && (
-            <Card className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display font-bold text-lg">Ціни та собівартість</h2>
-                <Button size="sm" onClick={saveConfig}><Save className="w-4 h-4" /> Зберегти</Button>
-              </div>
-              <Select
-                label="Спосіб розрахунку собівартості матеріалів"
-                value={cfgForm.materialCostMode || 'catalog_fixed'}
-                onChange={(e) => setCfgForm({ ...cfgForm, materialCostMode: e.target.value })}
-              >
-                <option value="catalog_fixed">Фіксована собівартість з картки роботи у прайсі</option>
-                <option value="recipe_actual">Автоматично за фактичною рецептурою складу</option>
-              </Select>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <Button variant="outline" onClick={() => navigate('/catalog')}>
-                  Відкрити прайс-лист, ціни лікарів та історію цін →
-                </Button>
-                <Button onClick={() => navigate('/formulas')}>
-                  Відкрити Конструктор формул і націнок →
-                </Button>
-              </div>
-            </Card>
           )}
 
           {/* 9.4 SALARY SETTINGS */}

@@ -192,15 +192,10 @@ export const DashboardPage: React.FC = () => {
           () => navigate('/orders?overdue=true'),
         );
       case 'kpi_revenue':
-        if (!canSeeFin) return null;
-        return renderKpi(
-          t('dashboard.revenue'),
-          formatMoney(k.revenue, currency),
-          <TrendingUp className="w-4.5 h-4.5 text-blue-600 dark:text-blue-400" />,
-          'bg-blue-500/12',
-          `Каса за період: ${formatMoney(k.cashIn, currency)}`,
-          () => navigate('/finance'),
-        );
+      case 'kpi_net_profit':
+      case 'chart_revenue_expense_profit':
+        // Lab profit & automatic price calculations are disabled per owner requirements
+        return null;
       case 'kpi_expenses':
         if (!canSeeFin) return null;
         return renderKpi(
@@ -208,17 +203,7 @@ export const DashboardPage: React.FC = () => {
           formatMoney(k.expenses, currency),
           <TrendingDown className="w-4.5 h-4.5 text-amber-600 dark:text-amber-400" />,
           'bg-amber-500/12',
-          'ЗП техніків + матеріали + оренда',
-          () => navigate('/finance'),
-        );
-      case 'kpi_net_profit':
-        if (!canSeeFin) return null;
-        return renderKpi(
-          t('dashboard.netProfit'),
-          formatMoney(k.netProfit, currency),
-          <Wallet className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400" />,
-          'bg-emerald-500/12',
-          'Нарахований P&L за період',
+          'Витрати лабораторії',
           () => navigate('/finance'),
         );
       case 'kpi_doctor_debt':
@@ -240,39 +225,6 @@ export const DashboardPage: React.FC = () => {
           'bg-violet-500/12',
           `Залишок до виплати технікам: ${formatMoney(k.techPayable, currency)}`,
           () => navigate('/employees'),
-        );
-      case 'chart_revenue_expense_profit':
-        if (!canSeeFin) return null;
-        return (
-          <Card className="h-full">
-            <h3 className="font-display font-bold text-sm text-slate-800 dark:text-slate-100 mb-4">
-              {t('dashboard.chartFinance')}
-            </h3>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={charts.timeline}>
-                  <defs>
-                    <linearGradient id="gRev" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0D9488" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#0D9488" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="gProf" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2563EB" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Legend />
-                  <Area type="monotone" dataKey="revenue" name="Дохід" stroke="#0D9488" fill="url(#gRev)" strokeWidth={2} />
-                  <Area type="monotone" dataKey="expenses" name="Витрати" stroke="#F59E0B" fill="transparent" strokeWidth={2} />
-                  <Area type="monotone" dataKey="profit" name="Прибуток" stroke="#2563EB" fill="url(#gProf)" strokeWidth={2} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
         );
       case 'chart_orders_count':
         return (
