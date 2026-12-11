@@ -69,7 +69,7 @@ export class BackupsService {
       this.prisma.documentTemplate.findMany({ where: { laboratoryId } }),
     ]);
 
-    if (!laboratory) throw new NotFoundException('Laboratory not found');
+    if (!laboratory) throw new NotFoundException('Лабораторію не знайдено');
 
     const snapshot = {
       format: 'DentalLabPRO-Backup-v1',

@@ -13,13 +13,9 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { FormulasModule } from './modules/formulas/formulas.module';
 import { DoctorsModule } from './modules/doctors/doctors.module';
-import { PatientsModule } from './modules/patients/patients.module';
 import { MediaModule } from './modules/media/media.module';
 import { EmployeesModule } from './modules/employees/employees.module';
 import { OrdersModule } from './modules/orders/orders.module';
-import { FinanceModule } from './modules/finance/finance.module';
-import { InventoryModule } from './modules/inventory/inventory.module';
-import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { SearchModule } from './modules/search/search.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { BackupsModule } from './modules/backups/backups.module';
@@ -38,13 +34,9 @@ import { BackupsModule } from './modules/backups/backups.module';
     CatalogModule,
     FormulasModule,
     DoctorsModule,
-    PatientsModule,
     MediaModule,
     EmployeesModule,
     OrdersModule,
-    FinanceModule,
-    InventoryModule,
-    DashboardModule,
     SearchModule,
     DocumentsModule,
     BackupsModule,

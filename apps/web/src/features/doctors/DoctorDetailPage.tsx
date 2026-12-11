@@ -24,7 +24,7 @@ import {
 import { PERMISSIONS, formatToothRanges } from '@dentallab/shared';
 import { apiRequest } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
-import { cn, formatDate, formatMoney } from '@/lib/format';
+import { cn, formatDate, formatMoney, localizeDentalLabel } from '@/lib/format';
 import {
   Badge,
   Button,
@@ -42,13 +42,6 @@ import { DoctorFormModal } from '@/components/forms/DoctorFormModal';
 import { OrderDetailDrawer } from '@/features/orders/OrderDetailDrawer';
 import { toast } from 'sonner';
 
-const PAY_LABELS: Record<string, { label: string; color: string }> = {
-  paid: { label: 'Оплачено', color: '#10B981' },
-  partial: { label: 'Частково', color: '#F59E0B' },
-  unpaid: { label: 'Не оплачено', color: '#EF4444' },
-  overpaid: { label: 'Переплата', color: '#6366F1' },
-};
-
 type SortField = 'issuedDate' | 'dueDate' | 'totalDoctorPrice' | 'patientName' | 'orderNumber';
 
 export const DoctorDetailPage: React.FC = () => {
@@ -59,10 +52,9 @@ export const DoctorDetailPage: React.FC = () => {
   const currency = activeLaboratory?.defaultCurrency || 'UAH';
   const canManage = can(PERMISSIONS.DOCTORS_MANAGE);
 
-  const [sectionTab, setSectionTab] = useState<'orders' | 'payments' | 'info'>('orders');
+  const [sectionTab, setSectionTab] = useState<'orders' | 'info'>('orders');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [paymentFilter, setPaymentFilter] = useState('all');
   const [techFilter, setTechFilter] = useState('all');
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortField>('issuedDate');
@@ -70,13 +62,6 @@ export const DoctorDetailPage: React.FC = () => {
 
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
-  const [payModalOpen, setPayModalOpen] = useState(false);
-  const [payForm, setPayForm] = useState({
-    amount: '',
-    paymentMethod: 'cash',
-    kind: 'payment',
-    comment: '',
-  });
 
   const { data: doctor, isLoading } = useQuery({
     queryKey: ['doctor', id],
@@ -107,7 +92,6 @@ export const DoctorDetailPage: React.FC = () => {
 
     const list = orders.filter((o) => {
       if (statusFilter !== 'all' && o.statusId !== statusFilter) return false;
-      if (paymentFilter !== 'all' && o.paymentStatus !== paymentFilter) return false;
       if (techFilter !== 'all' && (o.technicianId || 'unassigned') !== techFilter) return false;
       if (overdueOnly) {
         const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
@@ -149,7 +133,7 @@ export const DoctorDetailPage: React.FC = () => {
           return (a.orderNumber || '').localeCompare(b.orderNumber || '') * dir;
       }
     });
-  }, [orders, search, statusFilter, paymentFilter, techFilter, overdueOnly, sortBy, sortDir]);
+  }, [orders, search, statusFilter, techFilter, overdueOnly, sortBy, sortDir]);
 
   const toggleSort = (field: SortField) => {
     if (sortBy === field) {
@@ -157,29 +141,6 @@ export const DoctorDetailPage: React.FC = () => {
     } else {
       setSortBy(field);
       setSortDir('desc');
-    }
-  };
-
-  const savePayment = async () => {
-    if (!doctor) return;
-    try {
-      await apiRequest('/finance/payments', {
-        method: 'POST',
-        body: {
-          doctorId: doctor.id,
-          amount: Number(payForm.amount),
-          paymentMethod: payForm.paymentMethod,
-          kind: payForm.kind,
-          comment: payForm.comment,
-        },
-      });
-      queryClient.invalidateQueries({ queryKey: ['doctors'] });
-      queryClient.invalidateQueries({ queryKey: ['doctor', doctor.id] });
-      queryClient.invalidateQueries({ queryKey: ['finance'] });
-      setPayModalOpen(false);
-      toast.success('Оплату лікаря зараховано');
-    } catch (e: any) {
-      toast.error(e.message);
     }
   };
 
@@ -208,7 +169,6 @@ export const DoctorDetailPage: React.FC = () => {
 
   const activeFiltersCount = [
     statusFilter !== 'all',
-    paymentFilter !== 'all',
     techFilter !== 'all',
     overdueOnly,
     Boolean(search.trim()),
@@ -217,7 +177,6 @@ export const DoctorDetailPage: React.FC = () => {
   const clearFilters = () => {
     setSearch('');
     setStatusFilter('all');
-    setPaymentFilter('all');
     setTechFilter('all');
     setOverdueOnly(false);
   };
@@ -309,24 +268,6 @@ export const DoctorDetailPage: React.FC = () => {
               <Plus className="w-4 h-4" /> Створити наряд
             </Button>
           )}
-          {can(PERMISSIONS.FINANCE_RECEIVE_PAYMENT) && (
-            <Button
-              variant="outline"
-              pill
-              size="md"
-              onClick={() => {
-                setPayForm({
-                  amount: String(Math.max(0, doctor.debt || 0)),
-                  paymentMethod: 'cash',
-                  kind: 'payment',
-                  comment: '',
-                });
-                setPayModalOpen(true);
-              }}
-            >
-              <CreditCard className="w-4 h-4" /> Оплата
-            </Button>
-          )}
           {canManage && (
             <Button
               variant="secondary"
@@ -342,7 +283,7 @@ export const DoctorDetailPage: React.FC = () => {
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
         <Card padding="sm">
           <div className="text-[11px] font-semibold text-slate-400">Усього нарядів</div>
           <div className="font-display font-extrabold text-xl tabular-nums mt-0.5">
@@ -360,30 +301,7 @@ export const DoctorDetailPage: React.FC = () => {
           <div className="font-display font-extrabold text-xl tabular-nums mt-0.5">
             {formatMoney(doctor.totalOrdersAmount, currency)}
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Нараховано по нарядах</div>
-        </Card>
-        <Card padding="sm">
-          <div className="text-[11px] font-semibold text-slate-400">Оплачено</div>
-          <div className="font-display font-extrabold text-xl tabular-nums text-emerald-600 mt-0.5">
-            {formatMoney(doctor.totalPaid, currency)}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            Платежів: {doctor.payments?.length || 0}
-          </div>
-        </Card>
-        <Card padding="sm">
-          <div className="text-[11px] font-semibold text-slate-400">Баланс / Борг</div>
-          <div
-            className={cn(
-              'font-display font-extrabold text-xl tabular-nums mt-0.5',
-              doctor.debt > 0 ? 'text-rose-600' : 'text-emerald-600',
-            )}
-          >
-            {formatMoney(doctor.debt, currency)}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            {doctor.debt > 0 ? 'Очікує оплати' : 'Без боргу'}
-          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Нараховано за нарядами</div>
         </Card>
         <Card padding="sm" className="col-span-2 lg:col-span-1">
           <div className="text-[11px] font-semibold text-slate-400">Інд. прайси</div>
@@ -403,7 +321,6 @@ export const DoctorDetailPage: React.FC = () => {
         onChange={(v) => setSectionTab(v as any)}
         options={[
           { id: 'orders', label: 'Усі наряди', count: orders.length },
-          { id: 'payments', label: 'Оплати', count: doctor.payments?.length || 0 },
           { id: 'info', label: 'Профіль, прайс та фото' },
         ]}
       />
@@ -446,16 +363,6 @@ export const DoctorDetailPage: React.FC = () => {
                 ))}
               </select>
 
-              <select
-                value={paymentFilter}
-                onChange={(e) => setPaymentFilter(e.target.value)}
-                className="h-10 px-3 radius-control text-xs font-semibold bg-slate-100/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
-              >
-                <option value="all">Усі оплати</option>
-                <option value="unpaid">Не оплачено</option>
-                <option value="partial">Частково</option>
-                <option value="paid">Оплачено</option>
-              </select>
 
               <select
                 value={techFilter}
@@ -568,7 +475,6 @@ export const DoctorDetailPage: React.FC = () => {
                         <th className="table-cell-density text-left font-semibold">Технік</th>
                         <th className="table-cell-density text-right font-semibold">Вартість</th>
                         <th className="table-cell-density text-left font-semibold">Статус</th>
-                        <th className="table-cell-density text-center font-semibold">Оплата</th>
                         {can(PERMISSIONS.ORDERS_EDIT) && <th className="table-cell-density w-10" />}
                       </tr>
                     </thead>
@@ -576,7 +482,6 @@ export const DoctorDetailPage: React.FC = () => {
                       {filteredOrders.map((o) => {
                         const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
                         const isOverdue = !isDone && new Date(o.dueDate).getTime() < nowMs;
-                        const payMeta = PAY_LABELS[o.paymentStatus] || PAY_LABELS.unpaid;
                         return (
                           <tr
                             key={o.id}
@@ -621,7 +526,7 @@ export const DoctorDetailPage: React.FC = () => {
                                       style={{ backgroundColor: it.workItem?.defaultColor || '#3B82F6' }}
                                     />
                                     <span className="truncate font-medium text-slate-800 dark:text-slate-200">
-                                      {it.titleSnapshot}
+                                      {localizeDentalLabel(it.titleSnapshot || '')}
                                     </span>
                                     <span className="text-slate-400 shrink-0 tabular-nums">×{it.quantity}</span>
                                     {it.toothCodes?.length > 0 && (
@@ -656,14 +561,6 @@ export const DoctorDetailPage: React.FC = () => {
                             <td className="table-cell-density whitespace-nowrap">
                               <Badge color={o.status?.color}>{o.status?.name}</Badge>
                             </td>
-                            <td className="table-cell-density text-center whitespace-nowrap">
-                              <Badge color={payMeta.color}>{payMeta.label}</Badge>
-                              {o.debtAmount > 0 && (
-                                <div className="text-[10px] text-rose-500 font-semibold tabular-nums mt-0.5">
-                                  Борг: {formatMoney(o.debtAmount, o.currency || currency)}
-                                </div>
-                              )}
-                            </td>
                             {can(PERMISSIONS.ORDERS_EDIT) && (
                               <td className="table-cell-density text-right">
                                 <button
@@ -692,7 +589,6 @@ export const DoctorDetailPage: React.FC = () => {
                 {filteredOrders.map((o) => {
                   const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
                   const isOverdue = !isDone && new Date(o.dueDate).getTime() < nowMs;
-                  const payMeta = PAY_LABELS[o.paymentStatus] || PAY_LABELS.unpaid;
                   return (
                     <Card
                       key={o.id}
@@ -716,7 +612,7 @@ export const DoctorDetailPage: React.FC = () => {
                         {(o.items || []).map((it: any, idx: number) => (
                           <div key={it.id || idx} className="text-xs flex items-center justify-between gap-2">
                             <span className="truncate font-medium text-slate-700 dark:text-slate-200">
-                              • {it.titleSnapshot} ×{it.quantity}
+                              • {localizeDentalLabel(it.titleSnapshot || '')} ×{it.quantity}
                             </span>
                             {it.toothCodes?.length > 0 && (
                               <span className="font-mono-num text-[10px] text-slate-500 shrink-0">
@@ -748,7 +644,6 @@ export const DoctorDetailPage: React.FC = () => {
                           Технік: <strong>{o.technician?.user?.fullName || '—'}</strong>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <Badge color={payMeta.color}>{payMeta.label}</Badge>
                           <span className="font-display font-extrabold text-sm tabular-nums">
                             {formatMoney(o.totalDoctorPrice, o.currency || currency)}
                           </span>
@@ -761,59 +656,6 @@ export const DoctorDetailPage: React.FC = () => {
             </>
           )}
         </div>
-      )}
-
-      {/* TAB 2: PAYMENTS HISTORY */}
-      {sectionTab === 'payments' && (
-        <GroupedSection
-          title={`Історія оплат (${doctor.payments?.length || 0})`}
-          action={
-            can(PERMISSIONS.FINANCE_RECEIVE_PAYMENT) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPayForm({
-                    amount: String(Math.max(0, doctor.debt || 0)),
-                    paymentMethod: 'cash',
-                    kind: 'payment',
-                    comment: '',
-                  });
-                  setPayModalOpen(true);
-                }}
-                className="text-xs font-bold accent-text hover:underline cursor-pointer"
-              >
-                + Прийняти оплату
-              </button>
-            )
-          }
-        >
-          {(doctor.payments || []).length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-400">
-              <Receipt className="w-6 h-6 mx-auto mb-2 opacity-50" />
-              Оплат від цього лікаря ще не зареєстровано
-            </div>
-          ) : (
-            (doctor.payments || []).map((p: any) => (
-              <div key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                <div>
-                  <div className="font-semibold text-slate-800 dark:text-slate-100">
-                    {formatDate(p.paidAt)} · {p.paymentMethod}
-                  </div>
-                  <div className="text-xs text-slate-400">{p.comment || p.kind}</div>
-                </div>
-                <span
-                  className={cn(
-                    'font-display font-extrabold tabular-nums',
-                    p.kind === 'refund' ? 'text-rose-600' : 'text-emerald-600',
-                  )}
-                >
-                  {p.kind === 'refund' ? '-' : '+'}
-                  {formatMoney(p.amount, p.currency || currency)}
-                </span>
-              </div>
-            ))
-          )}
-        </GroupedSection>
       )}
 
       {/* TAB 3: PROFILE, INDIVIDUAL PRICES & PHOTOS */}
@@ -912,55 +754,6 @@ export const DoctorDetailPage: React.FC = () => {
         editing={doctor}
       />
 
-      {/* Payment Modal */}
-      <Modal
-        open={payModalOpen}
-        onClose={() => setPayModalOpen(false)}
-        title={`Оплата від ${doctor.fullName}`}
-        size="sm"
-        footer={
-          <>
-            <Button variant="outline" pill onClick={() => setPayModalOpen(false)}>
-              Скасувати
-            </Button>
-            <Button pill onClick={savePayment}>
-              Прийняти оплату
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <Input
-            label={`Сума (${currency})`}
-            type="number"
-            value={payForm.amount}
-            onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
-          />
-          <Select
-            label="Тип операції"
-            value={payForm.kind}
-            onChange={(e) => setPayForm({ ...payForm, kind: e.target.value })}
-          >
-            <option value="payment">Оплата заборгованості</option>
-            <option value="prepayment">Аванс / Передоплата</option>
-            <option value="refund">Повернення коштів</option>
-          </Select>
-          <Select
-            label="Спосіб оплати"
-            value={payForm.paymentMethod}
-            onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}
-          >
-            <option value="cash">Готівка</option>
-            <option value="card">Банківська картка</option>
-            <option value="bank_transfer">Рахунок IBAN</option>
-          </Select>
-          <Input
-            label="Коментар"
-            value={payForm.comment}
-            onChange={(e) => setPayForm({ ...payForm, comment: e.target.value })}
-          />
-        </div>
-      </Modal>
     </div>
   );
 };

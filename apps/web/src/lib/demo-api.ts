@@ -2,6 +2,8 @@ import {
   ALL_PERMISSIONS,
   calculateOrderPricing,
   DEFAULT_LAB_SETTINGS,
+  readOrderPatientName,
+  isDentureWorkType,
   DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_USER_PREFERENCES,
   evaluateSafeFormula,
@@ -147,7 +149,7 @@ function createInitialDb() {
         {
           id: 'oi-1a',
           workItemId: null,
-          titleSnapshot: 'Мост №1 (МК)',
+          titleSnapshot: 'Міст №1 (МК)',
           unit: 'tooth',
           quantity: 3,
           toothCodes: ['14', '15', '16'],
@@ -162,23 +164,23 @@ function createInitialDb() {
           assignedTechnicianId: 'emp-tech1',
           metadata: {
             groupId: 'bridge-demo-1',
-            groupName: 'Мост №1 (МК)',
+            groupName: 'Міст №1 (МК)',
             constructionType: 'bridge',
-            constructionTypeName: 'Мостовидная конструкция',
+            constructionTypeName: 'Мостоподібна конструкція',
             bridgeNumber: 1,
             color: '#16A34A',
             manualTechPay: 400,
             teeth: [
-              { toothCode: '14', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'abutment', roleName: 'Опорный зуб', color: '#16A34A' },
-              { toothCode: '15', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'pontic', roleName: 'Промежуточный зуб (понтик)', color: '#16A34A' },
-              { toothCode: '16', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'abutment', roleName: 'Опорный зуб', color: '#16A34A' },
+              { toothCode: '14', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'abutment', roleName: 'Опорний зуб', color: '#16A34A' },
+              { toothCode: '15', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'pontic', roleName: 'Проміжний зуб (понтик)', color: '#16A34A' },
+              { toothCode: '16', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'abutment', roleName: 'Опорний зуб', color: '#16A34A' },
             ],
           },
         },
         {
           id: 'oi-1b',
           workItemId: null,
-          titleSnapshot: 'Мост №2 (МК)',
+          titleSnapshot: 'Міст №2 (МК)',
           unit: 'tooth',
           quantity: 3,
           toothCodes: ['24', '25', '26'],
@@ -193,23 +195,23 @@ function createInitialDb() {
           assignedTechnicianId: 'emp-tech1',
           metadata: {
             groupId: 'bridge-demo-2',
-            groupName: 'Мост №2 (МК)',
+            groupName: 'Міст №2 (МК)',
             constructionType: 'bridge',
-            constructionTypeName: 'Мостовидная конструкция',
+            constructionTypeName: 'Мостоподібна конструкція',
             bridgeNumber: 2,
             color: '#2563EB',
             manualTechPay: 400,
             teeth: [
-              { toothCode: '24', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'abutment', roleName: 'Опорный зуб', color: '#2563EB' },
-              { toothCode: '25', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'pontic', roleName: 'Промежуточный зуб (понтик)', color: '#2563EB' },
-              { toothCode: '26', workTypeId: 'mk', workTypeName: 'Металлокерамика', shortLabel: 'МК', role: 'abutment', roleName: 'Опорный зуб', color: '#2563EB' },
+              { toothCode: '24', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'abutment', roleName: 'Опорний зуб', color: '#2563EB' },
+              { toothCode: '25', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'pontic', roleName: 'Проміжний зуб (понтик)', color: '#2563EB' },
+              { toothCode: '26', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'abutment', roleName: 'Опорний зуб', color: '#2563EB' },
             ],
           },
         },
         {
           id: 'oi-1c',
           workItemId: null,
-          titleSnapshot: 'Винир (зуб 11)',
+          titleSnapshot: 'Вінір (зуб 11)',
           unit: 'tooth',
           quantity: 1,
           toothCodes: ['11'],
@@ -224,14 +226,14 @@ function createInitialDb() {
           assignedTechnicianId: 'emp-tech1',
           metadata: {
             groupId: 'single-demo-11',
-            groupName: 'Винир (зуб 11)',
+            groupName: 'Вінір (зуб 11)',
             constructionType: 'single',
-            constructionTypeName: 'Одиночная коронка',
+            constructionTypeName: 'Одиночна коронка',
             bridgeNumber: null,
             color: '#DB2777',
             manualTechPay: 150,
             teeth: [
-              { toothCode: '11', workTypeId: 'veneer', workTypeName: 'Винир', shortLabel: 'Винир', role: '', roleName: '', color: '#DB2777' },
+              { toothCode: '11', workTypeId: 'veneer', workTypeName: 'Вінір', shortLabel: 'Вінір', role: '', roleName: '', color: '#DB2777' },
             ],
           },
         },
@@ -316,20 +318,6 @@ function createInitialDb() {
     roles,
     employees,
     doctors,
-    patients: orders.map((o: any, idx: number) => ({
-      id: `pat-${idx + 1}`,
-      doctorId: o.doctorId,
-      fullName: o.patientName,
-      phone: '',
-      email: '',
-      age: 32 + idx * 4,
-      gender: idx % 2 === 0 ? 'male' : 'female',
-      defaultShade: o.toothShade || 'A2',
-      avatarUrl: null,
-      notes: '',
-      createdAt: o.createdAt,
-      updatedAt: o.createdAt,
-    })),
     mediaAttachments: [],
     categories,
     works,
@@ -358,7 +346,6 @@ function createInitialDb() {
     ],
     notifications: [
       { id: 'n-1', eventType: 'overdue_order', title: 'Прострочений наряд DL-2026-0005', body: 'Захарченко Л.І. (Бюгельний протез) — термін минув вчора', isRead: false, createdAt: dAgo(0) },
-      { id: 'n-2', eventType: 'low_stock', title: 'Критичний залишок на складі', body: 'Титанова основа Ti-Base (7 шт при мін. 10) та Диск PMMA (4 шт)', isRead: false, createdAt: dAgo(0) },
     ],
     savedFilters: [],
     backups: [],
@@ -374,7 +361,6 @@ function loadDb() {
     const raw = localStorage.getItem(DEMO_DB_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed.patients)) parsed.patients = [];
       if (!Array.isArray(parsed.mediaAttachments)) parsed.mediaAttachments = [];
       return parsed;
     }
@@ -410,40 +396,6 @@ function buildSession(db: any, emp: any) {
     laboratories: [{ id: db.laboratory.id, name: db.laboratory.name, roleName: role.name, roleCode: role.code }],
     permissions: role.permissionsJson || [],
     preferences: db.preferences,
-  };
-}
-
-function computeFinanceSummary(db: any) {
-  const activeOrders = db.orders.filter((o: any) => {
-    const st = db.statuses.find((s: any) => s.id === o.statusId);
-    return !st?.isCancelled;
-  });
-  const accruedRevenue = roundMoney(activeOrders.reduce((s: number, o: any) => s + o.totalDoctorPrice, 0));
-  const accruedTechCost = roundMoney(activeOrders.reduce((s: number, o: any) => s + o.totalTechPay, 0));
-  const accruedMaterialCost = roundMoney(activeOrders.reduce((s: number, o: any) => s + o.totalMaterialCost, 0));
-  const labExpensesTotal = roundMoney(db.expenses.reduce((s: number, e: any) => s + e.amount, 0));
-  const accruedNetProfit = roundMoney(accruedRevenue - accruedTechCost - accruedMaterialCost - labExpensesTotal);
-  const actualCashIn = roundMoney(db.payments.reduce((s: number, p: any) => (p.kind === 'refund' ? s - p.amount : s + p.amount), 0));
-  const actualPayrollOut = roundMoney(db.salaryPayouts.reduce((s: number, p: any) => s + p.amount, 0));
-  const actualCashNetFlow = roundMoney(actualCashIn - labExpensesTotal - actualPayrollOut);
-  const doctorDebtTotal = roundMoney(Math.max(0, accruedRevenue - actualCashIn));
-  const totalAccruedSal = roundMoney(db.salaryAccruals.reduce((s: number, a: any) => s + a.amount, 0));
-  const technicianPayableTotal = roundMoney(Math.max(0, totalAccruedSal - actualPayrollOut));
-
-  return {
-    doctorDebtTotal,
-    technicianPayableTotal,
-    accruedRevenue,
-    accruedTechCost,
-    accruedMaterialCost,
-    labExpensesTotal,
-    accruedNetProfit,
-    actualCashIn,
-    actualPayrollOut,
-    actualCashNetFlow,
-    ordersCountInPeriod: activeOrders.length,
-    expensesByCategory: {},
-    cashInByMethod: {},
   };
 }
 
@@ -556,78 +508,6 @@ export async function demoApiRequest<T = any>(
   }
 
   // DASHBOARD
-  if (pathname === '/dashboard') {
-    const fin = computeFinanceSummary(db);
-    const now = Date.now();
-    const enriched = db.orders.map((o: any) => enrichOrder(db, o, currentRole.code, currentEmp.id));
-    const activeOrders = enriched.filter((o: any) => !o.status.isFinal && !o.status.isCancelled);
-    const overdue = activeOrders.filter((o: any) => new Date(o.dueDate).getTime() < now);
-    const timeline = Array.from({ length: 12 }, (_, idx) => {
-      const d = new Date(now - (11 - idx) * 2 * 86400000);
-      const label = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const match = db.orders[idx % db.orders.length];
-      return {
-        label,
-        revenue: idx % 2 === 0 ? match.totalDoctorPrice : Math.round(match.totalDoctorPrice * 0.45),
-        expenses: idx % 2 === 0 ? match.totalTechPay + match.totalMaterialCost : 1800,
-        profit: idx % 2 === 0 ? match.labProfit : 2200,
-        orders: idx % 2 === 0 ? 2 : 1,
-      };
-    });
-    const techMap = new Map<string, any>();
-    for (const o of enriched) {
-      if (!o.technician) continue;
-      const name = o.technician.user.fullName;
-      const cur = techMap.get(name) || { name, ordersCount: 0, unitsCount: 0, earned: 0 };
-      cur.ordersCount += 1;
-      cur.unitsCount += (o.items || []).reduce((s: number, i: any) => s + Number(i.quantity), 0);
-      techMap.set(name, cur);
-    }
-    const worksMap = new Map<string, any>();
-    for (const o of db.orders) {
-      for (const it of o.items) {
-        const cur = worksMap.get(it.titleSnapshot) || { name: it.titleSnapshot, count: 0 };
-        cur.count += Number(it.quantity);
-        worksMap.set(it.titleSnapshot, cur);
-      }
-    }
-    return {
-      period: params.get('period') || 'month',
-      kpis: {
-        activeOrders: activeOrders.length,
-        newOrders: enriched.filter((o: any) => o.status.isInitial).length,
-        completedOrders: enriched.filter((o: any) => o.status.isFinal || o.status.code === 'READY').length,
-        overdueOrders: overdue.length,
-        revenue: fin.accruedRevenue,
-        expenses: roundMoney(fin.labExpensesTotal + fin.accruedTechCost + fin.accruedMaterialCost),
-        netProfit: fin.accruedNetProfit,
-        doctorDebt: fin.doctorDebtTotal,
-        techPayroll: fin.accruedTechCost,
-        techPayable: fin.technicianPayableTotal,
-        cashIn: fin.actualCashIn,
-      },
-      charts: {
-        timeline,
-        technicianProductivity: Array.from(techMap.values()),
-        topWorks: Array.from(worksMap.values()).sort((a, b) => b.count - a.count).slice(0, 6),
-      },
-      urgentOrders: activeOrders
-        .filter((o: any) => o.priority === 'urgent' || new Date(o.dueDate).getTime() < now)
-        .map((o: any) => ({
-          id: o.id,
-          orderNumber: o.orderNumber,
-          patientName: o.patientName,
-          doctorName: o.doctor.fullName,
-          technicianName: o.technician?.user?.fullName || null,
-          status: o.status,
-          priority: o.priority,
-          dueDate: o.dueDate,
-          isOverdue: new Date(o.dueDate).getTime() < now,
-        })),
-    } as T;
-  }
-
-  // ORDERS
   if (pathname === '/orders/statuses' && method === 'GET') return db.statuses as T;
   if (pathname === '/orders/statuses' && method === 'POST') {
     const st = { id: uid(), code: `ST_${Date.now()}`, name: body.name, color: body.color || '#3B82F6', sortOrder: db.statuses.length, isInitial: false, isFinal: false, isCancelled: false, triggersPayrollAccrual: Boolean(body.triggersPayrollAccrual) };
@@ -682,41 +562,16 @@ export async function demoApiRequest<T = any>(
   }
 
   if (pathname === '/orders' && method === 'POST') {
+    const patient = readOrderPatientName(body);
+    if (!patient.patientName) throw new Error('Вкажіть ім’я та прізвище');
     const seq = db.config.nextOrderSequence++;
     const num = `${db.config.orderNumberPrefix || 'DA'}-${new Date().getFullYear()}-${String(seq).padStart(4, '0')}`;
-    let resolvedPatientId = body.patientId || null;
-    if (!resolvedPatientId && body.patientName?.trim()) {
-      const existingP = db.patients.find(
-        (p: any) => p.fullName.trim().toLowerCase() === body.patientName.trim().toLowerCase(),
-      );
-      if (existingP) {
-        resolvedPatientId = existingP.id;
-      } else {
-        const createdP = {
-          id: uid(),
-          doctorId: body.doctorId || db.doctors[0].id,
-          fullName: body.patientName.trim(),
-          phone: '',
-          email: '',
-          age: body.patientAge ? Number(body.patientAge) : null,
-          gender: null,
-          defaultShade: body.toothShade || 'A2',
-          avatarUrl: null,
-          notes: '',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-        db.patients.unshift(createdP);
-        resolvedPatientId = createdP.id;
-      }
-    }
     const issuedDateIso = body.issuedDate || new Date().toISOString();
     const newOrder = {
       id: uid(),
       orderNumber: num,
       doctorId: body.doctorId || db.doctors[0].id,
-      patientId: resolvedPatientId,
-      patientName: body.patientName,
+      ...patient,
       patientAge: body.patientAge ? Number(body.patientAge) : null,
       toothShade: body.toothShade || 'A2',
       technicianId: body.technicianId || null,
@@ -752,13 +607,15 @@ export async function demoApiRequest<T = any>(
           it.manualTechPay != null && String(it.manualTechPay).trim() !== ''
             ? Math.max(0, Number(it.manualTechPay) || 0)
             : null;
+        const denture = isDentureWorkType(it.metadata?.constructionType);
+        const toothCodes = !denture && Array.isArray(it.toothCodes) ? it.toothCodes : [];
         return {
           id: uid(),
           workItemId: it.workItemId || null,
-          titleSnapshot: it.titleSnapshot || it.metadata?.groupName || 'Конструкция',
-          unit: it.unit || 'tooth',
-          quantity: Array.isArray(it.toothCodes) && it.toothCodes.length > 0 ? it.toothCodes.length : 1,
-          toothCodes: it.toothCodes || [],
+          titleSnapshot: it.titleSnapshot || it.metadata?.groupName || 'Конструкція',
+          unit: denture ? 'piece' : it.unit || 'tooth',
+          quantity: toothCodes.length || Math.max(1, Number(it.quantity) || 1),
+          toothCodes,
           unitDoctorPrice: 0,
           unitTechPay: pay ?? 0,
           unitMaterialCost: 0,
@@ -769,7 +626,7 @@ export async function demoApiRequest<T = any>(
           lineMaterialTotal: 0,
           lineLabProfit: 0,
           assignedTechnicianId: it.assignedTechnicianId || body.technicianId || null,
-          metadata: { ...(it.metadata || {}), manualTechPay: pay },
+          metadata: { ...(it.metadata || {}), ...(denture ? { teeth: [] } : {}), manualTechPay: pay },
           notes: it.notes || '',
         };
       }),
@@ -897,19 +754,30 @@ export async function demoApiRequest<T = any>(
     const id = pathname.split('/')[2];
     const order = db.orders.find((o: any) => o.id === id);
     if (order) {
+      if (body.version != null && Number(body.version) !== order.version) {
+        throw new Error('Наряд змінено на іншому пристрої. Оновіть сторінку.');
+      }
+      const changesName = ['patientName', 'patientFirstName', 'patientLastName'].some((key) => body[key] !== undefined);
+      const nameInput = body.patientFirstName !== undefined || body.patientLastName !== undefined
+        ? { patientFirstName: body.patientFirstName ?? order.patientFirstName, patientLastName: body.patientLastName ?? order.patientLastName }
+        : body;
+      const patient = changesName ? readOrderPatientName(nameInput) : null;
+      if (patient && !patient.patientName) throw new Error('Вкажіть ім’я та прізвище');
       if (Array.isArray(body.items)) {
         order.items = body.items.map((it: any) => {
           const pay =
             it.manualTechPay != null && String(it.manualTechPay).trim() !== ''
               ? Math.max(0, Number(it.manualTechPay) || 0)
               : null;
+          const denture = isDentureWorkType(it.metadata?.constructionType);
+          const toothCodes = !denture && Array.isArray(it.toothCodes) ? it.toothCodes : [];
           return {
             id: uid(),
             workItemId: it.workItemId || null,
-            titleSnapshot: it.titleSnapshot || it.metadata?.groupName || 'Конструкция',
-            unit: it.unit || 'tooth',
-            quantity: Array.isArray(it.toothCodes) && it.toothCodes.length > 0 ? it.toothCodes.length : 1,
-            toothCodes: it.toothCodes || [],
+            titleSnapshot: it.titleSnapshot || it.metadata?.groupName || 'Конструкція',
+            unit: denture ? 'piece' : it.unit || 'tooth',
+            quantity: toothCodes.length || Math.max(1, Number(it.quantity) || 1),
+            toothCodes,
             unitDoctorPrice: 0,
             unitTechPay: pay ?? 0,
             unitMaterialCost: 0,
@@ -920,7 +788,7 @@ export async function demoApiRequest<T = any>(
             lineMaterialTotal: 0,
             lineLabProfit: 0,
             assignedTechnicianId: it.assignedTechnicianId || body.technicianId || order.technicianId || null,
-            metadata: { ...(it.metadata || {}), manualTechPay: pay },
+            metadata: { ...(it.metadata || {}), ...(denture ? { teeth: [] } : {}), manualTechPay: pay },
             notes: it.notes || '',
           };
         });
@@ -931,8 +799,7 @@ export async function demoApiRequest<T = any>(
 
       Object.assign(order, {
         doctorId: body.doctorId ?? order.doctorId,
-        patientId: body.patientId !== undefined ? body.patientId : order.patientId,
-        patientName: body.patientName ?? order.patientName,
+        ...patient,
         patientAge: body.patientAge !== undefined ? body.patientAge : order.patientAge,
         toothShade: body.toothShade ?? order.toothShade,
         technicianId: body.technicianId !== undefined ? body.technicianId : order.technicianId,
@@ -1133,55 +1000,6 @@ export async function demoApiRequest<T = any>(
   }
 
   // PATIENTS
-  if (pathname === '/patients' && method === 'GET') {
-    const q = (params.get('search') || '').toLowerCase();
-    const docFilter = params.get('doctorId');
-    return db.patients
-      .filter((p: any) => {
-        if (docFilter && docFilter !== 'all' && p.doctorId !== docFilter) return false;
-        if (!q) return true;
-        return p.fullName.toLowerCase().includes(q) || (p.phone || '').toLowerCase().includes(q);
-      })
-      .map((p: any) => {
-        const pOrders = db.orders.filter((o: any) => o.patientId === p.id || o.patientName.toLowerCase() === p.fullName.toLowerCase());
-        return {
-          ...p,
-          doctor: db.doctors.find((d: any) => d.id === p.doctorId) || null,
-          ordersCount: pOrders.length,
-          photosCount: db.mediaAttachments.filter((m: any) => m.entityType === 'patient' && m.entityId === p.id).length,
-          lastOrder: pOrders[0] ? { id: pOrders[0].id, orderNumber: pOrders[0].orderNumber, createdAt: pOrders[0].createdAt, status: db.statuses.find((s: any) => s.id === pOrders[0].statusId) } : null,
-        };
-      }) as T;
-  }
-  if (pathname === '/patients' && method === 'POST') {
-    const p = { id: uid(), ...body, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
-    db.patients.unshift(p);
-    saveDb(db);
-    return p as T;
-  }
-  if (pathname.match(/^\/patients\/[^/]+$/) && method === 'GET') {
-    const id = pathname.split('/')[2];
-    const p = db.patients.find((x: any) => x.id === id);
-    if (!p) return null as T;
-    const pOrders = db.orders.filter((o: any) => o.patientId === id || o.patientName.toLowerCase() === p.fullName.toLowerCase()).map((o: any) => enrichOrder(db, o, currentRole.code, currentEmp.id));
-    const attachments = db.mediaAttachments.filter((m: any) => m.entityType === 'patient' && m.entityId === id);
-    return { ...p, doctor: db.doctors.find((d: any) => d.id === p.doctorId) || null, orders: pOrders, attachments } as T;
-  }
-  if (pathname.match(/^\/patients\/[^/]+$/) && method === 'PATCH') {
-    const id = pathname.split('/')[2];
-    const p = db.patients.find((x: any) => x.id === id);
-    if (p) Object.assign(p, body, { updatedAt: new Date().toISOString() });
-    saveDb(db);
-    return p as T;
-  }
-  if (pathname.match(/^\/patients\/[^/]+$/) && method === 'DELETE') {
-    const id = pathname.split('/')[2];
-    db.patients = db.patients.filter((x: any) => x.id !== id);
-    saveDb(db);
-    return { ok: true } as T;
-  }
-
-  // UNIVERSAL MEDIA
   if (pathname === '/media' && method === 'GET') {
     const et = params.get('entityType');
     const eid = params.get('entityId');
@@ -1193,7 +1011,7 @@ export async function demoApiRequest<T = any>(
     const storagePath = file ? await fileToDataUrl(file) : '';
     const m = {
       id: uid(),
-      entityType: String(fd?.get('entityType') || 'patient'),
+      entityType: String(fd?.get('entityType') || 'order'),
       entityId: String(fd?.get('entityId') || ''),
       fileName: file?.name || 'photo.jpg',
       mimeType: file?.type || 'image/jpeg',
@@ -1204,14 +1022,9 @@ export async function demoApiRequest<T = any>(
       createdAt: new Date().toISOString(),
     };
     db.mediaAttachments.unshift(m);
-    if (fd?.get('setAsAvatar') === 'true') {
-      if (m.entityType === 'patient') {
-        const p = db.patients.find((x: any) => x.id === m.entityId);
-        if (p) p.avatarUrl = storagePath;
-      } else if (m.entityType === 'doctor') {
-        const d = db.doctors.find((x: any) => x.id === m.entityId);
-        if (d) d.avatarUrl = storagePath;
-      }
+    if (m.entityType === 'doctor' && fd?.get('setAsAvatar') === 'true') {
+      const doctor = db.doctors.find((x: any) => x.id === m.entityId);
+      if (doctor) doctor.avatarUrl = storagePath;
     }
     saveDb(db);
     return m as T;
@@ -1360,82 +1173,6 @@ export async function demoApiRequest<T = any>(
   }
 
   // FINANCE
-  if (pathname === '/finance/summary') return computeFinanceSummary(db) as T;
-  if (pathname === '/finance/payments' && method === 'GET') {
-    return db.payments.map((p: any) => ({
-      ...p,
-      doctor: db.doctors.find((d: any) => d.id === p.doctorId) || { fullName: 'Лікар' },
-      order: db.orders.find((o: any) => o.id === p.orderId) || null,
-    })) as T;
-  }
-  if (pathname === '/finance/payments' && method === 'POST') {
-    const p = { id: uid(), ...body, amount: Number(body.amount), paidAt: new Date().toISOString() };
-    db.payments.unshift(p);
-    if (p.orderId) {
-      const ord = db.orders.find((o: any) => o.id === p.orderId);
-      if (ord) {
-        ord.paidAmount = roundMoney((ord.paidAmount || 0) + p.amount);
-        ord.paymentStatus = ord.paidAmount >= ord.totalDoctorPrice ? 'paid' : 'partial';
-      }
-    }
-    saveDb(db);
-    return p as T;
-  }
-  if (pathname === '/finance/expenses' && method === 'GET') return db.expenses as T;
-  if (pathname === '/finance/expenses' && method === 'POST') {
-    const e = { id: uid(), ...body, amount: Number(body.amount), expenseDate: new Date().toISOString() };
-    db.expenses.unshift(e);
-    saveDb(db);
-    return e as T;
-  }
-  if (pathname === '/finance/payroll') {
-    return {
-      accruals: db.salaryAccruals.map((a: any) => ({ ...a, member: db.employees.find((e: any) => e.id === a.memberId) })),
-      payouts: db.salaryPayouts.map((p: any) => ({ ...p, member: db.employees.find((e: any) => e.id === p.memberId) })),
-    } as T;
-  }
-
-  // INVENTORY
-  if (pathname === '/inventory' && method === 'GET') {
-    const mats = db.materials.map((m: any) => ({
-      ...m,
-      category: db.materialCategories.find((c: any) => c.id === m.categoryId) || null,
-      stockValue: roundMoney(m.quantityOnHand * m.purchasePrice),
-      isLowStock: m.quantityOnHand <= m.minQuantity,
-    }));
-    return {
-      categories: db.materialCategories,
-      materials: mats,
-      summary: {
-        totalItems: mats.length,
-        lowStockCount: mats.filter((m: any) => m.isLowStock).length,
-        totalStockValue: roundMoney(mats.reduce((s: number, m: any) => s + m.stockValue, 0)),
-      },
-    } as T;
-  }
-  if (pathname === '/inventory/materials' && method === 'POST') {
-    const m = { id: uid(), ...body };
-    db.materials.push(m);
-    saveDb(db);
-    return m as T;
-  }
-  if (pathname === '/inventory/movements' && method === 'GET') {
-    return db.materialMovements.map((mv: any) => ({
-      ...mv,
-      material: db.materials.find((m: any) => m.id === mv.materialId) || { name: 'Матеріал', unit: '' },
-    })) as T;
-  }
-  if (pathname === '/inventory/movements' && method === 'POST') {
-    const mat = db.materials.find((m: any) => m.id === body.materialId);
-    const delta = body.type === 'write_off' ? -Math.abs(Number(body.quantity)) : Math.abs(Number(body.quantity));
-    if (mat) mat.quantityOnHand = roundMoney(mat.quantityOnHand + delta);
-    const mv = { id: uid(), materialId: body.materialId, type: body.type, quantityDelta: delta, unitCost: mat?.purchasePrice || 0, totalCost: roundMoney(Math.abs(delta) * (mat?.purchasePrice || 0)), note: body.note, createdAt: new Date().toISOString() };
-    db.materialMovements.unshift(mv);
-    saveDb(db);
-    return mv as T;
-  }
-
-  // SETTINGS & ROLES & DOCUMENTS & SEARCH & AUDIT & BACKUPS
   if (pathname === '/settings' && method === 'GET') {
     return { laboratory: db.laboratory, config: db.config, preferences: db.preferences, statuses: db.statuses, roles: db.roles, orderTemplates: db.orderTemplates } as T;
   }
@@ -1470,10 +1207,8 @@ export async function demoApiRequest<T = any>(
     return {
       orders: db.orders.filter((o: any) => o.orderNumber.toLowerCase().includes(q) || o.patientName.toLowerCase().includes(q)).map((o: any) => enrichOrder(db, o, currentRole.code, currentEmp.id)),
       doctors: db.doctors.filter((d: any) => d.fullName.toLowerCase().includes(q)),
-      patients: db.patients.filter((p: any) => p.fullName.toLowerCase().includes(q) || (p.phone || '').toLowerCase().includes(q)),
       works: db.works.filter((w: any) => w.name.toLowerCase().includes(q)).map((w: any) => ({ ...w, categoryName: db.categories.find((c: any) => c.id === w.categoryId)?.name })),
       employees: db.employees.filter((e: any) => e.user.fullName.toLowerCase().includes(q)).map((e: any) => ({ id: e.id, fullName: e.user.fullName, position: e.position })),
-      materials: db.materials.filter((m: any) => m.name.toLowerCase().includes(q)),
     } as T;
   }
   if (pathname === '/search/filters' && method === 'GET') return db.savedFilters as T;

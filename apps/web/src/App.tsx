@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
 import { useAuthStore } from './store/auth';
@@ -7,18 +7,13 @@ import { apiRequest, flushOfflineQueue } from './lib/api';
 import { connectRealtime, disconnectRealtime } from './lib/realtime';
 import { AppShell } from './components/layout/AppShell';
 import { LoginPage } from './features/auth/LoginPage';
-import { DashboardPage } from './features/dashboard/DashboardPage';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { OrderEditorPage } from './features/orders/OrderEditorPage';
-import { PatientsPage } from './features/patients/PatientsPage';
 import { PersonalizationPage } from './features/personalization/PersonalizationPage';
 import { CatalogPage } from './features/catalog/CatalogPage';
-import { FormulasPage } from './features/formulas/FormulasPage';
 import { DoctorsPage } from './features/doctors/DoctorsPage';
 import { DoctorDetailPage } from './features/doctors/DoctorDetailPage';
 import { EmployeesPage } from './features/employees/EmployeesPage';
-import { FinancePage } from './features/finance/FinancePage';
-import { InventoryPage } from './features/inventory/InventoryPage';
 import { DocumentsPage } from './features/documents/DocumentsPage';
 import { AuditPage } from './features/audit/AuditPage';
 import { SettingsPage } from './features/settings/SettingsPage';
@@ -78,6 +73,11 @@ function ProtectedShell() {
   return <AppShell />;
 }
 
+function OrderEditorRoute() {
+  const { id } = useParams();
+  return <OrderEditorPage key={id || 'new'} />;
+}
+
 export function App() {
   const Router = import.meta.env.VITE_DEMO_MODE === 'true' ? HashRouter : BrowserRouter;
   return (
@@ -86,24 +86,21 @@ export function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<ProtectedShell />}>
-            <Route path="/" element={<DashboardPage />} />
+            <Route index element={<Navigate to="/orders" replace />} />
             <Route path="/orders" element={<OrdersPage />} />
-            <Route path="/orders/new" element={<OrderEditorPage />} />
-            <Route path="/orders/:id/edit" element={<OrderEditorPage />} />
-            <Route path="/patients" element={<PatientsPage />} />
+            <Route path="/orders/new" element={<OrderEditorRoute />} />
+            <Route path="/orders/:id/edit" element={<OrderEditorRoute />} />
             <Route path="/personalization" element={<PersonalizationPage />} />
             <Route path="/catalog" element={<CatalogPage />} />
             <Route path="/formulas" element={<Navigate to="/catalog" replace />} />
             <Route path="/doctors" element={<DoctorsPage />} />
             <Route path="/doctors/:id" element={<DoctorDetailPage />} />
             <Route path="/employees" element={<EmployeesPage />} />
-            <Route path="/finance" element={<FinancePage />} />
-            <Route path="/inventory" element={<InventoryPage />} />
             <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/audit" element={<AuditPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/orders" replace />} />
         </Routes>
       </Router>
       <Toaster position="top-right" richColors closeButton />

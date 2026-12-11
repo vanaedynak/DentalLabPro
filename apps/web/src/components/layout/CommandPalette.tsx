@@ -65,11 +65,9 @@ export const CommandPalette: React.FC<{
   const hasAny =
     results &&
     (results.orders?.length ||
-      results.patients?.length ||
       results.doctors?.length ||
       results.works?.length ||
-      results.employees?.length ||
-      results.materials?.length);
+      results.employees?.length);
 
   return (
     <div
@@ -100,7 +98,7 @@ export const CommandPalette: React.FC<{
         <div className="max-h-[60vh] overflow-y-auto p-3 space-y-4">
           {!query.trim() && (
             <div className="text-center py-8 text-xs text-slate-500">
-              Глобальний пошук по нарядах, пацієнтах, лікарях, зубах (FDI), каталогу робіт, техніках і складі
+              Пошук нарядів, лікарів, зубів за номером FDI, робіт і техніків
             </div>
           )}
 
@@ -146,26 +144,6 @@ export const CommandPalette: React.FC<{
             </div>
           )}
 
-          {results?.patients?.length > 0 && (
-            <div>
-              <div className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Пацієнти ({results.patients.length})
-              </div>
-              {results.patients.map((p: any) => (
-                <button
-                  key={p.id}
-                  onClick={() => go(`/patients?open=${p.id}`)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
-                >
-                  <UserRound className="w-4 h-4 text-teal-500 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-slate-900 dark:text-white truncate">{p.fullName}</div>
-                    <div className="text-xs text-slate-500 truncate">{p.doctorName || p.phone || 'Пацієнт'}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
 
           {results?.doctors?.length > 0 && (
             <div>
@@ -235,28 +213,6 @@ export const CommandPalette: React.FC<{
             </div>
           )}
 
-          {results?.materials?.length > 0 && (
-            <div>
-              <div className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Склад ({results.materials.length})
-              </div>
-              {results.materials.map((m: any) => (
-                <button
-                  key={m.id}
-                  onClick={() => go(`/inventory`)}
-                  className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Package className="w-4 h-4 text-amber-500 shrink-0" />
-                    <span className="text-sm font-medium text-slate-900 dark:text-white truncate">{m.name}</span>
-                  </div>
-                  <span className="text-xs font-semibold tabular-nums text-slate-500">
-                    {m.quantityOnHand} {m.unit}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </div>
     </div>

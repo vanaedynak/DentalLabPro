@@ -12,7 +12,7 @@ export class SearchService {
   async globalSearch(auth: AuthContext, q: string) {
     const query = (q || '').trim();
     if (!query) {
-      return { orders: [], doctors: [], patients: [], works: [], employees: [], materials: [] };
+      return { orders: [], doctors: [], works: [], employees: [] };
     }
 
     const orderScope: any = { laboratoryId: auth.laboratoryId, deletedAt: null };
@@ -24,7 +24,7 @@ export class SearchService {
       }
     }
 
-    const [orders, doctors, patients, works, employees, materials] = await Promise.all([
+    const [orders, doctors, works, employees] = await Promise.all([
       this.prisma.order.findMany({
         where: {
           ...orderScope,
@@ -58,18 +58,6 @@ export class SearchService {
         },
         take: 6,
       }),
-      this.prisma.patient.findMany({
-        where: {
-          laboratoryId: auth.laboratoryId,
-          deletedAt: null,
-          OR: [
-            { fullName: { contains: query, mode: 'insensitive' } },
-            { phone: { contains: query, mode: 'insensitive' } },
-          ],
-        },
-        include: { doctor: { select: { fullName: true } } },
-        take: 6,
-      }),
       this.prisma.workItem.findMany({
         where: {
           laboratoryId: auth.laboratoryId,
@@ -96,18 +84,6 @@ export class SearchService {
         include: { user: { select: { fullName: true, phone: true } }, role: { select: { name: true } } },
         take: 6,
       }),
-      this.prisma.material.findMany({
-        where: {
-          laboratoryId: auth.laboratoryId,
-          deletedAt: null,
-          OR: [
-            { name: { contains: query, mode: 'insensitive' } },
-            { manufacturer: { contains: query, mode: 'insensitive' } },
-            { sku: { contains: query, mode: 'insensitive' } },
-          ],
-        },
-        take: 6,
-      }),
     ]);
 
     return {
@@ -125,12 +101,6 @@ export class SearchService {
         clinicName: d.clinicName,
         phone: d.phone,
       })),
-      patients: patients.map((p) => ({
-        id: p.id,
-        fullName: p.fullName,
-        phone: p.phone,
-        doctorName: p.doctor?.fullName || null,
-      })),
       works: works.map((w) => ({
         id: w.id,
         code: w.code,
@@ -143,12 +113,6 @@ export class SearchService {
         fullName: e.user.fullName,
         roleName: e.role.name,
         position: e.position,
-      })),
-      materials: materials.map((m) => ({
-        id: m.id,
-        name: m.name,
-        quantityOnHand: toNum(m.quantityOnHand),
-        unit: m.unit,
       })),
     };
   }
@@ -169,7 +133,7 @@ export class SearchService {
     body: { module: string; name: string; filter: Record<string, any>; isShared?: boolean },
   ) {
     if (!body.name?.trim() || !body.module) {
-      throw new BadRequestException('Name and module are required');
+      throw new BadRequestException('Вкажіть назву та розділ');
     }
     return this.prisma.savedFilter.create({
       data: {

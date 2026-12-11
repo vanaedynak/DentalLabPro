@@ -13,7 +13,7 @@ import {
 import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
-import { formatDate, formatMoney } from '@/lib/format';
+import { formatDate, formatMoney, localizeDentalLabel } from '@/lib/format';
 import {
   Badge,
   Button,
@@ -42,17 +42,6 @@ export const DoctorsPage: React.FC = () => {
     open: false,
     editing: null,
   });
-  const [payModal, setPayModal] = useState<{ open: boolean; doctor: any | null }>({
-    open: false,
-    doctor: null,
-  });
-  const [payForm, setPayForm] = useState({
-    amount: '',
-    paymentMethod: 'cash',
-    kind: 'payment',
-    comment: '',
-  });
-
   useEffect(() => {
     const openParam = searchParams.get('open');
     if (openParam) {
@@ -70,29 +59,6 @@ export const DoctorsPage: React.FC = () => {
     queryFn: () => apiRequest(`/doctors/${selectedId}`),
     enabled: Boolean(selectedId),
   });
-
-  const savePayment = async () => {
-    if (!payModal.doctor) return;
-    try {
-      await apiRequest('/finance/payments', {
-        method: 'POST',
-        body: {
-          doctorId: payModal.doctor.id,
-          amount: Number(payForm.amount),
-          paymentMethod: payForm.paymentMethod,
-          kind: payForm.kind,
-          comment: payForm.comment,
-        },
-      });
-      queryClient.invalidateQueries({ queryKey: ['doctors'] });
-      queryClient.invalidateQueries({ queryKey: ['doctor', payModal.doctor.id] });
-      queryClient.invalidateQueries({ queryKey: ['finance'] });
-      setPayModal({ open: false, doctor: null });
-      toast.success('Оплату лікаря зараховано');
-    } catch (e: any) {
-      toast.error(e.message);
-    }
-  };
 
   const handleUploadDoctorPhotos = async (files: File[]) => {
     if (!selectedId) return;
@@ -219,22 +185,6 @@ export const DoctorsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2 text-xs">
-              <div>
-                <div className="text-slate-400">Замовлень</div>
-                <div className="font-bold tabular-nums">{formatMoney(d.totalOrdersAmount, currency)}</div>
-              </div>
-              <div>
-                <div className="text-slate-400">Оплачено</div>
-                <div className="font-bold tabular-nums text-emerald-600">{formatMoney(d.totalPaid, currency)}</div>
-              </div>
-              <div className="text-right">
-                <div className="text-slate-400">Борг</div>
-                <div className={`font-extrabold tabular-nums ${d.debt > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                  {formatMoney(d.debt, currency)}
-                </div>
-              </div>
-            </div>
           </Card>
         ))}
       </div>
@@ -260,23 +210,6 @@ export const DoctorsPage: React.FC = () => {
                   <Plus className="w-3.5 h-3.5" /> Наряд
                 </Button>
               )}
-              {can(PERMISSIONS.FINANCE_RECEIVE_PAYMENT) && (
-                <Button
-                  size="sm"
-                  pill
-                  onClick={() => {
-                    setPayForm({
-                      amount: String(Math.max(0, detail.debt || 0)),
-                      paymentMethod: 'cash',
-                      kind: 'payment',
-                      comment: '',
-                    });
-                    setPayModal({ open: true, doctor: detail });
-                  }}
-                >
-                  <CreditCard className="w-3.5 h-3.5" /> Оплата
-                </Button>
-              )}
               {canManage && (
                 <Button
                   size="sm"
@@ -293,31 +226,6 @@ export const DoctorsPage: React.FC = () => {
       >
         {detail && (
           <div className="space-y-5">
-            <div className="grid grid-cols-3 gap-3">
-              <Card padding="sm">
-                <div className="text-xs text-slate-400">Усього нарядів</div>
-                <div className="font-display font-extrabold text-lg tabular-nums">
-                  {formatMoney(detail.totalOrdersAmount, currency)}
-                </div>
-              </Card>
-              <Card padding="sm">
-                <div className="text-xs text-slate-400">Оплачено</div>
-                <div className="font-display font-extrabold text-lg tabular-nums text-emerald-600">
-                  {formatMoney(detail.totalPaid, currency)}
-                </div>
-              </Card>
-              <Card padding="sm">
-                <div className="text-xs text-slate-400">Борг</div>
-                <div
-                  className={`font-display font-extrabold text-lg tabular-nums ${
-                    detail.debt > 0 ? 'text-rose-600' : 'text-emerald-600'
-                  }`}
-                >
-                  {formatMoney(detail.debt, currency)}
-                </div>
-              </Card>
-            </div>
-
             {detail.notes && (
               <div className="surface-card border border-slate-200/70 dark:border-slate-800 p-3.5 text-xs text-slate-600 dark:text-slate-300">
                 <strong>Нотатка:</strong> {detail.notes}
@@ -347,7 +255,6 @@ export const DoctorsPage: React.FC = () => {
                       <th className="p-2.5 text-left">Пацієнт</th>
                       <th className="p-2.5 text-left">Статус</th>
                       <th className="p-2.5 text-right">Сума</th>
-                      <th className="p-2.5 text-right">Оплачено</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -365,9 +272,6 @@ export const DoctorsPage: React.FC = () => {
                         <td className="p-2.5 text-right tabular-nums font-semibold">
                           {formatMoney(o.totalDoctorPrice, currency)}
                         </td>
-                        <td className="p-2.5 text-right tabular-nums text-emerald-600">
-                          {formatMoney(o.paidAmount, currency)}
-                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -375,25 +279,6 @@ export const DoctorsPage: React.FC = () => {
               </div>
             </GroupedSection>
 
-            <GroupedSection title={`Історія оплат (${detail.payments?.length || 0})`}>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {(detail.payments || []).length === 0 ? (
-                  <div className="p-4 text-center text-xs text-slate-400">Оплат ще немає</div>
-                ) : (
-                  (detail.payments || []).map((p: any) => (
-                    <div key={p.id} className="flex items-center justify-between p-3 text-xs">
-                      <div>
-                        <span className="font-semibold">{formatDate(p.paidAt)}</span> · {p.paymentMethod} ·{' '}
-                        {p.comment || p.kind}
-                      </div>
-                      <span className="font-bold tabular-nums text-emerald-600">
-                        +{formatMoney(p.amount, p.currency)}
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </GroupedSection>
           </div>
         )}
       </Drawer>
@@ -405,55 +290,6 @@ export const DoctorsPage: React.FC = () => {
         editing={formModal.editing}
       />
 
-      {/* Doctor Payment Modal */}
-      <Modal
-        open={payModal.open}
-        onClose={() => setPayModal({ open: false, doctor: null })}
-        title={`Оплата від ${payModal.doctor?.fullName || ''}`}
-        size="sm"
-        footer={
-          <>
-            <Button variant="outline" pill onClick={() => setPayModal({ open: false, doctor: null })}>
-              Скасувати
-            </Button>
-            <Button pill onClick={savePayment}>
-              Прийняти оплату
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <Input
-            label={`Сума (${currency})`}
-            type="number"
-            value={payForm.amount}
-            onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
-          />
-          <Select
-            label="Тип операції"
-            value={payForm.kind}
-            onChange={(e) => setPayForm({ ...payForm, kind: e.target.value })}
-          >
-            <option value="payment">Оплата заборгованості</option>
-            <option value="prepayment">Аванс / Передоплата</option>
-            <option value="refund">Повернення коштів</option>
-          </Select>
-          <Select
-            label="Спосіб оплати"
-            value={payForm.paymentMethod}
-            onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}
-          >
-            <option value="cash">Готівка</option>
-            <option value="card">Банківська картка</option>
-            <option value="bank_transfer">Рахунок IBAN</option>
-          </Select>
-          <Input
-            label="Коментар"
-            value={payForm.comment}
-            onChange={(e) => setPayForm({ ...payForm, comment: e.target.value })}
-          />
-        </div>
-      </Modal>
     </div>
   );
 };

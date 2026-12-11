@@ -66,7 +66,7 @@ export class AuthService {
     });
 
     if (!user || !user.isActive || user.memberships.length === 0) {
-      throw new UnauthorizedException('User has no active laboratory membership');
+      throw new UnauthorizedException('Користувач не має доступу до жодної активної лабораторії');
     }
 
     const activeMembership =
@@ -136,7 +136,7 @@ export class AuthService {
   async login(body: { identifier: string; password: string; deviceName?: string; platform?: string }) {
     const idf = (body.identifier || '').trim().toLowerCase();
     if (!idf || !body.password) {
-      throw new BadRequestException('Login and password are required');
+      throw new BadRequestException('Вкажіть логін і пароль');
     }
 
     const user = await this.prisma.user.findFirst({
@@ -184,10 +184,10 @@ export class AuthService {
     currency?: string;
   }) {
     if (!body.labName || !body.fullName || !body.login || !body.email || !body.password) {
-      throw new BadRequestException('All required fields must be filled');
+      throw new BadRequestException('Заповніть усі обов’язкові поля');
     }
     if (body.password.length < 6) {
-      throw new BadRequestException('Password must be at least 6 characters');
+      throw new BadRequestException('Пароль має містити щонайменше 6 символів');
     }
 
     const existing = await this.prisma.user.findFirst({
@@ -307,14 +307,14 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string, requestedLabId?: string) {
-    if (!refreshToken) throw new UnauthorizedException('Missing refresh token');
+    if (!refreshToken) throw new UnauthorizedException('Сеанс завершився. Увійдіть знову');
     const hashed = hashToken(refreshToken);
     const record = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: hashed },
     });
 
     if (!record || record.revokedAt || record.expiresAt < new Date()) {
-      throw new UnauthorizedException('Refresh token invalid or expired');
+      throw new UnauthorizedException('Сеанс завершився. Увійдіть знову');
     }
 
     await this.prisma.refreshToken.update({
@@ -353,7 +353,7 @@ export class AuthService {
       },
     });
     if (!membership) {
-      throw new UnauthorizedException('Access denied to target laboratory');
+      throw new UnauthorizedException('Ви не маєте доступу до цієї лабораторії');
     }
     const session = await this.buildSessionResponse(auth.userId, targetLabId);
     const accessToken = this.signAccessToken(auth.userId, targetLabId);
@@ -373,7 +373,7 @@ export class AuthService {
 
     if (body.newPassword) {
       if (body.newPassword.length < 6) {
-        throw new BadRequestException('New password must be at least 6 characters');
+        throw new BadRequestException('Новий пароль має містити щонайменше 6 символів');
       }
       const user = await this.prisma.user.findUnique({ where: { id: auth.userId } });
       if (!user || !body.currentPassword || !verifyPassword(body.currentPassword, user.passwordHash)) {

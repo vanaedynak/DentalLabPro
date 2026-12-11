@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DEFAULT_LAB_SETTINGS, PERMISSIONS, REALTIME_EVENTS } from '@dentallab/shared';
+import { DEFAULT_LAB_SETTINGS, DENTURE_WORKS, isDentureWorkType, readOrderPatientName, PERMISSIONS, REALTIME_EVENTS } from '@dentallab/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FormulasService } from '../formulas/formulas.service';
 import { AuditService } from '../audit/audit.service';
@@ -99,7 +99,7 @@ export class OrdersService {
   }
 
   async createStatus(auth: AuthContext, body: any) {
-    if (!body.name?.trim()) throw new BadRequestException('Status name is required');
+    if (!body.name?.trim()) throw new BadRequestException('Вкажіть назву статусу');
     const maxSort = await this.prisma.orderStatus.aggregate({
       where: { laboratoryId: auth.laboratoryId },
       _max: { sortOrder: true },
@@ -129,7 +129,7 @@ export class OrdersService {
     const existing = await this.prisma.orderStatus.findFirst({
       where: { id, laboratoryId: auth.laboratoryId },
     });
-    if (!existing) throw new NotFoundException('Status not found');
+    if (!existing) throw new NotFoundException('Статус не знайдено');
     const updated = await this.prisma.orderStatus.update({
       where: { id },
       data: {
@@ -153,7 +153,7 @@ export class OrdersService {
       where: { id, laboratoryId: auth.laboratoryId },
       include: { _count: { select: { orders: { where: { deletedAt: null } } } } },
     });
-    if (!existing) throw new NotFoundException('Status not found');
+    if (!existing) throw new NotFoundException('Статус не знайдено');
     if (existing._count.orders > 0) {
       throw new BadRequestException('Є наряди з цим статусом. Спочатку змініть їх статус.');
     }
@@ -171,7 +171,7 @@ export class OrdersService {
   }
 
   async createTemplate(auth: AuthContext, body: any) {
-    if (!body.name?.trim()) throw new BadRequestException('Template name is required');
+    if (!body.name?.trim()) throw new BadRequestException('Вкажіть назву шаблону');
     return this.prisma.orderTemplate.create({
       data: {
         id: newId(),
@@ -248,7 +248,6 @@ export class OrdersService {
       where,
       include: {
         doctor: { select: { id: true, fullName: true, clinicName: true, phone: true, avatarUrl: true } },
-        patient: { select: { id: true, fullName: true, phone: true, age: true, avatarUrl: true } },
         technician: { include: { user: { select: { id: true, fullName: true } } } },
         status: true,
         teeth: true,
@@ -271,7 +270,6 @@ export class OrdersService {
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
       include: {
         doctor: true,
-        patient: true,
         technician: { include: { user: { select: { id: true, fullName: true, phone: true } } } },
         status: true,
         teeth: { orderBy: { toothCode: 'asc' } },
@@ -334,7 +332,9 @@ export class OrdersService {
 
   private normalizeManualWorkItem(raw: any, work: any, defaultTechnicianId: string | null) {
     const meta = raw.metadata && typeof raw.metadata === 'object' ? { ...raw.metadata } : {};
-    const toothCodes: string[] = Array.isArray(raw.toothCodes)
+    const denture = isDentureWorkType(meta.constructionType) ? DENTURE_WORKS[meta.constructionType] : null;
+    if (denture) meta.teeth = [];
+    const toothCodes: string[] = denture ? [] : Array.isArray(raw.toothCodes)
       ? raw.toothCodes.map(String)
       : Array.isArray(meta.teeth)
         ? meta.teeth.map((t: any) => String(t.toothCode))
@@ -354,12 +354,12 @@ export class OrdersService {
       (raw.titleSnapshot && String(raw.titleSnapshot).trim()) ||
       (meta.groupName && String(meta.groupName).trim()) ||
       work?.name ||
-      'Конструкция';
+      denture?.name || 'Конструкція';
 
     return {
       workItemId: raw.workItemId || null,
       titleSnapshot,
-      unit: work?.unit || raw.unit || 'tooth',
+      unit: denture ? 'piece' : work?.unit || raw.unit || 'tooth',
       quantity: toothCodes.length > 0 ? toothCodes.length : Math.max(1, Number(raw.quantity) || 1),
       toothCodesJson: toothCodes,
       // Strict manual technician pay: NEVER multiplied by teeth count, NEVER auto-calculated!
@@ -387,7 +387,8 @@ export class OrdersService {
       auth.roleCode === 'DOCTOR' && auth.doctorProfileId ? auth.doctorProfileId : body.doctorId;
 
     if (!doctorId) throw new BadRequestException('Необхідно вказати лікаря');
-    if (!body.patientName?.trim()) throw new BadRequestException('Необхідно вказати ПІБ пацієнта');
+    const patient = readOrderPatientName(body);
+    if (!patient.patientName) throw new BadRequestException('Вкажіть ім’я та прізвище');
 
     const lab = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
     const cfg = { ...DEFAULT_LAB_SETTINGS, ...((lab?.settingsJson as any) || {}) };
@@ -398,7 +399,7 @@ export class OrdersService {
         where: { laboratoryId: auth.laboratoryId },
         orderBy: [{ isInitial: 'desc' }, { sortOrder: 'asc' }],
       });
-      if (!initStatus) throw new BadRequestException('Order statuses not configured');
+      if (!initStatus) throw new BadRequestException('Налаштуйте статуси нарядів');
       statusId = initStatus.id;
     }
 
@@ -420,34 +421,6 @@ export class OrdersService {
     const orderId = newId();
     const teethInput: any[] = Array.isArray(body.teeth) ? body.teeth : [];
 
-    // Resolve or auto-create Patient CRM record so duplicates are avoided
-    let resolvedPatientId: string | null = body.patientId || null;
-    if (!resolvedPatientId && body.patientName?.trim()) {
-      const existingPatient = await this.prisma.patient.findFirst({
-        where: {
-          laboratoryId: auth.laboratoryId,
-          deletedAt: null,
-          fullName: { equals: body.patientName.trim(), mode: 'insensitive' },
-        },
-      });
-      if (existingPatient) {
-        resolvedPatientId = existingPatient.id;
-      } else {
-        const createdPatient = await this.prisma.patient.create({
-          data: {
-            id: newId(),
-            laboratoryId: auth.laboratoryId,
-            doctorId,
-            fullName: body.patientName.trim(),
-            age: body.patientAge ? Number(body.patientAge) : null,
-            gender: body.patientGender || null,
-            defaultShade: body.toothShade || null,
-          },
-        });
-        resolvedPatientId = createdPatient.id;
-      }
-    }
-
     await this.prisma.$transaction(async (tx) => {
       await tx.order.create({
         data: {
@@ -455,8 +428,7 @@ export class OrdersService {
           laboratoryId: auth.laboratoryId,
           orderNumber,
           doctorId,
-          patientId: resolvedPatientId,
-          patientName: body.patientName.trim(),
+          ...patient,
           patientAge: body.patientAge ? Number(body.patientAge) : null,
           patientGender: body.patientGender || null,
           toothShade: body.toothShade || null,
@@ -521,7 +493,7 @@ export class OrdersService {
           action: 'ORDER_CREATED',
           changesJson: {
             orderNumber,
-            patientName: body.patientName.trim(),
+            patientName: patient.patientName,
             issuedDate: issuedDate.toISOString(),
             dueDate: dueDate.toISOString(),
             worksCount: rawItems.length,
@@ -531,10 +503,6 @@ export class OrdersService {
     });
 
     // Optional automatic inventory consumption based on material recipes
-    if (cfg.autoConsumeInventoryOnOrder && rawItems.length > 0) {
-      await this.consumeMaterialsForOrder(auth, orderId);
-    }
-
     await this.audit.log({
       laboratoryId: auth.laboratoryId,
       actorId: auth.userId,
@@ -542,7 +510,7 @@ export class OrdersService {
       action: 'ORDER_CREATED',
       entityType: 'order',
       entityId: orderId,
-      after: { orderNumber, patientName: body.patientName, worksCount: rawItems.length },
+      after: { orderNumber, patientName: patient.patientName, worksCount: rawItems.length },
     });
 
     if (cfg.notifications?.newOrder) {
@@ -552,7 +520,7 @@ export class OrdersService {
         excludeUserId: auth.userId,
         eventType: 'new_order',
         title: `Новий наряд ${orderNumber}`,
-        body: `Пацієнт: ${body.patientName.trim()} (робіт: ${rawItems.length})`,
+        body: `Пацієнт: ${patient.patientName} (робіт: ${rawItems.length})`,
         entityType: 'order',
         entityId: orderId,
       });
@@ -562,65 +530,6 @@ export class OrdersService {
     const fullOrder = await this.getById(auth, orderId);
     this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.ORDER_CREATED, { id: orderId, orderNumber });
     return fullOrder;
-  }
-
-  private async consumeMaterialsForOrder(auth: AuthContext, orderId: string) {
-    const order = await this.prisma.order.findUnique({
-      where: { id: orderId },
-      include: { items: true },
-    });
-    if (!order || order.inventoryConsumed) return;
-
-    const workIds = order.items.map((i) => i.workItemId).filter((x): x is string => Boolean(x));
-    if (workIds.length === 0) return;
-
-    const links = await this.prisma.workItemMaterial.findMany({
-      where: { workItemId: { in: workIds } },
-      include: { material: true },
-    });
-    if (links.length === 0) return;
-
-    await this.prisma.$transaction(async (tx) => {
-      for (const item of order.items) {
-        const itemLinks = links.filter((l) => l.workItemId === item.workItemId);
-        for (const link of itemLinks) {
-          const consumeQty = round2(toNum(link.quantityPerUnit) * toNum(item.quantity));
-          if (consumeQty <= 0) continue;
-          const unitCost = toNum(link.material.purchasePrice);
-          const updatedMat = await tx.material.update({
-            where: { id: link.materialId },
-            data: { quantityOnHand: { decrement: consumeQty } },
-          });
-          await tx.materialMovement.create({
-            data: {
-              id: newId(),
-              laboratoryId: auth.laboratoryId,
-              materialId: link.materialId,
-              orderId,
-              type: 'consumption',
-              quantityDelta: -consumeQty,
-              unitCost,
-              totalCost: round2(consumeQty * unitCost),
-              note: `Автосписання по наряду ${order.orderNumber}`,
-              actorId: auth.userId,
-            },
-          });
-          if (toNum(updatedMat.quantityOnHand) <= toNum(updatedMat.minQuantity)) {
-            await this.notifications.notifyLabRoles({
-              laboratoryId: auth.laboratoryId,
-              roleCodes: ['OWNER', 'ADMIN'],
-              eventType: 'low_stock',
-              title: `Низький залишок: ${updatedMat.name}`,
-              body: `Залишок ${toNum(updatedMat.quantityOnHand)} ${updatedMat.unit} (мінімум ${toNum(updatedMat.minQuantity)})`,
-              entityType: 'material',
-              entityId: updatedMat.id,
-            });
-          }
-        }
-      }
-      await tx.order.update({ where: { id: orderId }, data: { inventoryConsumed: true } });
-    });
-    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.INVENTORY_UPDATED, {});
   }
 
   async updateOrder(auth: AuthContext, id: string, body: any) {
@@ -645,6 +554,15 @@ export class OrdersService {
     const doctorId = body.doctorId || existing.doctorId;
     const technicianId = body.technicianId !== undefined ? body.technicianId : existing.technicianId;
     const priority = body.priority || existing.priority;
+    const changesName = ['patientName', 'patientFirstName', 'patientLastName'].some((key) => body[key] !== undefined);
+    const nameInput = body.patientFirstName !== undefined || body.patientLastName !== undefined
+      ? {
+          patientFirstName: body.patientFirstName ?? existing.patientFirstName,
+          patientLastName: body.patientLastName ?? existing.patientLastName,
+        }
+      : body;
+    const patient = changesName ? readOrderPatientName(nameInput) : null;
+    if (patient && !patient.patientName) throw new BadRequestException('Вкажіть ім’я та прізвище');
 
     const hasItemsUpdate = Array.isArray(body.items);
     let workMap = new Map<string, any>();
@@ -664,8 +582,7 @@ export class OrdersService {
         where: { id },
         data: {
           doctorId,
-          ...(body.patientId !== undefined ? { patientId: body.patientId || null } : {}),
-          ...(body.patientName ? { patientName: body.patientName.trim() } : {}),
+          ...patient,
           ...(body.patientAge !== undefined ? { patientAge: body.patientAge ? Number(body.patientAge) : null } : {}),
           ...(body.patientGender !== undefined ? { patientGender: body.patientGender } : {}),
           ...(body.toothShade !== undefined ? { toothShade: body.toothShade } : {}),
@@ -735,7 +652,7 @@ export class OrdersService {
           actorId: auth.userId,
           action: 'ORDER_UPDATED',
           changesJson: {
-            patientName: body.patientName ?? existing.patientName,
+            patientName: patient?.patientName ?? existing.patientName,
             priority,
             worksCount: hasItemsUpdate ? (body.items as any[]).length : existing.items.length,
           },
@@ -896,7 +813,7 @@ export class OrdersService {
             });
           }
         }
-        this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.FINANCE_UPDATED, {});
+        this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.COMPENSATION_UPDATED, {});
       }
     }
 
@@ -1036,7 +953,7 @@ export class OrdersService {
   }
 
   async addComment(auth: AuthContext, orderId: string, body: { body: string; isInternal?: boolean }) {
-    if (!body.body?.trim()) throw new BadRequestException('Comment text is required');
+    if (!body.body?.trim()) throw new BadRequestException('Напишіть коментар');
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, laboratoryId: auth.laboratoryId, deletedAt: null },
     });

@@ -436,6 +436,8 @@ model Order {
   doctorId          String    @map("doctor_id") @db.Uuid
   patientId         String?   @map("patient_id") @db.Uuid
   patientName       String    @map("patient_name")
+  patientFirstName  String?   @map("patient_first_name")
+  patientLastName   String?   @map("patient_last_name")
   patientAge        Int?      @map("patient_age")
   patientGender     String?   @map("patient_gender")
   toothShade        String?   @map("tooth_shade")

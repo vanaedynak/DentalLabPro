@@ -35,34 +35,25 @@ export function connectRealtime(queryClient: QueryClient) {
 
   socket.on(REALTIME_EVENTS.ORDER_CREATED, () => {
     queryClient.invalidateQueries({ queryKey: ['orders'] });
-    queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   });
 
   socket.on(REALTIME_EVENTS.ORDER_UPDATED, () => {
     queryClient.invalidateQueries({ queryKey: ['orders'] });
     queryClient.invalidateQueries({ queryKey: ['order'] });
-    queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   });
 
   socket.on(REALTIME_EVENTS.ORDER_DELETED, () => {
     queryClient.invalidateQueries({ queryKey: ['orders'] });
-    queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   });
 
-  socket.on(REALTIME_EVENTS.FINANCE_UPDATED, () => {
-    queryClient.invalidateQueries({ queryKey: ['finance'] });
-    queryClient.invalidateQueries({ queryKey: ['doctors'] });
+  socket.on(REALTIME_EVENTS.COMPENSATION_UPDATED, () => {
     queryClient.invalidateQueries({ queryKey: ['employees'] });
-    queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    queryClient.invalidateQueries({ queryKey: ['employee'] });
   });
 
   socket.on(REALTIME_EVENTS.CATALOG_UPDATED, () => {
     queryClient.invalidateQueries({ queryKey: ['catalog'] });
     queryClient.invalidateQueries({ queryKey: ['formulas'] });
-  });
-
-  socket.on(REALTIME_EVENTS.INVENTORY_UPDATED, () => {
-    queryClient.invalidateQueries({ queryKey: ['inventory'] });
   });
 
   socket.on(REALTIME_EVENTS.SETTINGS_UPDATED, (payload: any) => {

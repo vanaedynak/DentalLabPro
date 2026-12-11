@@ -46,13 +46,11 @@ export const AuditPage: React.FC = () => {
           className="h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
         >
           <option value="all">Усі розділи</option>
-          <option value="finance">Фінанси та ЗП</option>
           <option value="orders">Наряди</option>
           <option value="catalog">Прайс і каталог</option>
           <option value="formulas">Формули</option>
           <option value="employees">Співробітники</option>
           <option value="doctors">Лікарі</option>
-          <option value="inventory">Склад</option>
           <option value="rbac">Ролі та права</option>
           <option value="settings">Налаштування</option>
           <option value="backups">Резервні копії</option>

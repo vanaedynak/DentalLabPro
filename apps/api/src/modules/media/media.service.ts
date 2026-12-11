@@ -6,7 +6,6 @@ import { newId } from '../../common/crypto';
 import type { AuthContext } from '../../common/auth.types';
 
 const ALLOWED_ENTITY_TYPES = new Set([
-  'patient',
   'doctor',
   'order',
   'order_item',
@@ -20,7 +19,7 @@ export class MediaService {
 
   async list(auth: AuthContext, entityType: string, entityId: string) {
     if (!entityType || !entityId) {
-      throw new BadRequestException('entityType and entityId are required');
+      throw new BadRequestException('Вкажіть тип і ідентифікатор запису');
     }
     return this.prisma.mediaAttachment.findMany({
       where: {
@@ -50,7 +49,7 @@ export class MediaService {
     if (!ALLOWED_ENTITY_TYPES.has(body.entityType)) {
       throw new BadRequestException('Непідтримуваний тип сутності');
     }
-    if (!body.entityId) throw new BadRequestException('entityId обов’язковий');
+    if (!body.entityId) throw new BadRequestException('Запис для прикріплення файлу не вибрано');
 
     const ext = file.originalname.toLowerCase();
     const kind =
@@ -84,12 +83,7 @@ export class MediaService {
 
     const wantAvatar = body.setAsAvatar === true || body.setAsAvatar === 'true';
     if (wantAvatar && file.mimetype.startsWith('image/')) {
-      if (body.entityType === 'patient') {
-        await this.prisma.patient.updateMany({
-          where: { id: body.entityId, laboratoryId: auth.laboratoryId },
-          data: { avatarUrl: storagePath },
-        });
-      } else if (body.entityType === 'doctor') {
+      if (body.entityType === 'doctor') {
         await this.prisma.doctor.updateMany({
           where: { id: body.entityId, laboratoryId: auth.laboratoryId },
           data: { avatarUrl: storagePath },
@@ -149,12 +143,7 @@ export class MediaService {
 
     // If this attachment was used as avatar, update avatar reference too
     if (file && existing.storagePath) {
-      if (existing.entityType === 'patient') {
-        await this.prisma.patient.updateMany({
-          where: { id: existing.entityId, avatarUrl: existing.storagePath },
-          data: { avatarUrl: nextStoragePath },
-        });
-      } else if (existing.entityType === 'doctor') {
+      if (existing.entityType === 'doctor') {
         await this.prisma.doctor.updateMany({
           where: { id: existing.entityId, avatarUrl: existing.storagePath },
           data: { avatarUrl: nextStoragePath },
@@ -174,12 +163,7 @@ export class MediaService {
     await this.prisma.mediaAttachment.delete({ where: { id } });
     this.tryRemoveDiskFile(existing.storagePath);
 
-    if (existing.entityType === 'patient') {
-      await this.prisma.patient.updateMany({
-        where: { id: existing.entityId, avatarUrl: existing.storagePath },
-        data: { avatarUrl: null },
-      });
-    } else if (existing.entityType === 'doctor') {
+    if (existing.entityType === 'doctor') {
       await this.prisma.doctor.updateMany({
         where: { id: existing.entityId, avatarUrl: existing.storagePath },
         data: { avatarUrl: null },

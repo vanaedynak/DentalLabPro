@@ -193,7 +193,7 @@ export const ToothWorkModal: React.FC<{
     const resolvedWorkName =
       isOtherWork && customWorkName.trim()
         ? customWorkName.trim()
-        : selectedWorkOpt?.name || customWorkName.trim() || 'Конструкция';
+        : selectedWorkOpt?.name || customWorkName.trim() || 'Конструкція';
     const resolvedShort =
       isOtherWork && customWorkName.trim()
         ? customWorkName.trim().slice(0, 8)
@@ -214,7 +214,7 @@ export const ToothWorkModal: React.FC<{
       workTypeName: resolvedWorkName,
       shortLabel: resolvedShort,
       constructionType: selectedConstructionOpt?.code || constructionType,
-      constructionTypeName: selectedConstructionOpt?.name || 'Одиночная коронка',
+      constructionTypeName: selectedConstructionOpt?.name || 'Одиночна коронка',
       role: isBridge ? selectedRoleOpt?.code || bridgeRole : '',
       roleName: isBridge ? selectedRoleOpt?.name || '' : '',
       bridgeGroupId: isBridge ? bridgeTarget : null,
@@ -247,11 +247,11 @@ export const ToothWorkModal: React.FC<{
             </div>
             <div className="min-w-0">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Нажатие на зуб {toothCode}
+                Зуб {toothCode}
                 {toothMeta ? ` · ${toothMeta.nameRu}` : ''}
               </div>
               <h3 className="font-display font-extrabold text-lg sm:text-xl text-slate-900 dark:text-white leading-tight mt-0.5">
-                Что будет изготовлено на этом зубе?
+                Яку роботу виконати?
               </h3>
             </div>
           </div>
@@ -269,7 +269,7 @@ export const ToothWorkModal: React.FC<{
           {/* 1. Work / Material Selection Grid (Photo 1 inspired 2-column buttons!) */}
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              1. Выберите работу / материал
+              Робота або матеріал
             </div>
             <div className="grid grid-cols-2 gap-2">
               {effectiveWorks.map((opt) => {
@@ -314,7 +314,7 @@ export const ToothWorkModal: React.FC<{
                 <input
                   value={customWorkName}
                   onChange={(e) => setCustomWorkName(e.target.value)}
-                  placeholder="Укажите название конструкции (напр. Культевая вкладка, Коронка на импланте)..."
+                  placeholder="Назва конструкції, наприклад куксова вкладка"
                   className="w-full h-10.5 px-3.5 rounded-2xl text-sm bg-white/80 dark:bg-white/[0.06] border border-slate-200 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent)]"
                 />
               </div>
@@ -324,7 +324,7 @@ export const ToothWorkModal: React.FC<{
           {/* 2. Construction Type Selector */}
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5" /> 2. Тип конструкции
+              <Layers className="w-3.5 h-3.5" /> Тип конструкції
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {effectiveConstructions.map((ct) => {
@@ -355,7 +355,7 @@ export const ToothWorkModal: React.FC<{
               {/* Choose existing bridge OR create new bridge */}
               <div className="space-y-2">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Выберите мост или создайте новый (можно несколько мостов в одном наряде)
+                  Виберіть наявний міст або створіть новий
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {existingBridges.map((br) => {
@@ -405,7 +405,7 @@ export const ToothWorkModal: React.FC<{
                     )}
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Новый Мост №{nextBridgeNumber}</span>
+                    <span>Новий міст №{nextBridgeNumber}</span>
                   </button>
                 </div>
               </div>
@@ -445,8 +445,8 @@ export const ToothWorkModal: React.FC<{
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                 {isBridge
-                  ? `Оплата технику за весь мост (${currency})`
-                  : `Оплата технику за работу (${currency})`}
+                  ? `Оплата техніку за весь міст (${currency})`
+                  : `Оплата техніку за роботу (${currency})`}
               </label>
               <input
                 type="number"
@@ -454,22 +454,22 @@ export const ToothWorkModal: React.FC<{
                 step="any"
                 value={manualTechPay}
                 onChange={(e) => setManualTechPay(e.target.value)}
-                placeholder="Ввести вручную (напр. 400)"
+                placeholder="Наприклад, 400"
                 className="w-full h-11 px-3.5 rounded-2xl text-sm font-extrabold tabular-nums bg-white/85 dark:bg-white/[0.06] border border-slate-200/90 dark:border-white/15 text-slate-900 dark:text-white placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent)]"
               />
               <p className="text-[10px] text-slate-400 mt-1">
-                Точная сумма вручную — не умножается на количество зубов
+                Вкажіть суму за всю позицію
               </p>
             </div>
 
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                Примечание к зубу {toothCode}
+                Нотатка до зуба {toothCode}
               </label>
               <input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Необязательно (плечо, имплант, контакт)..."
+                placeholder="Необов’язково (плече, імплант, контакт)"
                 className="w-full h-11 px-3.5 rounded-2xl text-sm bg-white/85 dark:bg-white/[0.06] border border-slate-200/90 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent)]"
               />
             </div>
@@ -491,18 +491,18 @@ export const ToothWorkModal: React.FC<{
                 }}
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Очистить зуб
+                Стерти призначення зуба
               </Button>
             )}
           </div>
 
           <div className="flex items-center gap-2">
             <Button type="button" variant="outline" size="md" pill onClick={onClose}>
-              Отмена
+              Скасувати
             </Button>
             <Button type="button" size="md" pill onClick={handleSave}>
               <Sparkles className="w-4 h-4" />
-              {existingAssignment ? 'Обновить' : 'Сохранить'}
+              {existingAssignment ? 'Оновити' : 'Зберегти'}
             </Button>
           </div>
         </div>

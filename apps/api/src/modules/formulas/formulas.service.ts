@@ -77,7 +77,7 @@ export class FormulasService {
 
   async create(auth: AuthContext, body: any) {
     if (!body.name?.trim() || !body.scope || !body.actionType) {
-      throw new BadRequestException('Rule name, scope and actionType are required');
+      throw new BadRequestException('Вкажіть назву правила, область і тип дії');
     }
     if (body.actionType === 'EXPRESSION') {
       const check = this.validateExpression(body.formulaExpression || '');
@@ -116,7 +116,7 @@ export class FormulasService {
     const existing = await this.prisma.calculationRule.findFirst({
       where: { id, laboratoryId: auth.laboratoryId },
     });
-    if (!existing) throw new NotFoundException('Calculation rule not found');
+    if (!existing) throw new NotFoundException('Правило розрахунку не знайдено');
 
     if (body.actionType === 'EXPRESSION' || (existing.actionType === 'EXPRESSION' && body.formulaExpression)) {
       const check = this.validateExpression(body.formulaExpression ?? existing.formulaExpression ?? '');
@@ -156,7 +156,7 @@ export class FormulasService {
     const existing = await this.prisma.calculationRule.findFirst({
       where: { id, laboratoryId: auth.laboratoryId },
     });
-    if (!existing) throw new NotFoundException('Rule not found');
+    if (!existing) throw new NotFoundException('Правило не знайдено');
     await this.prisma.calculationRule.delete({ where: { id } });
     await this.audit.log({
       laboratoryId: auth.laboratoryId,

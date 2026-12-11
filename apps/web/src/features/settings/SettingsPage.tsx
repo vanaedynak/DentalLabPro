@@ -363,7 +363,6 @@ export const SettingsPage: React.FC = () => {
                 <div className="space-y-2.5 pt-2">
                   <Switch checked={Boolean(cfgForm.orderNumberIncludeYear)} onChange={(v) => setCfgForm({ ...cfgForm, orderNumberIncludeYear: v })} label="Включати рік у номер наряду (напр. DL-2026-0001)" />
                   <Switch checked={Boolean(cfgForm.allowOrderEditAfterDelivered)} onChange={(v) => setCfgForm({ ...cfgForm, allowOrderEditAfterDelivered: v })} label="Дозволяти редагування наряду після статусу «Виданий»" />
-                  <Switch checked={Boolean(cfgForm.autoConsumeInventoryOnOrder)} onChange={(v) => setCfgForm({ ...cfgForm, autoConsumeInventoryOnOrder: v })} label="Автоматично списувати матеріали зі складу за рецептурою робіт" />
                   <Switch checked={Boolean(cfgForm.allowDoctorPortal)} onChange={(v) => setCfgForm({ ...cfgForm, allowDoctorPortal: v })} label="Дозволити доступ лікарів до особистого порталу" />
                 </div>
               </Card>
@@ -461,7 +460,7 @@ export const SettingsPage: React.FC = () => {
                   <Button
                     size="sm"
                     onClick={() => {
-                      setRoleForm({ name: '', description: '', permissions: [PERMISSIONS.DASHBOARD_VIEW, PERMISSIONS.ORDERS_VIEW_OWN] });
+                      setRoleForm({ name: '', description: '', permissions: [PERMISSIONS.ORDERS_VIEW_OWN] });
                       setRoleModal({ open: true, editing: null });
                     }}
                   >
@@ -689,8 +688,6 @@ export const SettingsPage: React.FC = () => {
                   ['overdueOrder', 'Прострочені роботи', 'Попередження про наряди з минулим терміном'],
                   ['newComment', 'Нові коментарі', 'Сповіщення про коментарі лікарів і техніків'],
                   ['salaryAccrued', 'Нарахування зарплати', 'Інформування техніка про нарахування за виконаний наряд'],
-                  ['paymentReceived', 'Надходження оплати', 'Сповіщення власнику при оплаті від лікаря'],
-                  ['debtReminder', 'Нагадування про заборгованість', 'Контроль тривалої дебіторської заборгованості'],
                 ].map(([key, label, desc]) => (
                   <Switch
                     key={key}

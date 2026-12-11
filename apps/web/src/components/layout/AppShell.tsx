@@ -3,15 +3,11 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BarChart3,
   ClipboardList,
   BookOpen,
   Calculator,
   Stethoscope,
   Users,
-  UserRound,
-  Wallet,
-  Package,
   FileText,
   ShieldCheck,
   Settings,
@@ -50,16 +46,12 @@ interface NavDef {
 }
 
 const NAV_DEFINITIONS: NavDef[] = [
-  { id: 'dashboard', path: '/', icon: BarChart3, perm: PERMISSIONS.DASHBOARD_VIEW, group: 'main' },
   { id: 'orders', path: '/orders', icon: ClipboardList, perm: null, group: 'main' },
-  { id: 'patients', path: '/patients', icon: UserRound, perm: null, group: 'main' },
   { id: 'doctors', path: '/doctors', icon: Stethoscope, perm: null, group: 'main' },
   { id: 'employees', path: '/employees', icon: Users, perm: null, group: 'main' },
   { id: 'catalog', path: '/catalog', icon: BookOpen, perm: PERMISSIONS.CATALOG_VIEW, group: 'main' },
-  { id: 'finance', path: '/finance', icon: Wallet, perm: PERMISSIONS.FINANCE_VIEW, group: 'main' },
   { id: 'personalization', path: '/personalization', icon: Palette, perm: null, group: 'main' },
   // Secondary / advanced tools tucked inside collapsible group
-  { id: 'inventory', path: '/inventory', icon: Package, perm: PERMISSIONS.INVENTORY_VIEW, group: 'more' },
   { id: 'documents', path: '/documents', icon: FileText, perm: PERMISSIONS.DOCUMENTS_PRINT, group: 'more' },
   { id: 'audit', path: '/audit', icon: ShieldCheck, perm: PERMISSIONS.AUDIT_VIEW, group: 'more' },
   { id: 'settings', path: '/settings', icon: Settings, perm: null, group: 'more' },
@@ -90,7 +82,7 @@ export const AppShell: React.FC = () => {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [profileSheetOpen, setProfileSheetOpen] = useState(false);
   const [sidebarMoreExpanded, setSidebarMoreExpanded] = useState(() =>
-    ['/formulas', '/inventory', '/documents', '/audit', '/settings'].some((p) =>
+    ['/formulas', '/documents', '/audit', '/settings'].some((p) =>
       location.pathname.startsWith(p),
     ),
   );
@@ -99,6 +91,8 @@ export const AppShell: React.FC = () => {
   const isOrderEditorRoute =
     location.pathname === '/orders/new' || /^\/orders\/[^/]+\/edit$/.test(location.pathname);
 
+  const layout = preferences.interfaceLayout;
+  const useDock = layout === 'workspace' || layout === 'navigation-bar';
   const hiddenBlocks = new Set(preferences.hiddenBlocks || []);
 
   const { data: notifData } = useQuery({
@@ -120,7 +114,7 @@ export const AppShell: React.FC = () => {
 
   useEffect(() => {
     if (
-      ['/formulas', '/inventory', '/documents', '/audit', '/settings'].some((p) =>
+      ['/formulas', '/documents', '/audit', '/settings'].some((p) =>
         location.pathname.startsWith(p),
       )
     ) {
@@ -218,8 +212,9 @@ export const AppShell: React.FC = () => {
     );
 
   return (
-    <div className="min-h-screen flex app-canvas text-slate-900 dark:text-slate-100">
+    <div data-layout={layout} className="min-h-screen flex app-canvas text-slate-900 dark:text-slate-100">
       {/* Desktop Floating Liquid Glass Sidebar */}
+      {layout === 'workspace' && (
       <aside
         className={cn(
           'hidden lg:flex flex-col shrink-0 border transition-all duration-200 sticky top-3 ml-3 my-3 h-[calc(100vh-24px)] rounded-[26px] z-30 surface-sidebar overflow-hidden',
@@ -428,19 +423,53 @@ export const AppShell: React.FC = () => {
           </div>
         </div>
       </aside>
+      )}
+
+      {layout === 'messenger' && (
+        <aside className="messenger-navigation hidden lg:flex sticky top-0 h-screen w-[16.5rem] shrink-0 flex-col border-r border-slate-200 dark:border-white/10">
+          <button
+            type="button"
+            className="flex items-center gap-3 px-4 h-16 shrink-0 text-left border-b border-slate-200 dark:border-white/10 hover:bg-[var(--accent-soft)] cursor-pointer"
+            onClick={() => setProfileSheetOpen(true)}
+          >
+            <span className="w-9 h-9 rounded-full primary-bg grid place-items-center text-xs font-bold shrink-0">DA</span>
+            <span className="truncate font-bold text-sm">{activeLaboratory?.name || 'D.A. Lab'}</span>
+          </button>
+          <nav aria-label="Розділи" className="overflow-y-auto flex-1">
+            {orderedNav.map(({ id, path, icon: Icon }) => (
+              <NavLink key={id} to={path} className={({ isActive }) => cn(
+                'flex items-center gap-3 px-4 min-h-13 border-b border-slate-200/70 dark:border-white/10 font-semibold text-sm',
+                isActive ? 'accent-soft-bg accent-text' : 'hover:bg-[var(--accent-soft)]',
+              )}>
+                <span className="w-9 h-9 rounded-full accent-soft-bg accent-text grid place-items-center shrink-0">
+                  <Icon className="w-4.5 h-4.5" />
+                </span>
+                {t(`nav.${id}`)}
+              </NavLink>
+            ))}
+          </nav>
+          {can(PERMISSIONS.ORDERS_CREATE) && (
+            <div className="p-4 border-t border-slate-200 dark:border-white/10">
+              <Button className="w-full" pill onClick={() => navigate('/orders/new')}>
+                <Plus className="w-4 h-4" /> {t('app.newOrder')}
+              </Button>
+            </div>
+          )}
+        </aside>
+      )}
 
       {/* Main Column (extra bottom padding for floating Telegram Liquid Glass Dock) */}
-      <div className={cn('flex-1 flex flex-col min-w-0', !isOrderEditorRoute && 'pb-28')}>
+      <div className={cn('flex-1 flex flex-col min-w-0', useDock && !isOrderEditorRoute && 'pb-28')}>
         {/* Floating Liquid Glass Top Bar */}
         <header
           className={cn(
-            'h-15 sticky top-2.5 z-20 mx-3 sm:mx-6 mt-2.5 px-3.5 sm:px-5 rounded-full flex items-center justify-between gap-3 liquid-glass-header',
+            'shell-header h-15 sticky top-2.5 z-20 mx-3 sm:mx-6 mt-2.5 px-3.5 sm:px-5 rounded-full flex items-center justify-between gap-3 liquid-glass-header',
             isOrderEditorRoute && 'hidden lg:flex',
           )}
         >
           <div className="flex items-center gap-2.5 flex-1 min-w-0">
             {/* Mobile Brand Pill */}
-            <div className="lg:hidden flex items-center gap-2 shrink-0">
+            <div className={cn("flex items-center gap-2 shrink-0", layout === 'workspace' && 'lg:hidden')}>
               <div className="w-8.5 h-8.5 rounded-full primary-bg flex items-center justify-center font-display font-extrabold text-xs shadow-sm">
                 DA
               </div>
@@ -467,6 +496,17 @@ export const AppShell: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {(layout === 'minimal' || layout === 'messenger') && !isOrderEditorRoute && (
+              <IconCircleButton
+                size="sm"
+                className="lg:hidden"
+                onClick={() => setProfileSheetOpen(true)}
+                title="Розділи"
+                aria-label="Розділи"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </IconCircleButton>
+            )}
             {/* Mobile Quick Search Circle */}
             {!hiddenBlocks.has('top_search') && (
               <IconCircleButton
@@ -642,6 +682,24 @@ export const AppShell: React.FC = () => {
           </div>
         </header>
 
+        {layout === 'minimal' && !isOrderEditorRoute && (
+          <nav aria-label="Розділи" className="minimal-navigation hidden lg:flex items-center gap-1 px-5 py-2 border-b border-slate-200 dark:border-white/10 overflow-x-auto">
+            {orderedNav.map(({ id, path }) => (
+              <NavLink key={id} to={path} className={({ isActive }) => cn(
+                'px-2.5 py-2 rounded-md whitespace-nowrap text-xs font-semibold',
+                isActive ? 'accent-soft-bg accent-text' : 'hover:bg-[var(--accent-soft)]',
+              )}>
+                {t(`nav.${id}`)}
+              </NavLink>
+            ))}
+            {can(PERMISSIONS.ORDERS_CREATE) && (
+              <Button className="ml-auto shrink-0" size="sm" onClick={() => navigate('/orders/new')}>
+                <Plus className="w-4 h-4" /> {t('app.newOrder')}
+              </Button>
+            )}
+          </nav>
+        )}
+
         {/* Main Page Content */}
         <main
           className={cn(
@@ -654,30 +712,14 @@ export const AppShell: React.FC = () => {
       </div>
 
       {/* Telegram Liquid Glass Floating Pill Dock (Photo 2 — visible on Mobile, Tablet & Desktop!) */}
-      {!isOrderEditorRoute && (
+      {useDock && !isOrderEditorRoute && (
         <nav
           className={cn(
             'fixed bottom-3.5 inset-x-3 z-30 flex justify-center pointer-events-none transition-all duration-200',
-            collapsed ? 'lg:left-[102px]' : 'lg:left-[282px]',
+            layout === 'workspace' && (collapsed ? 'lg:left-[102px]' : 'lg:left-[282px]'),
           )}
         >
-          <div className="pointer-events-auto w-full max-w-[460px] h-[68px] px-2 rounded-full liquid-glass-dock flex items-center justify-around gap-1">
-            <NavLink
-              to="/"
-              end
-              className={({ isActive }) =>
-                cn(
-                  'relative flex flex-col items-center justify-center gap-0.5 flex-1 h-[54px] px-2 rounded-full text-[10px] font-semibold transition-all duration-200',
-                  isActive
-                    ? 'liquid-glass-active-lens accent-text font-extrabold'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white',
-                )
-              }
-            >
-              <BarChart3 className="w-5 h-5" />
-              <span>Дашборд</span>
-            </NavLink>
-
+          <div className="shell-dock pointer-events-auto w-full max-w-[460px] h-[68px] px-2 rounded-full liquid-glass-dock flex items-center justify-around gap-1">
             <NavLink
               to="/orders"
               className={({ isActive }) =>
@@ -697,7 +739,7 @@ export const AppShell: React.FC = () => {
                   </span>
                 )}
               </div>
-              <span>Наряды</span>
+              <span>{t('nav.orders')}</span>
             </NavLink>
 
             {can(PERMISSIONS.ORDERS_CREATE) && (
@@ -709,12 +751,12 @@ export const AppShell: React.FC = () => {
                 <span className="w-8 h-8 rounded-full btn-primary-themed flex items-center justify-center shadow-md">
                   <Plus className="w-4.5 h-4.5" />
                 </span>
-                <span>Новый</span>
+                <span>Новий</span>
               </button>
             )}
 
             <NavLink
-              to="/employees"
+              to="/doctors"
               className={({ isActive }) =>
                 cn(
                   'relative flex flex-col items-center justify-center gap-0.5 flex-1 h-[54px] px-2 rounded-full text-[10px] font-semibold transition-all duration-200',
@@ -724,8 +766,8 @@ export const AppShell: React.FC = () => {
                 )
               }
             >
-              <Users className="w-5 h-5" />
-              <span>Техники</span>
+              <Stethoscope className="w-5 h-5" />
+              <span>{t('nav.doctors')}</span>
             </NavLink>
 
             <button

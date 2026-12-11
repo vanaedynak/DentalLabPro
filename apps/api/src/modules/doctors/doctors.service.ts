@@ -37,7 +37,7 @@ export class DoctorsService {
         payments: {
           select: { amount: true, kind: true },
         },
-        _count: { select: { priceOverrides: true, patients: { where: { deletedAt: null } } } },
+        _count: { select: { priceOverrides: true } },
       },
       orderBy: { fullName: 'asc' },
     });
@@ -68,7 +68,6 @@ export class DoctorsService {
         isActive: d.isActive,
         portalAccount: d.user,
         ordersCount: d.orders.length,
-        patientsCount: d._count.patients,
         totalOrdersAmount,
         totalPaid,
         debt,
@@ -108,7 +107,7 @@ export class DoctorsService {
         },
       },
     });
-    if (!doctor) throw new NotFoundException('Doctor not found');
+    if (!doctor) throw new NotFoundException('Лікаря не знайдено');
 
     const activeOrders = doctor.orders.filter((o) => !o.status.isCancelled);
     const totalOrdersAmount = round2(
@@ -163,7 +162,7 @@ export class DoctorsService {
   }
 
   async create(auth: AuthContext, body: any) {
-    if (!body.fullName?.trim()) throw new BadRequestException('Doctor full name is required');
+    if (!body.fullName?.trim()) throw new BadRequestException('Вкажіть ПІБ лікаря');
     const created = await this.prisma.doctor.create({
       data: {
         id: newId(),
@@ -202,7 +201,7 @@ export class DoctorsService {
     const existing = await this.prisma.doctor.findFirst({
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
     });
-    if (!existing) throw new NotFoundException('Doctor not found');
+    if (!existing) throw new NotFoundException('Лікаря не знайдено');
     const updated = await this.prisma.doctor.update({
       where: { id },
       data: {
@@ -237,7 +236,7 @@ export class DoctorsService {
     const existing = await this.prisma.doctor.findFirst({
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
     });
-    if (!existing) throw new NotFoundException('Doctor not found');
+    if (!existing) throw new NotFoundException('Лікаря не знайдено');
     await this.prisma.doctor.update({
       where: { id },
       data: { deletedAt: new Date(), isActive: false },
@@ -253,13 +252,13 @@ export class DoctorsService {
     const doctor = await this.prisma.doctor.findFirst({
       where: { id: doctorId, laboratoryId: auth.laboratoryId, deletedAt: null },
     });
-    if (!doctor) throw new NotFoundException('Doctor not found');
+    if (!doctor) throw new NotFoundException('Лікаря не знайдено');
     if (doctor.userId) throw new ConflictException('У цього лікаря вже є акаунт порталу');
 
     const doctorRole = await this.prisma.role.findFirst({
       where: { laboratoryId: auth.laboratoryId, code: 'DOCTOR' },
     });
-    if (!doctorRole) throw new BadRequestException('Doctor role not configured');
+    if (!doctorRole) throw new BadRequestException('Налаштуйте роль лікаря');
 
     const userId = newId();
     await this.prisma.$transaction(async (tx) => {

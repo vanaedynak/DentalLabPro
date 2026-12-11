@@ -24,7 +24,7 @@ export class RbacService {
   }
 
   async createRole(auth: AuthContext, body: { name: string; code?: string; description?: string; permissions: string[] }) {
-    if (!body.name?.trim()) throw new BadRequestException('Role name is required');
+    if (!body.name?.trim()) throw new BadRequestException('Вкажіть назву ролі');
     const code = (body.code || body.name.toUpperCase().replace(/[^A-Z0-9]+/g, '_')).slice(0, 32) || `CUSTOM_${Date.now()}`;
     const validPerms = (body.permissions || []).filter((p) => (ALL_PERMISSIONS as string[]).includes(p));
 
@@ -55,7 +55,7 @@ export class RbacService {
 
   async updateRole(auth: AuthContext, id: string, body: { name?: string; description?: string; permissions?: string[] }) {
     const role = await this.prisma.role.findFirst({ where: { id, laboratoryId: auth.laboratoryId } });
-    if (!role) throw new NotFoundException('Role not found');
+    if (!role) throw new NotFoundException('Роль не знайдено');
     if (role.code === 'OWNER' && body.permissions) {
       throw new ForbiddenException('Неможливо обмежити права системної ролі Власника');
     }
@@ -90,7 +90,7 @@ export class RbacService {
       where: { id, laboratoryId: auth.laboratoryId },
       include: { _count: { select: { members: true } } },
     });
-    if (!role) throw new NotFoundException('Role not found');
+    if (!role) throw new NotFoundException('Роль не знайдено');
     if (role.isSystem) throw new ForbiddenException('Системну роль не можна видалити');
     if (role._count.members > 0) {
       throw new BadRequestException('Спочатку переведіть співробітників з цієї ролі на іншу');

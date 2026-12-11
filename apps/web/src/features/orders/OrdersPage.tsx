@@ -26,7 +26,7 @@ import {
 import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest, buildDownloadUrl } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
-import { cn, formatDate, formatMoney } from '@/lib/format';
+import { cn, formatDate, formatMoney, localizeDentalLabel } from '@/lib/format';
 import {
   Badge,
   Button,
@@ -51,7 +51,6 @@ const ALL_COLUMNS = [
   { key: 'issuedDate', label: 'Видача' },
   { key: 'dueDate', label: 'Дедлайн' },
   { key: 'doctorPrice', label: 'Оплата техн.' },
-  { key: 'payment', label: 'Оплата' },
 ];
 
 function formatDueBadge(dueDateStr: string, isDone: boolean) {
@@ -81,7 +80,7 @@ export const OrdersPage: React.FC = () => {
 
   // Default to the gorgeous DentBridge Card view (grouped by doctor)!
   const [viewMode, setViewMode] = useState<'cards' | 'table' | 'kanban'>('cards');
-  const [quickTab, setQuickTab] = useState<'all' | 'in_progress' | 'debt'>('all');
+  const [quickTab, setQuickTab] = useState<'all' | 'in_progress' | 'ready'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -168,14 +167,12 @@ export const OrdersPage: React.FC = () => {
     queryFn: () => apiRequest('/search/filters?module=orders'),
   });
 
-  // Compute DentBridge tab buckets (All / In Progress / Debt)
+  // Compute DentBridge tab buckets (All / In Progress / Completed)
   const counts = useMemo(() => {
     const list = orders as any[];
     const inProgress = list.filter((o) => !o.status?.isFinal && !o.status?.isCancelled);
-    const debt = list.filter(
-      (o) => !o.status?.isCancelled && (o.paymentStatus === 'unpaid' || o.paymentStatus === 'partial'),
-    );
-    return { all: list.length, inProgress: inProgress.length, debt: debt.length };
+    const ready = list.filter((o) => o.status?.isFinal && !o.status?.isCancelled);
+    return { all: list.length, inProgress: inProgress.length, ready: ready.length };
   }, [orders]);
 
   const displayedOrders = useMemo(() => {
@@ -183,10 +180,8 @@ export const OrdersPage: React.FC = () => {
     if (quickTab === 'in_progress') {
       return list.filter((o) => !o.status?.isFinal && !o.status?.isCancelled);
     }
-    if (quickTab === 'debt') {
-      return list.filter(
-        (o) => !o.status?.isCancelled && (o.paymentStatus === 'unpaid' || o.paymentStatus === 'partial'),
-      );
+    if (quickTab === 'ready') {
+      return list.filter((o) => o.status?.isFinal && !o.status?.isCancelled);
     }
     return list;
   }, [orders, quickTab]);
@@ -353,7 +348,7 @@ export const OrdersPage: React.FC = () => {
         </div>
       </div>
 
-      {/* DentBridge Segmented Pill Tabs: Всі | В роботі | Борг */}
+      {/* DentBridge Segmented Pill Tabs: Усі | У роботі | Завершені */}
       <SegmentedControl
         className="w-full sm:w-auto sm:min-w-[360px]"
         value={quickTab}
@@ -361,7 +356,7 @@ export const OrdersPage: React.FC = () => {
         options={[
           { id: 'all', label: 'Всі', count: counts.all },
           { id: 'in_progress', label: 'В роботі', count: counts.inProgress },
-          { id: 'debt', label: 'Борг', count: counts.debt > 0 ? counts.debt : undefined },
+          { id: 'ready', label: 'Завершені', count: counts.ready || undefined },
         ]}
       />
 
@@ -415,7 +410,7 @@ export const OrdersPage: React.FC = () => {
                   <Columns3 className="w-3.5 h-3.5" /> Колонки
                 </Button>
               )}
-              {can(PERMISSIONS.FINANCE_EXPORT) && (
+              {can(PERMISSIONS.ORDERS_EXPORT) && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -677,7 +672,7 @@ export const OrdersPage: React.FC = () => {
                                     className="flex items-baseline justify-between gap-2 text-xs sm:text-sm"
                                   >
                                     <span className="opacity-90 truncate">
-                                      {it.titleSnapshot}
+                                      {localizeDentalLabel(it.titleSnapshot || '')}
                                       {it.toothCodes?.length > 0 && (
                                         <span className="opacity-65 font-mono-num text-[11px]">
                                           {' '}
@@ -695,7 +690,7 @@ export const OrdersPage: React.FC = () => {
                               })}
                               {(o.items?.length || 0) > 3 && (
                                 <div className="text-[11px] opacity-65">
-                                  + ещё {o.items.length - 3} констр.
+                                  ще {o.items.length - 3} констр.
                                 </div>
                               )}
                             </div>
@@ -785,21 +780,12 @@ export const OrdersPage: React.FC = () => {
                   {visibleCols.includes('doctorPrice') && (
                     <th className="table-cell-density text-right font-semibold">Сума</th>
                   )}
-                  {visibleCols.includes('payment') && (
-                    <th className="table-cell-density text-center font-semibold">Оплата</th>
-                  )}
                   {can(PERMISSIONS.ORDERS_EDIT) && <th className="table-cell-density w-10" />}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {displayedOrders.map((o) => {
                   const isOverdue = !o.status.isFinal && !o.status.isCancelled && new Date(o.dueDate) < now;
-                  const payColors: Record<string, string> = {
-                    paid: '#10B981',
-                    partial: '#F59E0B',
-                    unpaid: '#EF4444',
-                    overpaid: '#6366F1',
-                  };
                   return (
                     <tr
                       key={o.id}
@@ -906,13 +892,6 @@ export const OrdersPage: React.FC = () => {
                                 .map((it: any) => formatMoney(it.manualTechPay, o.currency || currency))
                                 .join(' · ')
                             : '—'}
-                        </td>
-                      )}
-                      {visibleCols.includes('payment') && (
-                        <td className="table-cell-density text-center">
-                          <Badge color={payColors[o.paymentStatus] || '#64748B'}>
-                            {t(`orders.paymentStatuses.${o.paymentStatus}`)}
-                          </Badge>
                         </td>
                       )}
                       {can(PERMISSIONS.ORDERS_EDIT) && (

@@ -7,11 +7,12 @@
   --primary-soft: rgba(30, 58, 95, 0.11);
   --accent: #2AABEE;
   --accent-fg: #FFFFFF;
-  --accent-soft: rgba(42, 171, 238, 0.14);
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
   --btn-bg: #2AABEE;
   --btn-fg: #FFFFFF;
   --app-bg: #EAF2FA;
   --card-bg: #FFFFFF;
+  --control-bg: #F7FAFE;
   --sidebar-bg: #F5F9FD;
   --font-scale: 1;
   --radius-card: 22px;
@@ -51,21 +52,20 @@ body {
 }
 
 /* Soft luminous Telegram Liquid Glass ambient backdrop */
-html[data-liquid-glass="true"] body,
-body {
+html[data-liquid-glass="true"] body {
   background-image:
-    radial-gradient(circle at 12% 10%, rgba(42, 171, 238, 0.14), transparent 42%),
-    radial-gradient(circle at 88% 18%, rgba(99, 102, 241, 0.11), transparent 40%),
-    radial-gradient(circle at 50% 92%, rgba(16, 185, 129, 0.08), transparent 45%);
+    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 42%),
+    radial-gradient(circle at 88% 18%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 40%),
+    radial-gradient(circle at 50% 92%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 45%);
   background-attachment: fixed;
 }
 
-.dark body {
-  color: #F8FAFC;
+.dark body { color: #F8FAFC; }
+html.dark[data-liquid-glass="true"] body {
   background-image:
-    radial-gradient(circle at 14% 8%, rgba(42, 171, 238, 0.16), transparent 42%),
-    radial-gradient(circle at 86% 14%, rgba(99, 102, 241, 0.14), transparent 42%),
-    radial-gradient(circle at 50% 94%, rgba(14, 165, 233, 0.10), transparent 44%);
+    radial-gradient(circle at 14% 8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 42%),
+    radial-gradient(circle at 86% 14%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 42%),
+    radial-gradient(circle at 50% 94%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 44%);
 }
 
 .font-display {
@@ -198,7 +198,7 @@ body {
     circle at 30% 18%,
     rgba(56, 189, 248, 0.32) 0%,
     rgba(255, 255, 255, 0.14) 68%,
-    rgba(42, 171, 238, 0.16) 100%
+    color-mix(in srgb, var(--accent) 16%, transparent) 100%
   );
   border: 1px solid rgba(255, 255, 255, 0.26);
   box-shadow:
@@ -386,4 +386,64 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+
+/* Layout and color preferences share the same page content. */
+.liquid-glass-header,
+.liquid-glass-dock,
+.liquid-glass-modal,
+.dark .liquid-glass-header,
+.dark .liquid-glass-dock,
+.dark .liquid-glass-modal {
+  background: color-mix(in srgb, var(--card-bg) 92%, transparent);
+}
+
+:is(input, select, textarea):is([class*="bg-white"], [class*="bg-slate-"], [class*="bg-transparent"]):not([type="color"], [type="checkbox"], [type="radio"]) {
+  background-color: var(--control-bg);
+}
+
+.messenger-navigation,
+.minimal-navigation {
+  background: var(--card-bg);
+}
+
+:is([data-layout="minimal"], [data-layout="messenger"], [data-layout="navigation-bar"]) .shell-header {
+  position: relative;
+  top: 0;
+  margin: 0;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  box-shadow: none;
+}
+
+[data-layout="minimal"] .surface-card,
+[data-liquid-glass="false"] :is(.surface-card, .surface-sidebar, .liquid-glass-header, .liquid-glass-dock, .liquid-glass-modal) {
+  background: var(--card-bg);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+[data-layout="navigation-bar"] nav:has(> .shell-dock) {
+  inset-inline: 0;
+  bottom: 0;
+}
+
+[data-layout="navigation-bar"] .shell-dock {
+  max-width: none;
+  height: calc(4.25rem + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+.quick-tooth-surface [data-quick-tooth] {
+  touch-action: none;
+  user-select: none;
+}
+
+@media (max-width: 46rem) {
+  .quick-tooth-surface .quick-compact-chart { min-width: 0; }
+  .quick-tooth-surface .quick-compact-chart > .grid { grid-template-columns: minmax(0, 1fr); }
+  .quick-tooth-surface .quick-compact-chart > .grid > :nth-child(2) { display: none; }
 }

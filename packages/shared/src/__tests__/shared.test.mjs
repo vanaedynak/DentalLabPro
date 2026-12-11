@@ -131,6 +131,6 @@ describe('RBAC Permission Resolution', () => {
     });
     assert.equal(perms.has(PERMISSIONS.ORDERS_CREATE), true);
     assert.equal(perms.has(PERMISSIONS.DOCUMENTS_PRINT), false);
-    assert.equal(perms.has(PERMISSIONS.FINANCE_VIEW), false);
+    assert.equal(perms.has(PERMISSIONS.ORDERS_EXPORT), false);
   });
 });

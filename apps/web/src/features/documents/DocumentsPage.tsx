@@ -92,7 +92,7 @@ export const DocumentsPage: React.FC = () => {
           Документи, друк PDF та експорт Excel
         </h1>
         <p className="text-xs text-slate-500 mt-0.5">
-          Швидкий друк нарядів, розрахункових листів техніків, фінансових звітів та конструктор власних шаблонів
+          Друк нарядів, розрахункові листи техніків, експорт і шаблони
         </p>
       </div>
 
@@ -147,37 +147,19 @@ export const DocumentsPage: React.FC = () => {
           </Button>
         </Card>
 
-        <Card className="space-y-3">
+        {can(PERMISSIONS.ORDERS_EXPORT) && <Card className="space-y-3">
           <div className="flex items-center gap-2 font-bold text-sm">
-            <FileSpreadsheet className="w-4.5 h-4.5 text-emerald-600" /> Фінансові звіти та Excel
+            <FileSpreadsheet className="w-4.5 h-4.5 text-emerald-600" /> Експорт нарядів (Excel)
           </div>
-          <div className="space-y-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-full"
-              onClick={() => window.open(buildDownloadUrl('/documents/finance/pdf'), '_blank')}
-            >
-              <Printer className="w-4 h-4" /> Фінансовий звіт (PDF)
-            </Button>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => window.open(buildDownloadUrl('/documents/orders/excel'), '_blank')}
-              >
-                <Download className="w-3.5 h-3.5" /> Наряди .xlsx
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => window.open(buildDownloadUrl('/documents/finance/excel'), '_blank')}
-              >
-                <Download className="w-3.5 h-3.5" /> Фінанси .xlsx
-              </Button>
-            </div>
-          </div>
-        </Card>
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-full"
+            onClick={() => window.open(buildDownloadUrl('/documents/orders/excel'), '_blank')}
+          >
+            <Download className="w-3.5 h-3.5" /> Наряди .xlsx
+          </Button>
+        </Card>}
       </div>
 
       {/* Print Template Designer */}

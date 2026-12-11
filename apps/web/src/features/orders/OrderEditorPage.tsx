@@ -21,6 +21,12 @@ import {
 import {
   BRIDGE_COLOR_PALETTE,
   DEFAULT_BRIDGE_ROLES,
+  DENTURE_WORKS,
+  isDentureWorkType,
+  type DentureWorkType,
+  type ToothWorkOption,
+  type ConstructionTypeOption,
+  type BridgeRoleOption,
   DEFAULT_CONSTRUCTION_TYPES,
   DEFAULT_TOOTH_WORK_OPTIONS,
   PERMISSIONS,
@@ -33,13 +39,14 @@ import {
 } from '@dentallab/shared';
 import { apiRequest } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
-import { cn, formatMoney, toInputDate } from '@/lib/format';
+import { cn, formatMoney, localizeDentalLabel, localizeDentalOptions, toInputDate } from '@/lib/format';
 import {
   Badge,
   Button,
   CollapsibleSection,
   GroupedSection,
   IconCircleButton,
+  Input,
   SearchableSelect,
   SegmentedControl,
   Select,
@@ -56,7 +63,9 @@ import {
   type ToothWorkModalSavePayload,
 } from '@/features/tooth-chart/ToothWorkModal';
 import { PhotoManager, type MediaItem } from '@/components/ui/PhotoManager';
-import { PatientFormModal } from '@/components/forms/PatientFormModal';
+import { QuickWorkPicker, ToothBrushSurface, type QuickBrush } from '@/features/tooth-chart/QuickToothAssignment';
+import { OrderToothSummary } from '@/features/tooth-chart/OrderToothSummary';
+import { DentureIllustration } from '@/features/tooth-chart/DentureIllustration';
 import { DoctorFormModal } from '@/components/forms/DoctorFormModal';
 import { EmployeeFormModal } from '@/components/forms/EmployeeFormModal';
 import { toast } from 'sonner';
@@ -107,10 +116,10 @@ function hydrateConstructionsFromOrder(order: any): ConstructionDraft[] {
         ? meta.teeth.map((t: any) => ({
             toothCode: String(t.toothCode),
             workTypeId: t.workTypeId || 'custom',
-            workTypeName: t.workTypeName || it.titleSnapshot || 'Конструкция',
-            shortLabel: t.shortLabel || (t.workTypeName || it.titleSnapshot || '').slice(0, 8),
+            workTypeName: localizeDentalLabel(t.workTypeName || it.titleSnapshot || 'Конструкція'),
+            shortLabel: localizeDentalLabel(t.shortLabel || t.workTypeName || it.titleSnapshot || '').slice(0, 8),
             role: t.role || '',
-            roleName: t.roleName || '',
+            roleName: localizeDentalLabel(t.roleName || ''),
             color: t.color || meta.color,
             note: t.note || '',
           }))
@@ -120,14 +129,14 @@ function hydrateConstructionsFromOrder(order: any): ConstructionDraft[] {
             return {
               toothCode: code,
               workTypeId: 'legacy',
-              workTypeName: it.titleSnapshot || 'Конструкция',
-              shortLabel: (it.titleSnapshot || '').slice(0, 8),
+              workTypeName: localizeDentalLabel(it.titleSnapshot || 'Конструкція'),
+              shortLabel: localizeDentalLabel(it.titleSnapshot || '').slice(0, 8),
               role,
               roleName:
                 role === 'abutment'
-                  ? 'Опорный зуб'
+                  ? 'Опорний зуб'
                   : role === 'pontic'
-                    ? 'Промежуточный зуб (понтик)'
+                    ? 'Проміжний зуб (понтик)'
                     : '',
               color: ann?.colorHex || it.workItem?.defaultColor || QUICK_GROUP_COLORS[idx % QUICK_GROUP_COLORS.length],
               note: ann?.comment || '',
@@ -140,11 +149,11 @@ function hydrateConstructionsFromOrder(order: any): ConstructionDraft[] {
 
     return {
       groupId: meta.groupId || it.id || `grp-${idx}-${Date.now()}`,
-      groupName: meta.groupName || it.titleSnapshot || (isBridge ? `Мост №${idx + 1}` : 'Конструкция'),
+      groupName: localizeDentalLabel(meta.groupName || it.titleSnapshot || (isBridge ? `Міст №${idx + 1}` : 'Конструкція')),
       constructionType: meta.constructionType || (isBridge ? 'bridge' : 'single'),
       constructionTypeName:
-        meta.constructionTypeName ||
-        (isBridge ? 'Мостовидная конструкция' : 'Одиночная коронка'),
+        localizeDentalLabel(meta.constructionTypeName ||
+          (isBridge ? 'Мостоподібна конструкція' : 'Одиночна коронка')),
       bridgeNumber: meta.bridgeNumber ?? (isBridge ? idx + 1 : null),
       color:
         meta.color ||
@@ -174,7 +183,7 @@ export const OrderEditorPage: React.FC = () => {
   const constructionsRef = useRef<HTMLDivElement>(null);
 
   // Queries
-  const { data: editingOrder } = useQuery({
+  const { data: editingOrder, isError: orderLoadFailed } = useQuery({
     queryKey: ['order', editingId],
     queryFn: () => apiRequest(`/orders/${editingId}`),
     enabled: isEditing,
@@ -190,11 +199,6 @@ export const OrderEditorPage: React.FC = () => {
     queryFn: () => apiRequest('/doctors'),
   });
 
-  const { data: patients = [] } = useQuery({
-    queryKey: ['patients'],
-    queryFn: () => apiRequest('/patients'),
-  });
-
   const { data: employees = [] } = useQuery({
     queryKey: ['employees'],
     queryFn: () => apiRequest('/employees'),
@@ -207,33 +211,34 @@ export const OrderEditorPage: React.FC = () => {
 
   // Owner-configurable options from laboratory settings (with full defaults)
   const labConfig = settingsData?.config || activeLaboratory?.settings || {};
-  const workOptions = useMemo(
+  const workOptions = useMemo<ToothWorkOption[]>(
     () =>
       Array.isArray(labConfig.toothWorkOptions) && labConfig.toothWorkOptions.length > 0
-        ? labConfig.toothWorkOptions
+        ? localizeDentalOptions<ToothWorkOption>(labConfig.toothWorkOptions)
         : DEFAULT_TOOTH_WORK_OPTIONS,
     [labConfig.toothWorkOptions],
   );
-  const constructionTypes = useMemo(
+  const constructionTypes = useMemo<ConstructionTypeOption[]>(
     () =>
       Array.isArray(labConfig.constructionTypes) && labConfig.constructionTypes.length > 0
-        ? labConfig.constructionTypes
+        ? localizeDentalOptions<ConstructionTypeOption>(labConfig.constructionTypes)
         : DEFAULT_CONSTRUCTION_TYPES,
     [labConfig.constructionTypes],
   );
-  const bridgeRoles = useMemo(
+  const bridgeRoles = useMemo<BridgeRoleOption[]>(
     () =>
       Array.isArray(labConfig.bridgeRoles) && labConfig.bridgeRoles.length > 0
-        ? labConfig.bridgeRoles
+        ? localizeDentalOptions<BridgeRoleOption>(labConfig.bridgeRoles)
         : DEFAULT_BRIDGE_ROLES,
     [labConfig.bridgeRoles],
   );
 
   // Core Order Fields
   const [doctorId, setDoctorId] = useState(searchParams.get('doctorId') || '');
-  const [patientId, setPatientId] = useState(searchParams.get('patientId') || '');
-  const [patientName, setPatientName] = useState('');
-  const [patientAge, setPatientAge] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [nameChanged, setNameChanged] = useState(false);
+  const patientName = [lastName.trim(), firstName.trim()].filter(Boolean).join(' ');
   const [toothShade, setToothShade] = useState('A2');
   const [technicianId, setTechnicianId] = useState('');
   const [statusId, setStatusId] = useState('');
@@ -244,6 +249,9 @@ export const OrderEditorPage: React.FC = () => {
 
   // Constructions & Per-Tooth Assignments
   const [constructions, setConstructions] = useState<ConstructionDraft[]>([]);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickPickerOpen, setQuickPickerOpen] = useState(false);
+  const [quickBrush, setQuickBrush] = useState<QuickBrush | null>(null);
   const [activeToothModal, setActiveToothModal] = useState<string | null>(null);
   const [highlightedGroupId, setHighlightedGroupId] = useState<string | null>(null);
   const [editingGroupNameId, setEditingGroupNameId] = useState<string | null>(null);
@@ -254,10 +262,6 @@ export const OrderEditorPage: React.FC = () => {
 
   // Photos & Quick-create modals
   const [draftPhotos, setDraftPhotos] = useState<MediaItem[]>([]);
-  const [patientModal, setPatientModal] = useState<{ open: boolean; initialName: string }>({
-    open: false,
-    initialName: '',
-  });
   const [doctorModal, setDoctorModal] = useState<{ open: boolean; initialName: string }>({
     open: false,
     initialName: '',
@@ -272,11 +276,11 @@ export const OrderEditorPage: React.FC = () => {
 
   // Hydrate when editing or from query params
   useEffect(() => {
-    if (isEditing && editingOrder) {
+    if (isEditing && editingOrder && !initialized) {
       setDoctorId(editingOrder.doctorId || '');
-      setPatientId(editingOrder.patientId || '');
-      setPatientName(editingOrder.patientName || '');
-      setPatientAge(editingOrder.patientAge != null ? String(editingOrder.patientAge) : '');
+      const [legacyLast = '', ...legacyFirst] = (editingOrder.patientName || '').trim().split(/\s+/);
+      setFirstName(editingOrder.patientFirstName ?? legacyFirst.join(' '));
+      setLastName(editingOrder.patientLastName ?? legacyLast);
       setToothShade(editingOrder.toothShade || 'A2');
       setTechnicianId(editingOrder.technicianId || '');
       setStatusId(editingOrder.statusId || '');
@@ -290,17 +294,6 @@ export const OrderEditorPage: React.FC = () => {
       if (statuses.length > 0 && !statusId) {
         setStatusId(statuses.find((s: any) => s.isInitial)?.id || statuses[0]?.id || '');
       }
-      const qPatId = searchParams.get('patientId');
-      if (qPatId && patients.length > 0) {
-        const found = (patients as any[]).find((p) => p.id === qPatId);
-        if (found) {
-          setPatientId(found.id);
-          setPatientName(found.fullName);
-          if (found.age != null) setPatientAge(String(found.age));
-          if (found.defaultShade) setToothShade(found.defaultShade);
-          if (found.doctorId && !doctorId) setDoctorId(found.doctorId);
-        }
-      }
       const qDocId = searchParams.get('doctorId');
       if (qDocId) {
         setDoctorId(qDocId);
@@ -311,7 +304,7 @@ export const OrderEditorPage: React.FC = () => {
         setInitialized(true);
       }
     }
-  }, [isEditing, editingOrder, doctors.length, statuses.length, patients.length, initialized, searchParams]);
+  }, [isEditing, editingOrder, doctors.length, statuses.length, initialized, searchParams]);
 
   // Undo / Redo helpers
   const cloneConstructions = (list: ConstructionDraft[]): ConstructionDraft[] =>
@@ -332,7 +325,7 @@ export const OrderEditorPage: React.FC = () => {
     setUndoStack((u) => u.slice(0, -1));
     setConstructions(prev.constructions);
     setToothShade(prev.toothShade);
-    toast.info('Действие отменено');
+    toast.info('Дію скасовано');
   }, [undoStack, constructions, toothShade]);
 
   const handleRedo = useCallback(() => {
@@ -342,7 +335,7 @@ export const OrderEditorPage: React.FC = () => {
     setRedoStack((r) => r.slice(0, -1));
     setConstructions(next.constructions);
     setToothShade(next.toothShade);
-    toast.info('Действие повторено');
+    toast.info('Дію повторено');
   }, [redoStack, constructions, toothShade]);
 
   // Existing bridges in this order (multiple independent bridges supported!)
@@ -375,7 +368,7 @@ export const OrderEditorPage: React.FC = () => {
           ? `М${grp.bridgeNumber}`
           : undefined;
       for (const t of grp.teeth) {
-        const col = grp.color || t.color || '#16A34A';
+        const col = t.color || grp.color || '#16A34A';
         const roleShort =
           t.role === 'abutment'
             ? 'Оп'
@@ -440,7 +433,7 @@ export const OrderEditorPage: React.FC = () => {
           const remaining = grp.teeth.filter((t) => t.toothCode !== payload.toothCode);
           return { ...grp, teeth: remaining };
         })
-        .filter((grp) => grp.teeth.length > 0 || grp.constructionType === 'other');
+        .filter((grp) => grp.teeth.length > 0 || grp.constructionType === 'other' || isDentureWorkType(grp.constructionType));
 
       if (payload.constructionType === 'bridge') {
         if (payload.bridgeGroupId && payload.bridgeGroupId !== 'NEW_BRIDGE') {
@@ -467,7 +460,7 @@ export const OrderEditorPage: React.FC = () => {
         const bridgeNumber = usedNums.length > 0 ? Math.max(...usedNums) + 1 : 1;
         next.push({
           groupId: `bridge-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          groupName: `Мост №${bridgeNumber}`,
+          groupName: `Міст №${bridgeNumber}`,
           constructionType: 'bridge',
           constructionTypeName: payload.constructionTypeName,
           bridgeNumber,
@@ -499,7 +492,7 @@ export const OrderEditorPage: React.FC = () => {
     });
 
     setActiveToothModal(null);
-    toast.success(`Зуб ${payload.toothCode}: назначено «${payload.workTypeName}»`);
+    toast.success(`Зуб ${payload.toothCode}: призначено «${payload.workTypeName}»`);
   };
 
   // Completely clear a tooth assignment
@@ -511,23 +504,25 @@ export const OrderEditorPage: React.FC = () => {
           ...grp,
           teeth: grp.teeth.filter((t) => t.toothCode !== toothCode),
         }))
-        .filter((grp) => grp.teeth.length > 0 || grp.constructionType === 'other'),
+        .filter((grp) => grp.teeth.length > 0 || grp.constructionType === 'other' || isDentureWorkType(grp.constructionType)),
     );
-    toast.success(`Назначение зуба ${toothCode} очищено`);
+    toast.success(`Призначення зуба ${toothCode} видалено`);
   };
 
   // Add a non-tooth work manually (e.g. removable denture / splint / repair)
-  const handleAddStandaloneWork = () => {
+  const handleAddStandaloneWork = (type?: DentureWorkType) => {
     pushUndoSnapshot();
-    const color = QUICK_GROUP_COLORS[constructions.length % QUICK_GROUP_COLORS.length];
-    const newIdStr = `other-${Date.now()}`;
+    const denture = type ? DENTURE_WORKS[type] : null;
+    const color = denture?.color || QUICK_GROUP_COLORS[constructions.length % QUICK_GROUP_COLORS.length];
+    const name = denture?.name || 'Інша конструкція';
+    const newIdStr = `other-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     setConstructions((prev) => [
       ...prev,
       {
         groupId: newIdStr,
-        groupName: 'Другая конструкция',
-        constructionType: 'other',
-        constructionTypeName: 'Другая конструкция',
+        groupName: name,
+        constructionType: type || 'other',
+        constructionTypeName: name,
         bridgeNumber: null,
         color,
         teeth: [],
@@ -537,7 +532,92 @@ export const OrderEditorPage: React.FC = () => {
         notes: '',
       },
     ]);
-    setEditingGroupNameId(newIdStr);
+    if (!type) setEditingGroupNameId(newIdStr);
+    else {
+      setMobileTab('constructions');
+      toast.success(`Додано ${name.toLowerCase()}`);
+    }
+  };
+
+  const activeQuickBrush = quickOpen ? quickBrush : null;
+  const activeWorkOptions = workOptions.filter((option) => option.isActive !== false);
+
+  const applyQuickAssignment = (codes: string[], isTap: boolean) => {
+    const brush = activeQuickBrush;
+    if (!brush || codes.length === 0) return;
+    const target = new Set(codes);
+    const remove = brush === 'erase' ||
+      (isTap && assignmentByTooth.get(codes[0])?.tooth.workTypeId === brush.id);
+
+    const changed = codes.some((code) => {
+      const assignment = assignmentByTooth.get(code);
+      return remove ? Boolean(assignment) : assignment?.tooth.workTypeId !== brush.id;
+    });
+    if (!changed) return;
+
+    const makeEntry = (toothCode: string, existing?: ToothAssignmentEntry): ToothAssignmentEntry => {
+      if (brush === 'erase') throw new Error('Виберіть вид роботи');
+      const role = existing?.role || (brush.defaultRole === 'none' ? '' : brush.defaultRole) || '';
+      return {
+        ...existing,
+        toothCode,
+        workTypeId: brush.id,
+        workTypeName: brush.name,
+        shortLabel: brush.shortLabel,
+        color: brush.color,
+        role,
+        roleName: bridgeRoles.find((option) => option.code === role)?.name || '',
+      };
+    };
+
+    const next: ConstructionDraft[] = [];
+    for (const group of constructions) {
+      const teeth = group.teeth.flatMap((tooth) => {
+        if (!target.has(tooth.toothCode)) return [tooth];
+        if (remove) return [];
+        return [tooth.workTypeId === brush.id ? tooth : makeEntry(tooth.toothCode, tooth)];
+      });
+      if (teeth.length === 0 && group.teeth.length > 0) continue;
+      const renamed = !remove && group.constructionType !== 'bridge' && group.teeth.length === 1 &&
+        group.groupName === `${group.teeth[0].workTypeName} (зуб ${group.teeth[0].toothCode})`;
+      next.push({
+        ...group,
+        groupName: renamed ? `${teeth[0].workTypeName} (зуб ${teeth[0].toothCode})` : group.groupName,
+        color: renamed ? teeth[0].color || group.color : group.color,
+        teeth,
+      });
+    }
+
+    if (!remove) {
+      const fresh = codes.filter((code) => !assignmentByTooth.has(code)).map((code) => makeEntry(code));
+      const constructionType = brush.defaultConstructionType || 'single';
+      const isBridge = constructionType === 'bridge';
+      const bridgeNumber = isBridge ? Math.max(0, ...existingBridges.map((group) => group.bridgeNumber || 0)) + 1 : null;
+      const groups = isBridge && fresh.length ? [fresh] : fresh.map((tooth) => [tooth]);
+      for (const teeth of groups) {
+        next.push({
+          groupId: `quick-${teeth[0].toothCode}-${Date.now()}`,
+          groupName: bridgeNumber ? `Міст №${bridgeNumber}` : `${brush.name} (зуб ${teeth[0].toothCode})`,
+          constructionType,
+          constructionTypeName: constructionTypes.find((type) => type.code === constructionType)?.name || brush.name,
+          bridgeNumber,
+          color: brush.color,
+          teeth: sortTeeth(teeth),
+          manualTechPay: null,
+          manualTechPayText: '',
+          assignedTechnicianId: '',
+          notes: '',
+        });
+      }
+    }
+
+    pushUndoSnapshot();
+    setConstructions(next);
+  };
+
+  const closeQuickAssignment = () => {
+    setQuickOpen(false);
+    setQuickPickerOpen(false);
   };
 
   const updateGroup = (groupId: string, patch: Partial<ConstructionDraft>) => {
@@ -549,7 +629,7 @@ export const OrderEditorPage: React.FC = () => {
   const deleteGroup = (groupId: string) => {
     pushUndoSnapshot();
     setConstructions((prev) => prev.filter((g) => g.groupId !== groupId));
-    toast.success('Конструкцию удалено');
+    toast.success('Конструкцію видалено');
   };
 
   // Photos handlers
@@ -572,7 +652,7 @@ export const OrderEditorPage: React.FC = () => {
         });
       }
       queryClient.invalidateQueries({ queryKey: ['order', editingId] });
-      toast.success(`Добавлено файлов: ${files.length}`);
+      toast.success(`Додано файлів: ${files.length}`);
     } else {
       const next: MediaItem[] = files.map((f) => ({
         id: `draft-${Date.now()}-${Math.random()}`,
@@ -621,18 +701,7 @@ export const OrderEditorPage: React.FC = () => {
     if (editingId) {
       await apiRequest(`/orders/${editingId}/attachments/${item.id}`, { method: 'DELETE' });
       queryClient.invalidateQueries({ queryKey: ['order', editingId] });
-      toast.success('Файл удалён');
-    }
-  };
-
-  const handleSelectPatient = (id: string) => {
-    setPatientId(id);
-    const p = (patients as any[]).find((x) => x.id === id);
-    if (p) {
-      setPatientName(p.fullName);
-      if (p.age != null) setPatientAge(String(p.age));
-      if (p.defaultShade) setToothShade(p.defaultShade);
-      if (p.doctorId && !doctorId) setDoctorId(p.doctorId);
+      toast.success('Файл видалено');
     }
   };
 
@@ -642,21 +711,22 @@ export const OrderEditorPage: React.FC = () => {
   };
 
   const handleSubmit = useCallback(async () => {
-    const resolvedName = patientName.trim();
-    if (!resolvedName) {
-      toast.error('Укажите ФИО пациента');
+    const writeName = !isEditing || nameChanged;
+    const resolvedName = writeName ? patientName : editingOrder?.patientName;
+    if ((writeName && (!firstName.trim() || !lastName.trim())) || !resolvedName) {
+      toast.error('Вкажіть ім’я та прізвище');
       setMobileTab('details');
       detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (!doctorId && activeMembership?.roleCode !== 'DOCTOR') {
-      toast.error('Выберите врача');
+      toast.error('Виберіть лікаря');
       setMobileTab('details');
       detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (constructions.length === 0) {
-      toast.error('Нажмите на зубы на формуле и назначьте хотя бы одну конструкцию');
+      toast.error('Додайте до наряду щонайменше одну роботу');
       setMobileTab('formula');
       return;
     }
@@ -665,9 +735,7 @@ export const OrderEditorPage: React.FC = () => {
     try {
       const payload = {
         doctorId,
-        patientId: patientId || null,
-        patientName: resolvedName,
-        patientAge: patientAge !== '' ? Number(patientAge) : null,
+        ...(writeName ? { patientFirstName: firstName.trim(), patientLastName: lastName.trim() } : {}),
         toothShade,
         technicianId: technicianId || null,
         statusId: statusId || undefined,
@@ -684,7 +752,7 @@ export const OrderEditorPage: React.FC = () => {
               : null;
           return {
             workItemId: null,
-            titleSnapshot: grp.groupName.trim() || 'Конструкция',
+            titleSnapshot: grp.groupName.trim() || 'Конструкція',
             unit: grp.teeth.length > 0 ? 'tooth' : 'piece',
             quantity: grp.teeth.length > 0 ? grp.teeth.length : 1,
             toothCodes: grp.teeth.map((t) => t.toothCode),
@@ -693,7 +761,7 @@ export const OrderEditorPage: React.FC = () => {
             notes: grp.notes || null,
             metadata: {
               groupId: grp.groupId,
-              groupName: grp.groupName.trim() || 'Конструкция',
+              groupName: grp.groupName.trim() || 'Конструкція',
               constructionType: grp.constructionType,
               constructionTypeName: grp.constructionTypeName,
               bridgeNumber: grp.bridgeNumber ?? null,
@@ -726,12 +794,10 @@ export const OrderEditorPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['doctors'] });
       queryClient.invalidateQueries({ queryKey: ['doctor', doctorId] });
-      queryClient.invalidateQueries({ queryKey: ['patients'] });
       queryClient.invalidateQueries({ queryKey: ['employees'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
 
       if (isEditing) {
-        toast.success(`Наряд ${saved.orderNumber || ''} обновлён`);
+        toast.success(`Наряд ${saved.orderNumber || ''} оновлено`);
         navigate(`/orders?open=${saved.id}`);
       } else {
         const q = new URLSearchParams({
@@ -742,7 +808,7 @@ export const OrderEditorPage: React.FC = () => {
         navigate(`/orders?${q.toString()}`);
       }
     } catch (err: any) {
-      toast.error(err.message || 'Ошибка сохранения наряда');
+      toast.error(err.message || 'Не вдалося зберегти наряд');
     } finally {
       setSaving(false);
     }
@@ -751,8 +817,9 @@ export const OrderEditorPage: React.FC = () => {
     doctorId,
     activeMembership,
     constructions,
-    patientId,
-    patientAge,
+    firstName,
+    lastName,
+    nameChanged,
     toothShade,
     technicianId,
     statusId,
@@ -804,6 +871,15 @@ export const OrderEditorPage: React.FC = () => {
   const totalAssignedTeeth = assignmentByTooth.size;
   const activeModalAssignment = activeToothModal ? assignmentByTooth.get(activeToothModal) || null : null;
 
+  if (isEditing && !initialized) {
+    return (
+      <div className="surface-card p-5 space-y-3" role="status">
+        <p>{orderLoadFailed ? 'Не вдалося завантажити наряд' : 'Завантаження наряду…'}</p>
+        {orderLoadFailed && <Button onClick={() => navigate('/orders')}>До нарядів</Button>}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 pb-28">
       {/* ================================================================= */}
@@ -812,15 +888,15 @@ export const OrderEditorPage: React.FC = () => {
       <div className="sticky top-0 lg:top-16 z-20 -mx-3 px-3 py-2.5 sm:mx-0 sm:px-0 liquid-glass-header flex flex-col gap-2.5 rounded-b-3xl sm:rounded-3xl">
         <div className="flex items-center justify-between gap-2.5 sm:px-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <IconCircleButton size="sm" onClick={() => navigate('/orders')} title="Назад к нарядам">
+            <IconCircleButton size="sm" onClick={() => navigate('/orders')} title="До нарядів">
               <ChevronLeft className="w-5 h-5" />
             </IconCircleButton>
             <div className="min-w-0">
               <h1 className="font-display font-extrabold text-base sm:text-xl tracking-tight text-slate-900 dark:text-white truncate">
-                {isEditing ? `Наряд ${editingOrder?.orderNumber || ''}` : 'Новый наряд'}
+                {isEditing ? `Наряд ${editingOrder?.orderNumber || ''}` : 'Новий наряд'}
               </h1>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {patientName ? `Пациент: ${patientName}` : 'Нажмите на любой зуб на формуле, чтобы назначить работу'}
+                {patientName ? `Пацієнт: ${patientName}` : 'Виберіть зуб у формулі, щоб призначити роботу'}
               </div>
             </div>
           </div>
@@ -830,7 +906,7 @@ export const OrderEditorPage: React.FC = () => {
               type="button"
               onClick={handleUndo}
               disabled={undoStack.length === 0}
-              title="Отменить (Ctrl+Z)"
+              title="Скасувати дію (Ctrl+Z)"
               className="w-9 h-9 rounded-full surface-card border border-slate-200/80 dark:border-white/12 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:border-[var(--accent)] disabled:opacity-35 cursor-pointer transition"
             >
               <Undo2 className="w-4 h-4" />
@@ -839,7 +915,7 @@ export const OrderEditorPage: React.FC = () => {
               type="button"
               onClick={handleRedo}
               disabled={redoStack.length === 0}
-              title="Повторить (Ctrl+Y)"
+              title="Повторити дію (Ctrl+Y)"
               className="w-9 h-9 rounded-full surface-card border border-slate-200/80 dark:border-white/12 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:border-[var(--accent)] disabled:opacity-35 cursor-pointer transition"
             >
               <Redo2 className="w-4 h-4" />
@@ -853,14 +929,14 @@ export const OrderEditorPage: React.FC = () => {
               className="hidden sm:inline-flex"
             >
               <Check className="w-4 h-4" />
-              <span>{saving ? 'Сохранение...' : isEditing ? 'Сохранить изменения' : 'Сохранить наряд'}</span>
+              <span>{saving ? 'Збереження...' : isEditing ? 'Зберегти зміни' : 'Зберегти наряд'}</span>
             </Button>
             <IconCircleButton
               active
               size="sm"
               onClick={handleSubmit}
               disabled={saving}
-              title="Сохранить наряд"
+              title="Зберегти наряд"
               className="sm:hidden"
             >
               <Check className="w-4.5 h-4.5" />
@@ -876,7 +952,7 @@ export const OrderEditorPage: React.FC = () => {
             onChange={(v) => setMobileTab(v as MobileTab)}
             options={[
               { id: 'formula', label: 'Формула', count: totalAssignedTeeth || undefined },
-              { id: 'constructions', label: 'Конструкции', count: constructions.length || undefined },
+              { id: 'constructions', label: 'Роботи', count: constructions.length || undefined },
               { id: 'details', label: 'Детали' },
             ]}
           />
@@ -898,7 +974,7 @@ export const OrderEditorPage: React.FC = () => {
             <div className="xl:col-span-3 space-y-1">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Врач *
+                  Лікар *
                 </label>
                 {can(PERMISSIONS.DOCTORS_MANAGE) && (
                   <button
@@ -906,12 +982,12 @@ export const OrderEditorPage: React.FC = () => {
                     onClick={() => setDoctorModal({ open: true, initialName: '' })}
                     className="text-[11px] font-bold accent-text hover:underline cursor-pointer"
                   >
-                    + Новый
+                    + Додати
                   </button>
                 )}
               </div>
               <SearchableSelect
-                placeholder="Выбрать врача..."
+                placeholder="Вибрати лікаря..."
                 value={doctorId}
                 onChange={setDoctorId}
                 options={(doctors as any[]).map((d) => ({
@@ -924,56 +1000,40 @@ export const OrderEditorPage: React.FC = () => {
                     ? (q) => setDoctorModal({ open: true, initialName: q })
                     : undefined
                 }
-                createLabel="Добавить нового врача"
+                createLabel="Додати лікаря"
               />
             </div>
           )}
 
-          <div className="xl:col-span-4 space-y-1">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Пациент *
-              </label>
-              <button
-                type="button"
-                onClick={() => setPatientModal({ open: true, initialName: patientName })}
-                className="text-[11px] font-bold accent-text hover:underline cursor-pointer"
-              >
-                + Новый пациент
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <SearchableSelect
-                placeholder="Поиск в базе..."
-                value={patientId}
-                onChange={handleSelectPatient}
-                options={(patients as any[]).map((p) => ({
-                  id: p.id,
-                  label: p.fullName,
-                  sublabel: p.phone || (p.age ? `${p.age} лет` : undefined),
-                  meta: p.doctor?.fullName,
-                }))}
-                onCreateNew={(q) => setPatientModal({ open: true, initialName: q })}
-                createLabel="Добавить нового пациента"
-                allowEmpty
-                emptyLabel="Ввести имя вручную"
-              />
-              <input
-                value={patientName}
-                onChange={(e) => {
-                  setPatientName(e.target.value);
-                  if (patientId) setPatientId('');
-                }}
-                placeholder="ФИО пациента *"
-                className="w-full h-10.5 px-3.5 radius-control text-sm bg-white dark:bg-slate-950/90 border border-slate-200/90 dark:border-slate-700/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent)]"
-              />
-            </div>
+          <div className="xl:col-span-4 grid grid-cols-2 gap-2">
+            <Input
+              aria-label="Ім’я"
+              label="Ім’я"
+              required
+              autoComplete="off"
+              value={firstName}
+              onChange={(event) => {
+                setFirstName(event.target.value);
+                setNameChanged(true);
+              }}
+            />
+            <Input
+              aria-label="Прізвище"
+              label="Прізвище"
+              required
+              autoComplete="off"
+              value={lastName}
+              onChange={(event) => {
+                setLastName(event.target.value);
+                setNameChanged(true);
+              }}
+            />
           </div>
 
           <div className="xl:col-span-2 space-y-1">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Техник
+                Технік
               </label>
               {can(PERMISSIONS.EMPLOYEES_MANAGE) && (
                 <button
@@ -981,16 +1041,16 @@ export const OrderEditorPage: React.FC = () => {
                   onClick={() => setEmployeeModal({ open: true, initialName: '' })}
                   className="text-[11px] font-bold accent-text hover:underline cursor-pointer"
                 >
-                  + Новый
+                  + Додати
                 </button>
               )}
             </div>
             <SearchableSelect
-              placeholder="Не назначен"
+              placeholder="Не призначено"
               value={technicianId}
               onChange={setTechnicianId}
               allowEmpty
-              emptyLabel="Не назначен"
+              emptyLabel="Не призначено"
               options={technicians.map((e: any) => ({
                 id: e.id,
                 label: e.user.fullName,
@@ -1001,14 +1061,14 @@ export const OrderEditorPage: React.FC = () => {
                   ? (q) => setEmployeeModal({ open: true, initialName: q })
                   : undefined
               }
-              createLabel="Добавить нового техника"
+              createLabel="Додати техніка"
             />
           </div>
 
           <div className="xl:col-span-3 grid grid-cols-2 gap-2">
             <div className="space-y-1">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                <Calendar className="w-3 h-3" /> Дата приёма
+                <Calendar className="w-3 h-3" /> Дата прийняття
               </label>
               <input
                 type="date"
@@ -1033,7 +1093,7 @@ export const OrderEditorPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-400 mr-0.5">Срок:</span>
+            <span className="text-[11px] font-semibold text-slate-400 mr-0.5">Термін:</span>
             {[2, 3, 5, 7, 10].map((d) => (
               <button
                 key={d}
@@ -1056,18 +1116,9 @@ export const OrderEditorPage: React.FC = () => {
               )}
             >
               <Zap className="w-3.5 h-3.5" />
-              <span>{priority === 'urgent' ? 'Срочный ⚡' : 'Срочно?'}</span>
+              <span>{priority === 'urgent' ? 'Терміновий ⚡' : 'Терміново?'}</span>
             </button>
 
-            <input
-              type="number"
-              min={1}
-              max={120}
-              value={patientAge}
-              onChange={(e) => setPatientAge(e.target.value)}
-              placeholder="Возраст"
-              className="w-20 h-7.5 px-2.5 rounded-full text-xs bg-slate-100/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-center"
-            />
           </div>
         </div>
       </div>
@@ -1081,15 +1132,15 @@ export const OrderEditorPage: React.FC = () => {
         >
           <div className="min-w-0">
             <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-              {patientName || 'Указать пациента *'} ·{' '}
-              {(doctors as any[]).find((d) => d.id === doctorId)?.fullName || 'Выбрать врача'}
+              {patientName || 'Вказати ім’я та прізвище *'} ·{' '}
+              {(doctors as any[]).find((d) => d.id === doctorId)?.fullName || 'Вибрати лікаря'}
             </div>
             <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-              <span>Приём: {issuedDate}</span>
+              <span>Прийнято: {issuedDate}</span>
               <span className="text-rose-500 font-semibold">Дедлайн: {dueDate}</span>
             </div>
           </div>
-          <span className="text-xs font-bold accent-text shrink-0">Изменить</span>
+          <span className="text-xs font-bold accent-text shrink-0">Змінити</span>
         </button>
       )}
 
@@ -1102,7 +1153,8 @@ export const OrderEditorPage: React.FC = () => {
         {/* LEFT: Interactive 3-Variant Dental Formula */}
         <div
           className={cn(
-            'xl:col-span-7 space-y-4',
+            'min-w-0 space-y-4',
+            quickOpen ? 'xl:col-span-8' : 'xl:col-span-7',
             mobileTab !== 'formula' && 'hidden xl:block',
           )}
         >
@@ -1111,50 +1163,91 @@ export const OrderEditorPage: React.FC = () => {
               <div>
                 <h2 className="font-display font-extrabold text-base sm:text-lg text-slate-900 dark:text-white flex items-center gap-2">
                   <Sparkles className="w-4.5 h-4.5 accent-text" />
-                  Зубная формула
+                  Зубна формула
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Нажмите на конкретный зуб — откроется окно «Что будет изготовлено?»
-                </p>
+                {activeQuickBrush && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {activeQuickBrush === 'erase' ? 'Гумка' : activeQuickBrush.name} · Торкніться зуба або проведіть по формулі
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-2">
-                <Badge color="#2AABEE">Назначено зубов: {totalAssignedTeeth}</Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={quickOpen ? 'primary' : 'outline'}
+                  aria-expanded={quickOpen}
+                  onClick={() => {
+                    if (window.matchMedia('(min-width: 80rem)').matches) {
+                      if (quickOpen) closeQuickAssignment();
+                      else setQuickOpen(true);
+                    } else {
+                      setQuickOpen(true);
+                      setQuickPickerOpen(true);
+                    }
+                  }}
+                >
+                  <Zap className="w-4 h-4" /> Швидке призначення
+                </Button>
+                <Badge color="#2AABEE">Призначено зубів: {totalAssignedTeeth}</Badge>
                 {existingBridges.length > 0 && (
-                  <Badge color="#16A34A">Мостов: {existingBridges.length}</Badge>
+                  <Badge color="#16A34A">Мостів: {existingBridges.length}</Badge>
                 )}
               </div>
             </div>
 
-            <DentalChart
-              selectedTeeth={[]}
-              activeTooth={activeToothModal}
-              onToothClick={(code) => setActiveToothModal(code)}
-              annotations={derivedAnnotations}
-              workColorByTooth={workColorByTooth}
-              workLabelByTooth={workLabelByTooth}
-              toothVisuals={toothVisuals}
-              constructions={constructions}
-              onConstructionClick={(gid) => {
-                setHighlightedGroupId(gid);
-                setMobileTab('constructions');
-                setTimeout(() => {
-                  constructionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                }, 50);
-              }}
-            />
+            {quickOpen && (
+              <Button type="button" variant="ghost" size="sm" className="xl:hidden" onClick={closeQuickAssignment}>
+                <X className="w-4 h-4" /> Завершити швидке призначення
+              </Button>
+            )}
+            <div className={cn('grid gap-3 min-w-0', quickOpen && 'xl:grid-cols-[minmax(0,1fr)_10.5rem]')}>
+              <ToothBrushSurface enabled={Boolean(activeQuickBrush)} onAssign={applyQuickAssignment}>
+                {(preview) => (
+                  <DentalChart
+                    selectedTeeth={preview}
+                    activeTooth={activeToothModal}
+                    onToothClick={(code) => activeQuickBrush ? applyQuickAssignment([code], true) : setActiveToothModal(code)}
+                    annotations={derivedAnnotations}
+                    workColorByTooth={workColorByTooth}
+                    workLabelByTooth={workLabelByTooth}
+                    toothVisuals={toothVisuals}
+                    constructions={constructions}
+                    onConstructionClick={(gid) => {
+                      setHighlightedGroupId(gid);
+                      setMobileTab('constructions');
+                      setTimeout(() => {
+                        constructionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      }, 50);
+                    }}
+                  />
+                )}
+              </ToothBrushSurface>
+              {quickOpen && (
+                <QuickWorkPicker
+                  options={activeWorkOptions}
+                  brush={quickBrush}
+                  onChoose={setQuickBrush}
+                  onDenture={handleAddStandaloneWork}
+                  onClose={closeQuickAssignment}
+                  mobileOpen={quickPickerOpen}
+                  onMobileClose={() => setQuickPickerOpen(false)}
+                />
+              )}
+            </div>
           </div>
 
           {/* VITA Shade Picker */}
           <div className="surface-card border border-slate-200/70 dark:border-white/10 p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Оттенок зубов VITA
+                Відтінок зубів VITA
               </span>
               <span
                 className="px-2.5 py-0.5 rounded-lg text-xs font-extrabold text-slate-900 border border-black/10"
                 style={{ backgroundColor: VITA_SHADE_COLORS[toothShade] || '#F2D6A0' }}
               >
-                {toothShade || 'Не выбран'}
+                {toothShade || 'Не вибрано'}
               </span>
             </div>
             <VitaShadePicker value={toothShade} onChange={setToothShade} />
@@ -1165,32 +1258,45 @@ export const OrderEditorPage: React.FC = () => {
         <div
           ref={constructionsRef}
           className={cn(
-            'xl:col-span-5 space-y-4',
+            'min-w-0 space-y-4',
+            quickOpen ? 'xl:col-span-4' : 'xl:col-span-5',
             mobileTab !== 'constructions' && 'hidden xl:block',
           )}
         >
           <GroupedSection
-            title={`Конструкции и оплата технику (${constructions.length})`}
+            title={`Роботи й оплата техніку (${constructions.length})`}
             action={
-              <button
-                type="button"
-                onClick={handleAddStandaloneWork}
-                className="inline-flex items-center gap-1 text-xs font-bold accent-text hover:underline cursor-pointer"
+              <Select
+                aria-label="Додати роботу без зубів"
+                value=""
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value) handleAddStandaloneWork(isDentureWorkType(value) ? value : undefined);
+                }}
               >
-                <Plus className="w-3.5 h-3.5" /> Другая работа
-              </button>
+                <option value="">Додати роботу</option>
+                {Object.entries(DENTURE_WORKS).map(([type, work]) => (
+                  <option key={type} value={type}>{work.name}</option>
+                ))}
+                <option value="other">Інша робота</option>
+              </Select>
             }
           >
+            {totalAssignedTeeth > 0 && (
+              <div className="px-4 py-3 border-b border-slate-100 dark:border-white/10">
+                <OrderToothSummary assignments={toothVisuals} />
+              </div>
+            )}
             {constructions.length === 0 ? (
               <div className="p-7 text-center space-y-2.5">
                 <div className="w-12 h-12 rounded-2xl accent-soft-bg accent-text mx-auto flex items-center justify-center">
                   <Layers className="w-6 h-6" />
                 </div>
                 <div className="font-display font-bold text-sm text-slate-800 dark:text-white">
-                  Работы ещё не назначены
+                  Робіт ще немає
                 </div>
                 <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                  Нажмите на любой зуб на зубной формуле, чтобы выбрать конструкцию, объединить зубы в один или несколько мостов и указать оплату технику вручную.
+                  Виберіть зуб у формулі, щоб призначити роботу або додати його до моста.
                 </p>
               </div>
             ) : (
@@ -1230,7 +1336,7 @@ export const OrderEditorPage: React.FC = () => {
                               type="button"
                               onClick={() => setEditingGroupNameId(grp.groupId)}
                               className="font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate text-left inline-flex items-center gap-1.5 hover:accent-text cursor-pointer"
-                              title="Нажмите, чтобы переименовать конструкцию"
+                              title="Перейменувати конструкцію"
                             >
                               <span className="truncate">{grp.groupName}</span>
                               <Edit3 className="w-3 h-3 opacity-45 shrink-0" />
@@ -1238,7 +1344,7 @@ export const OrderEditorPage: React.FC = () => {
                           )}
                           {isBridge && (
                             <Badge color={grp.color} className="text-[10px]">
-                              <GitBranch className="w-2.5 h-2.5" /> Мост
+                              <GitBranch className="w-2.5 h-2.5" /> Міст
                             </Badge>
                           )}
                         </div>
@@ -1246,7 +1352,7 @@ export const OrderEditorPage: React.FC = () => {
                         <div className="flex items-center gap-1 shrink-0">
                           <label
                             className="w-6.5 h-6.5 rounded-full border border-slate-300 dark:border-white/20 overflow-hidden cursor-pointer flex items-center justify-center"
-                            title="Изменить цвет конструкции"
+                            title="Змінити колір конструкції"
                           >
                             <span
                               className="block w-full h-full"
@@ -1255,7 +1361,7 @@ export const OrderEditorPage: React.FC = () => {
                             <input
                               type="color"
                               value={grp.color}
-                              onChange={(e) => updateGroup(grp.groupId, { color: e.target.value })}
+                              onChange={(e) => updateGroup(grp.groupId, { color: e.target.value, teeth: grp.teeth.map((tooth) => ({ ...tooth, color: e.target.value })) })}
                               className="sr-only"
                             />
                           </label>
@@ -1263,12 +1369,14 @@ export const OrderEditorPage: React.FC = () => {
                             type="button"
                             onClick={() => deleteGroup(grp.groupId)}
                             className="p-1.5 rounded-full text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer transition"
-                            title="Удалить эту конструкцию"
+                            title="Видалити конструкцію"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
+
+                      <DentureIllustration type={grp.constructionType} />
 
                       {/* Assigned Teeth List inside this Construction */}
                       {grp.teeth.length > 0 && (
@@ -1286,7 +1394,7 @@ export const OrderEditorPage: React.FC = () => {
                                 type="button"
                                 onClick={() => setActiveToothModal(t.toothCode)}
                                 className="inline-flex items-center gap-1.5 text-left cursor-pointer hover:opacity-80"
-                                title="Нажмите, чтобы изменить назначение этого зуба"
+                                title="Змінити призначення зуба"
                               >
                                 <span
                                   className="font-mono-num font-extrabold px-1.5 py-0.2 rounded-md text-white text-[11px]"
@@ -1307,7 +1415,7 @@ export const OrderEditorPage: React.FC = () => {
                                 type="button"
                                 onClick={() => handleClearTooth(t.toothCode)}
                                 className="p-0.5 rounded-full text-slate-400 hover:text-rose-500 cursor-pointer"
-                                title={`Очистить зуб ${t.toothCode}`}
+                                title={`Стерти призначення зуба ${t.toothCode}`}
                               >
                                 <X className="w-3 h-3" />
                               </button>
@@ -1321,7 +1429,7 @@ export const OrderEditorPage: React.FC = () => {
                         <div className="space-y-1">
                           <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
                             <Wallet className="w-3.5 h-3.5 accent-text" />
-                            Оплата технику ({currency})
+                            Оплата техніку ({currency})
                           </label>
                           <input
                             type="number"
@@ -1335,14 +1443,14 @@ export const OrderEditorPage: React.FC = () => {
                                 manualTechPay: val.trim() !== '' ? Math.max(0, Number(val) || 0) : null,
                               });
                             }}
-                            placeholder="Ввести вручную (напр. 400)"
+                            placeholder="Наприклад, 400"
                             className="w-full h-10 px-3 rounded-xl text-sm font-extrabold tabular-nums bg-white dark:bg-slate-950/90 border border-slate-200/90 dark:border-white/15 text-slate-900 dark:text-white placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent)]"
                           />
                         </div>
 
                         <div className="space-y-1">
                           <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                            Техник для этой работы
+                            Технік для цієї роботи
                           </label>
                           <select
                             value={grp.assignedTechnicianId}
@@ -1351,7 +1459,7 @@ export const OrderEditorPage: React.FC = () => {
                             }
                             className="w-full h-10 px-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-950/90 border border-slate-200/90 dark:border-white/15 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[var(--accent)]"
                           >
-                            <option value="">По умолчанию (из наряда)</option>
+                            <option value="">За замовчуванням із наряду</option>
                             {technicians.map((e: any) => (
                               <option key={e.id} value={e.id}>
                                 {e.user.fullName}
@@ -1363,7 +1471,7 @@ export const OrderEditorPage: React.FC = () => {
 
                       {grp.manualTechPayText.trim() !== '' && (
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between pt-0.5">
-                          <span>Фиксированная оплата технику за эту работу:</span>
+                          <span>Фіксована оплата техніку за роботу</span>
                           <span className="font-display font-extrabold text-sm text-blue-600 dark:text-blue-400 tabular-nums">
                             {formatMoney(Number(grp.manualTechPayText) || 0, currency)}
                           </span>
@@ -1378,22 +1486,22 @@ export const OrderEditorPage: React.FC = () => {
 
           {/* Comment, Status & Photos / 3D STL */}
           <CollapsibleSection
-            title="Комментарий, статус и фото / STL"
-            subtitle="Примечания, фотопротокол, 3D-сканы"
+            title="Коментар, статус, фото та STL"
+            subtitle="Нотатки, фотопротокол і 3D-скани"
             defaultOpen={isEditing}
           >
             <div className="space-y-3.5">
               <Textarea
                 rows={2}
-                label="Комментарий к наряду"
+                label="Коментар до наряду"
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                placeholder="Пожелания по форме, окклюзии, контактам или доставке..."
+                placeholder="Побажання щодо форми, оклюзії, контактів або доставки…"
               />
 
               <div className="grid grid-cols-2 gap-2.5">
                 <Select
-                  label="Статус наряда"
+                  label="Статус наряду"
                   value={statusId}
                   onChange={(e) => setStatusId(e.target.value)}
                 >
@@ -1404,24 +1512,24 @@ export const OrderEditorPage: React.FC = () => {
                   ))}
                 </Select>
                 <Select
-                  label="Приоритет"
+                  label="Пріоритет"
                   value={priority}
                   onChange={(e) => setPriority(e.target.value as any)}
                 >
-                  <option value="low">Низкий</option>
-                  <option value="normal">Обычный</option>
-                  <option value="high">Высокий</option>
-                  <option value="urgent">⚡ Срочный</option>
+                  <option value="low">Низький</option>
+                  <option value="normal">Звичайний</option>
+                  <option value="high">Високий</option>
+                  <option value="urgent">⚡ Терміновий</option>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-500">Фотографии и STL</label>
+                <label className="block text-xs font-semibold text-slate-500">Фото та STL</label>
                 <PhotoManager
                   items={isEditing ? existingOrderPhotos : draftPhotos}
                   allowAllFiles
                   compact
-                  emptyText="Фото с камеры или STL-скан"
+                  emptyText="Фото з камери або STL-файл"
                   onAddFiles={handleAddPhotos}
                   onReplaceItem={handleReplacePhoto}
                   onDeleteItem={handleDeletePhoto}
@@ -1440,8 +1548,8 @@ export const OrderEditorPage: React.FC = () => {
           <div className="pl-1.5 min-w-0">
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold truncate">
               {constructions.length > 0
-                ? `Конструкций: ${constructions.length} · Зубов: ${totalAssignedTeeth}${existingBridges.length > 0 ? ` · Мостов: ${existingBridges.length}` : ''}`
-                : 'Нажмите на зубы на формуле'}
+                ? `Конструкцій: ${constructions.length} · Зубів: ${totalAssignedTeeth}${existingBridges.length > 0 ? ` · Мостів: ${existingBridges.length}` : ''}`
+                : 'Додайте роботи до наряду'}
             </div>
             <div className="text-xs font-bold text-slate-800 dark:text-white truncate">
               {constructions.length > 0
@@ -1452,18 +1560,18 @@ export const OrderEditorPage: React.FC = () => {
                         : c.groupName,
                     )
                     .join(' · ')
-                : 'Оплата технику указывается вручную для каждой работы'}
+                : 'Укажіть оплату в кожній позиції'}
             </div>
           </div>
 
           <Button pill size="md" onClick={handleSubmit} disabled={saving} className="shrink-0">
             <Check className="w-4 h-4" />
-            <span>{saving ? 'Сохранение...' : isEditing ? 'Сохранить' : 'Создать наряд'}</span>
+            <span>{saving ? 'Збереження...' : isEditing ? 'Зберегти' : 'Створити наряд'}</span>
           </Button>
         </div>
       </div>
 
-      {/* PER-TOOTH POPUP MODAL ("Что будет изготовлено на этом зубе?") */}
+      {/* PER-TOOTH POPUP MODAL ("Яку роботу виконати?") */}
       <ToothWorkModal
         open={Boolean(activeToothModal)}
         toothCode={activeToothModal}
@@ -1479,26 +1587,6 @@ export const OrderEditorPage: React.FC = () => {
       />
 
       {/* QUICK-CREATE MODALS */}
-      <PatientFormModal
-        open={patientModal.open}
-        onClose={() => setPatientModal({ open: false, initialName: '' })}
-        initialName={patientModal.initialName}
-        initialDoctorId={doctorId}
-        onSaved={(p) => {
-          setPatientId(p.id);
-          setPatientName(p.fullName);
-          if (p.age != null) setPatientAge(String(p.age));
-          if (p.defaultShade) setToothShade(p.defaultShade);
-          if (p.doctorId && !doctorId) setDoctorId(p.doctorId);
-        }}
-        onPickExisting={(p) => {
-          setPatientId(p.id);
-          setPatientName(p.fullName);
-          if (p.age != null) setPatientAge(String(p.age));
-          if (p.defaultShade) setToothShade(p.defaultShade);
-        }}
-      />
-
       <DoctorFormModal
         open={doctorModal.open}
         onClose={() => setDoctorModal({ open: false, initialName: '' })}

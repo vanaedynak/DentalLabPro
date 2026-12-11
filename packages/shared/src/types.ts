@@ -2,6 +2,7 @@ export type AppLanguage = 'uk' | 'ru' | 'en';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type UiDensity = 'compact' | 'comfortable' | 'spacious';
 export type CurrencyCode = 'UAH' | 'USD' | 'EUR' | 'PLN';
+export type InterfaceLayout = 'workspace' | 'messenger' | 'navigation-bar' | 'minimal';
 export type DentalChartVariant = 'arch' | 'compact' | 'tiles';
 
 export interface ToothWorkOption {
@@ -38,6 +39,39 @@ export interface ToothAssignmentEntry {
   note?: string;
 }
 
+export interface OrderPatientName {
+  patientName: string;
+  patientFirstName: string | null;
+  patientLastName: string | null;
+}
+
+export function readOrderPatientName(input: Partial<OrderPatientName>): OrderPatientName {
+  const patientFirstName = typeof input.patientFirstName === 'string' ? input.patientFirstName.trim() : '';
+  const patientLastName = typeof input.patientLastName === 'string' ? input.patientLastName.trim() : '';
+  if (input.patientFirstName !== undefined || input.patientLastName !== undefined) {
+    return {
+      patientName: patientFirstName && patientLastName ? [patientLastName, patientFirstName].join(' ') : '',
+      patientFirstName: patientFirstName || null,
+      patientLastName: patientLastName || null,
+    };
+  }
+  return {
+    patientName: typeof input.patientName === 'string' ? input.patientName.trim() : '',
+    patientFirstName: null,
+    patientLastName: null,
+  };
+}
+
+export const DENTURE_WORKS = {
+  'partial-denture': { name: 'Частковий протез', color: '#0D9488' },
+  'full-denture': { name: 'Повний протез', color: '#9F4074' },
+} as const;
+export type DentureWorkType = keyof typeof DENTURE_WORKS;
+
+export function isDentureWorkType(value: unknown): value is DentureWorkType {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(DENTURE_WORKS, value);
+}
+
 export interface OrderWorkGroupMeta {
   groupId: string;
   groupName: string;
@@ -63,49 +97,27 @@ export const BRIDGE_COLOR_PALETTE = [
 ];
 
 export const DEFAULT_TOOTH_WORK_OPTIONS: ToothWorkOption[] = [
-  { id: 'mk', name: 'Металлокерамика', shortLabel: 'МК', color: '#16A34A', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
-  { id: 'zirconia', name: 'Циркониевая коронка', shortLabel: 'Циркон', color: '#2563EB', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
-  { id: 'ceramic', name: 'Керамическая коронка', shortLabel: 'Керам', color: '#0891B2', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
-  { id: 'veneer', name: 'Винир', shortLabel: 'Винир', color: '#DB2777', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'mk', name: 'Металокераміка', shortLabel: 'МК', color: '#16A34A', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'zirconia', name: 'Цирконієва коронка', shortLabel: 'Циркон', color: '#2563EB', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'ceramic', name: 'Керамічна коронка', shortLabel: 'Керам', color: '#0891B2', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
+  { id: 'veneer', name: 'Вінір', shortLabel: 'Вінір', color: '#DB2777', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
   { id: 'facet', name: 'Фасетка', shortLabel: 'Фасетка', color: '#E11D48', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
   { id: 'inlay', name: 'Вкладка', shortLabel: 'Вкладка', color: '#EA580C', defaultConstructionType: 'single', defaultRole: 'none', isActive: true },
-  { id: 'abutment_crown', name: 'Опорная коронка', shortLabel: 'Опора', color: '#0D9488', defaultConstructionType: 'bridge', defaultRole: 'abutment', isActive: true },
-  { id: 'pontic', name: 'Промежуточная часть (понтик)', shortLabel: 'Понтик', color: '#7C3AED', defaultConstructionType: 'bridge', defaultRole: 'pontic', isActive: true },
-  { id: 'other', name: 'Другая конструкция', shortLabel: 'Другое', color: '#64748B', defaultConstructionType: 'other', defaultRole: 'none', isActive: true },
+  { id: 'abutment_crown', name: 'Опорна коронка', shortLabel: 'Опора', color: '#0D9488', defaultConstructionType: 'bridge', defaultRole: 'abutment', isActive: true },
+  { id: 'pontic', name: 'Проміжна частина (понтик)', shortLabel: 'Понтик', color: '#7C3AED', defaultConstructionType: 'bridge', defaultRole: 'pontic', isActive: true },
+  { id: 'other', name: 'Інша конструкція', shortLabel: 'Інше', color: '#64748B', defaultConstructionType: 'other', defaultRole: 'none', isActive: true },
 ];
 
 export const DEFAULT_CONSTRUCTION_TYPES: ConstructionTypeOption[] = [
-  { id: 'ct-single', code: 'single', name: 'Одиночная коронка' },
-  { id: 'ct-bridge', code: 'bridge', name: 'Мостовидная конструкция' },
-  { id: 'ct-other', code: 'other', name: 'Другая конструкция' },
+  { id: 'ct-single', code: 'single', name: 'Одиночна коронка' },
+  { id: 'ct-bridge', code: 'bridge', name: 'Мостоподібна конструкція' },
+  { id: 'ct-other', code: 'other', name: 'Інша конструкція' },
 ];
 
 export const DEFAULT_BRIDGE_ROLES: BridgeRoleOption[] = [
-  { id: 'br-abutment', code: 'abutment', name: 'Опорный зуб', shortLabel: 'Опора' },
-  { id: 'br-pontic', code: 'pontic', name: 'Промежуточный зуб (понтик)', shortLabel: 'Понтик' },
+  { id: 'br-abutment', code: 'abutment', name: 'Опорний зуб', shortLabel: 'Опора' },
+  { id: 'br-pontic', code: 'pontic', name: 'Проміжний зуб (понтик)', shortLabel: 'Понтик' },
 ];
-
-export interface DashboardWidgetConfig {
-  id: string;
-  type:
-    | 'kpi_active_orders'
-    | 'kpi_new_orders'
-    | 'kpi_completed_orders'
-    | 'kpi_overdue_orders'
-    | 'kpi_revenue'
-    | 'kpi_expenses'
-    | 'kpi_net_profit'
-    | 'kpi_doctor_debt'
-    | 'kpi_tech_payroll'
-    | 'chart_revenue_expense_profit'
-    | 'chart_orders_count'
-    | 'chart_tech_productivity'
-    | 'chart_top_works'
-    | 'list_urgent_orders';
-  visible: boolean;
-  order: number;
-  span: 1 | 2 | 3 | 4;
-}
 
 export interface SidebarItemConfig {
   id: string;
@@ -312,6 +324,7 @@ export const HOTKEY_ACTIONS_META: HotkeyActionMeta[] = [
 ];
 
 export interface UserPreferencesPayload {
+  interfaceLayout: InterfaceLayout;
   theme: ThemeMode;
   primaryColor: string;
   accentColor: string;
@@ -327,7 +340,6 @@ export interface UserPreferencesPayload {
   compactMode: boolean;
   sidebarCollapsed: boolean;
   sidebarItems: SidebarItemConfig[];
-  dashboardWidgets: DashboardWidgetConfig[];
   tableColumns: Record<string, string[]>;
   hiddenBlocks: string[];
   toothNumbering: 'FDI' | 'UNIVERSAL' | 'PALMER';
@@ -337,6 +349,42 @@ export interface UserPreferencesPayload {
 }
 
 export const BUILTIN_THEME_PRESETS: CustomThemePreset[] = [
+  {
+    id: 'graphite',
+    name: 'Графітова',
+    theme: 'dark',
+    primaryColor: '#D1D5DB',
+    accentColor: '#A5B4FC',
+    buttonColor: '#A5B4FC',
+    backgroundColor: '#18181B',
+    cardColor: '#27272A',
+    sidebarColor: '#202023',
+    borderRadius: 17,
+  },
+  {
+    id: 'lagoon',
+    name: 'Лагуна',
+    theme: 'dark',
+    primaryColor: '#99F6E4',
+    accentColor: '#5EEAD4',
+    buttonColor: '#5EEAD4',
+    backgroundColor: '#081B1D',
+    cardColor: '#133033',
+    sidebarColor: '#102629',
+    borderRadius: 18,
+  },
+  {
+    id: 'lavender',
+    name: 'Лаванда',
+    theme: 'light',
+    primaryColor: '#4C1D95',
+    accentColor: '#6D28D9',
+    buttonColor: '#6D28D9',
+    backgroundColor: '#F1ECFA',
+    cardColor: '#FDFCFF',
+    sidebarColor: '#F7F2FF',
+    borderRadius: 19,
+  },
   {
     id: 'telegram-liquid-light',
     name: 'Telegram Liquid Glass',
@@ -435,39 +483,19 @@ export const BUILTIN_THEME_PRESETS: CustomThemePreset[] = [
   },
 ];
 
-export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
-  { id: 'kpi_active_orders', type: 'kpi_active_orders', visible: true, order: 0, span: 1 },
-  { id: 'kpi_new_orders', type: 'kpi_new_orders', visible: true, order: 1, span: 1 },
-  { id: 'kpi_completed_orders', type: 'kpi_completed_orders', visible: true, order: 2, span: 1 },
-  { id: 'kpi_overdue_orders', type: 'kpi_overdue_orders', visible: true, order: 3, span: 1 },
-  { id: 'kpi_revenue', type: 'kpi_revenue', visible: true, order: 4, span: 1 },
-  { id: 'kpi_expenses', type: 'kpi_expenses', visible: true, order: 5, span: 1 },
-  { id: 'kpi_net_profit', type: 'kpi_net_profit', visible: true, order: 6, span: 1 },
-  { id: 'kpi_doctor_debt', type: 'kpi_doctor_debt', visible: true, order: 7, span: 1 },
-  { id: 'kpi_tech_payroll', type: 'kpi_tech_payroll', visible: true, order: 8, span: 4 },
-  { id: 'chart_revenue_expense_profit', type: 'chart_revenue_expense_profit', visible: true, order: 9, span: 2 },
-  { id: 'chart_orders_count', type: 'chart_orders_count', visible: true, order: 10, span: 2 },
-  { id: 'chart_tech_productivity', type: 'chart_tech_productivity', visible: true, order: 11, span: 2 },
-  { id: 'chart_top_works', type: 'chart_top_works', visible: true, order: 12, span: 2 },
-  { id: 'list_urgent_orders', type: 'list_urgent_orders', visible: true, order: 13, span: 4 },
-];
-
 export const DEFAULT_SIDEBAR_ITEMS: SidebarItemConfig[] = [
-  { id: 'dashboard', visible: true, order: 0 },
   { id: 'orders', visible: true, order: 1 },
-  { id: 'patients', visible: true, order: 2 },
   { id: 'doctors', visible: true, order: 3 },
   { id: 'employees', visible: true, order: 4 },
   { id: 'catalog', visible: true, order: 5 },
-  { id: 'finance', visible: true, order: 6 },
   { id: 'personalization', visible: true, order: 7 },
-  { id: 'inventory', visible: true, order: 8 },
   { id: 'documents', visible: true, order: 9 },
   { id: 'audit', visible: true, order: 10 },
   { id: 'settings', visible: true, order: 11 },
 ];
 
 export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
+  interfaceLayout: 'workspace',
   theme: 'light',
   primaryColor: '#1E3A5F',
   accentColor: '#2AABEE',
@@ -483,7 +511,6 @@ export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
   compactMode: false,
   sidebarCollapsed: false,
   sidebarItems: DEFAULT_SIDEBAR_ITEMS,
-  dashboardWidgets: DEFAULT_DASHBOARD_WIDGETS,
   tableColumns: {},
   hiddenBlocks: [],
   toothNumbering: 'FDI',
@@ -511,7 +538,6 @@ export interface LabSettingsPayload {
   defaultSalaryMode: 'piecework' | 'percent' | 'fixed';
   defaultSalaryPeriod: 'weekly' | 'biweekly' | 'monthly';
   autoAccruePayrollOnStatus: boolean;
-  autoConsumeInventoryOnOrder: boolean;
   materialCostMode: 'catalog_fixed' | 'recipe_actual';
   toothWorkOptions?: ToothWorkOption[];
   constructionTypes?: ConstructionTypeOption[];
@@ -522,9 +548,6 @@ export interface LabSettingsPayload {
     overdueOrder: boolean;
     newComment: boolean;
     salaryAccrued: boolean;
-    paymentReceived: boolean;
-    debtReminder: boolean;
-    debtReminderDays: number;
   };
   backups: {
     autoEnabled: boolean;
@@ -545,7 +568,6 @@ export const DEFAULT_LAB_SETTINGS: LabSettingsPayload = {
   defaultSalaryMode: 'piecework',
   defaultSalaryPeriod: 'monthly',
   autoAccruePayrollOnStatus: true,
-  autoConsumeInventoryOnOrder: true,
   materialCostMode: 'catalog_fixed',
   toothWorkOptions: DEFAULT_TOOTH_WORK_OPTIONS,
   constructionTypes: DEFAULT_CONSTRUCTION_TYPES,
@@ -556,9 +578,6 @@ export const DEFAULT_LAB_SETTINGS: LabSettingsPayload = {
     overdueOrder: true,
     newComment: true,
     salaryAccrued: true,
-    paymentReceived: true,
-    debtReminder: true,
-    debtReminderDays: 14,
   },
   backups: {
     autoEnabled: true,
@@ -571,9 +590,8 @@ export const REALTIME_EVENTS = {
   ORDER_CREATED: 'order:created',
   ORDER_UPDATED: 'order:updated',
   ORDER_DELETED: 'order:deleted',
-  FINANCE_UPDATED: 'finance:updated',
+  COMPENSATION_UPDATED: 'employees:compensation_updated',
   CATALOG_UPDATED: 'catalog:updated',
-  INVENTORY_UPDATED: 'inventory:updated',
   SETTINGS_UPDATED: 'settings:updated',
   NOTIFICATION_NEW: 'notification:new',
 } as const;

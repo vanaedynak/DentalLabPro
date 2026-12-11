@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { PERMISSIONS } from '@dentallab/shared';
 import { CurrentAuth, RequirePermissions } from '../../common/decorators';
@@ -55,36 +55,10 @@ export class DocumentsController {
     res.send(buffer);
   }
 
-  @Get('finance/pdf')
-  @RequirePermissions(PERMISSIONS.FINANCE_VIEW_REPORTS)
-  async financePdf(
-    @CurrentAuth() auth: AuthContext,
-    @Query('from') from: string | undefined,
-    @Query('to') to: string | undefined,
-    @Res() res: Response,
-  ) {
-    const { buffer, filename } = await this.service.generateFinancePdf(auth, from, to);
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-    res.send(buffer);
-  }
-
   @Get('orders/excel')
-  @RequirePermissions(PERMISSIONS.FINANCE_EXPORT)
+  @RequirePermissions(PERMISSIONS.ORDERS_EXPORT)
   async ordersExcel(@CurrentAuth() auth: AuthContext, @Res() res: Response) {
     const { buffer, filename } = await this.service.exportOrdersExcel(auth);
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(buffer);
-  }
-
-  @Get('finance/excel')
-  @RequirePermissions(PERMISSIONS.FINANCE_EXPORT)
-  async financeExcel(@CurrentAuth() auth: AuthContext, @Res() res: Response) {
-    const { buffer, filename } = await this.service.exportFinanceExcel(auth);
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

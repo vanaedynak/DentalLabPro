@@ -103,7 +103,7 @@ export class EmployeesService {
   async getById(auth: AuthContext, id: string) {
     const canSeeAllSalaries = auth.permissions.has(PERMISSIONS.SALARIES_VIEW_ALL);
     if (!canSeeAllSalaries && id !== auth.memberId && !auth.permissions.has(PERMISSIONS.EMPLOYEES_VIEW)) {
-      throw new ForbiddenException('Access denied');
+      throw new ForbiddenException('Доступ заборонено');
     }
 
     const member = await this.prisma.laboratoryMember.findFirst({
@@ -174,7 +174,7 @@ export class EmployeesService {
         },
       },
     });
-    if (!member) throw new NotFoundException('Employee not found');
+    if (!member) throw new NotFoundException('Працівника не знайдено');
 
     const canSeeSalary = canSeeAllSalaries || member.id === auth.memberId;
     const totalAccrued = round2(
@@ -268,7 +268,7 @@ export class EmployeesService {
 
   async create(auth: AuthContext, body: any) {
     if (!body.fullName?.trim() || !body.login?.trim() || !body.password || !body.roleId) {
-      throw new BadRequestException('fullName, login, password and roleId are required');
+      throw new BadRequestException('Вкажіть ПІБ, логін, пароль і роль');
     }
     if (body.password.length < 6) {
       throw new BadRequestException('Пароль повинен містити щонайменше 6 символів');
@@ -290,7 +290,7 @@ export class EmployeesService {
     const role = await this.prisma.role.findFirst({
       where: { id: body.roleId, laboratoryId: auth.laboratoryId },
     });
-    if (!role) throw new BadRequestException('Role not found in this laboratory');
+    if (!role) throw new BadRequestException('Роль у цій лабораторії не знайдено');
 
     const userId = newId();
     const memberId = newId();
@@ -348,7 +348,7 @@ export class EmployeesService {
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
       include: { user: true, role: true },
     });
-    if (!member) throw new NotFoundException('Employee not found');
+    if (!member) throw new NotFoundException('Працівника не знайдено');
 
     await this.prisma.$transaction(async (tx) => {
       const userData: any = {};
@@ -397,7 +397,7 @@ export class EmployeesService {
     const member = await this.prisma.laboratoryMember.findFirst({
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
     });
-    if (!member) throw new NotFoundException('Employee not found');
+    if (!member) throw new NotFoundException('Працівника не знайдено');
     await this.prisma.laboratoryMember.update({
       where: { id },
       data: { deletedAt: new Date(), status: 'inactive' },
@@ -422,11 +422,11 @@ export class EmployeesService {
       where: { id: memberId, laboratoryId: auth.laboratoryId, deletedAt: null },
       include: { user: true },
     });
-    if (!member) throw new NotFoundException('Employee not found');
+    if (!member) throw new NotFoundException('Працівника не знайдено');
 
     let amount = Number(body.amount);
     if (!Number.isFinite(amount) || amount === 0) {
-      throw new BadRequestException('Valid non-zero amount is required');
+      throw new BadRequestException('Введіть коректну ненульову суму');
     }
     if (body.kind === 'deduction' && amount > 0) {
       amount = -amount;
@@ -470,7 +470,7 @@ export class EmployeesService {
       entityId: created.id,
     });
 
-    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.FINANCE_UPDATED, {});
+    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.COMPENSATION_UPDATED, {});
     return { ...created, amount: toNum(created.amount) };
   }
 
@@ -483,11 +483,11 @@ export class EmployeesService {
       where: { id: memberId, laboratoryId: auth.laboratoryId, deletedAt: null },
       include: { user: true },
     });
-    if (!member) throw new NotFoundException('Employee not found');
+    if (!member) throw new NotFoundException('Працівника не знайдено');
 
     const amount = Number(body.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
-      throw new BadRequestException('Payout amount must be positive');
+      throw new BadRequestException('Сума виплати має бути більшою за нуль');
     }
 
     const created = await this.prisma.salaryPayout.create({
@@ -525,7 +525,7 @@ export class EmployeesService {
       entityId: created.id,
     });
 
-    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.FINANCE_UPDATED, {});
+    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.COMPENSATION_UPDATED, {});
     return { ...created, amount: toNum(created.amount) };
   }
 }

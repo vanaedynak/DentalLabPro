@@ -62,7 +62,7 @@ export class CatalogService {
   }
 
   async createCategory(auth: AuthContext, body: { name: string; color?: string; sortOrder?: number }) {
-    if (!body.name?.trim()) throw new BadRequestException('Category name is required');
+    if (!body.name?.trim()) throw new BadRequestException('Вкажіть назву категорії');
     const maxSort = await this.prisma.workCategory.aggregate({
       where: { laboratoryId: auth.laboratoryId },
       _max: { sortOrder: true },
@@ -91,7 +91,7 @@ export class CatalogService {
 
   async updateCategory(auth: AuthContext, id: string, body: { name?: string; color?: string; sortOrder?: number; isActive?: boolean }) {
     const existing = await this.prisma.workCategory.findFirst({ where: { id, laboratoryId: auth.laboratoryId } });
-    if (!existing) throw new NotFoundException('Category not found');
+    if (!existing) throw new NotFoundException('Категорію не знайдено');
 
     const updated = await this.prisma.workCategory.update({
       where: { id },
@@ -111,7 +111,7 @@ export class CatalogService {
       where: { id, laboratoryId: auth.laboratoryId },
       include: { _count: { select: { workItems: { where: { deletedAt: null } } } } },
     });
-    if (!existing) throw new NotFoundException('Category not found');
+    if (!existing) throw new NotFoundException('Категорію не знайдено');
     if (existing._count.workItems > 0) {
       throw new BadRequestException('Спочатку перемістіть або видаліть роботи з цієї категорії');
     }
@@ -122,7 +122,7 @@ export class CatalogService {
 
   async createWork(auth: AuthContext, body: any) {
     if (!body.name?.trim() || !body.categoryId) {
-      throw new BadRequestException('Work name and categoryId are required');
+      throw new BadRequestException('Вкажіть назву роботи й виберіть категорію');
     }
     const created = await this.prisma.workItem.create({
       data: {
@@ -159,7 +159,7 @@ export class CatalogService {
     const existing = await this.prisma.workItem.findFirst({
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
     });
-    if (!existing) throw new NotFoundException('Work item not found');
+    if (!existing) throw new NotFoundException('Роботу не знайдено');
 
     const trackedFields: Array<['doctorPrice' | 'technicianPay' | 'materialCost', number | undefined]> = [
       ['doctorPrice', body.doctorPrice !== undefined ? Number(body.doctorPrice) : undefined],
@@ -222,7 +222,7 @@ export class CatalogService {
     const existing = await this.prisma.workItem.findFirst({
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
     });
-    if (!existing) throw new NotFoundException('Work item not found');
+    if (!existing) throw new NotFoundException('Роботу не знайдено');
     await this.prisma.workItem.update({
       where: { id },
       data: { deletedAt: new Date(), isActive: false },

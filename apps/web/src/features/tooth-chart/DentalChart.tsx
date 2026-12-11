@@ -717,12 +717,12 @@ export const DentalChart: React.FC<{
     >
       {/* 3-Variant Formula Switcher + Quick Options Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Variant Switcher: 1. Дуга | 2. Сетка | 3. Плитки (как на фото) */}
+        {/* Variant Switcher: 1. Дуга | 2. Сітка | 3. Плитки */}
         <div className="inline-flex items-center p-1 rounded-full liquid-glass-pill border border-slate-200/70 dark:border-white/12">
           {(
             [
               { id: 'arch' as const, label: 'Дуга', icon: CircleDot },
-              { id: 'compact' as const, label: 'Сетка', icon: Rows3 },
+              { id: 'compact' as const, label: 'Сітка', icon: Rows3 },
               { id: 'tiles' as const, label: 'Плитки', icon: LayoutGrid },
             ]
           ).map((v) => {
@@ -772,7 +772,7 @@ export const DentalChart: React.FC<{
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Параметры</span>
+              <span>Параметри</span>
               <ChevronDown className={cn('w-3.5 h-3.5 transition', advancedOpen && 'rotate-180')} />
             </button>
           </div>
@@ -899,7 +899,7 @@ export const DentalChart: React.FC<{
               <input
                 value={inspectedAnn?.comment || ''}
                 onChange={(e) => updateToothComment(inspectedTooth.fdi, e.target.value)}
-                placeholder="Нотатка по зубу (контакт, опора, імплант)..."
+                placeholder="Нотатка до зуба (контакт, опора, імплант)..."
                 className="flex-1 min-w-[180px] h-8.5 px-3 rounded-full text-xs bg-slate-100/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-[var(--accent)]"
               />
             </div>
@@ -1135,6 +1135,7 @@ export const DentalChart: React.FC<{
             return (
               <g
                 key={tooth.fdi}
+                data-quick-tooth={tooth.fdi}
                 className={cn(!readOnly && 'cursor-pointer')}
                 onPointerDown={(e) => {
                   if (readOnly) {
@@ -1406,7 +1407,7 @@ export const DentalChart: React.FC<{
           ) : !readOnly ? (
             <span>
               {onToothClick
-                ? 'Нажмите на любой зуб, чтобы выбрать конструкцию и работу'
+                ? 'Виберіть зуб, щоб призначити роботу'
                 : 'Оберіть зуб(и) на формулі або використовуйте ← → та Пробіл'}
             </span>
           ) : null}
@@ -1451,16 +1452,16 @@ const TilesDentalChart: React.FC<{
   const rows =
     dentition === 'permanent'
       ? [
-          { label: 'Верхняя правая (18–11)', codes: ['18', '17', '16', '15', '14', '13', '12', '11'] },
-          { label: 'Верхняя левая (21–28)', codes: ['21', '22', '23', '24', '25', '26', '27', '28'] },
-          { label: 'Нижняя правая (48–41)', codes: ['48', '47', '46', '45', '44', '43', '42', '41'] },
-          { label: 'Нижняя левая (31–38)', codes: ['31', '32', '33', '34', '35', '36', '37', '38'] },
+          { label: 'Верхня права (18–11)', codes: ['18', '17', '16', '15', '14', '13', '12', '11'] },
+          { label: 'Верхня ліва (21–28)', codes: ['21', '22', '23', '24', '25', '26', '27', '28'] },
+          { label: 'Нижня права (48–41)', codes: ['48', '47', '46', '45', '44', '43', '42', '41'] },
+          { label: 'Нижня ліва (31–38)', codes: ['31', '32', '33', '34', '35', '36', '37', '38'] },
         ]
       : [
-          { label: 'Верхняя правая (55–51)', codes: ['55', '54', '53', '52', '51'] },
-          { label: 'Верхняя левая (61–65)', codes: ['61', '62', '63', '64', '65'] },
-          { label: 'Нижняя правая (85–81)', codes: ['85', '84', '83', '82', '81'] },
-          { label: 'Нижняя левая (71–75)', codes: ['71', '72', '73', '74', '75'] },
+          { label: 'Верхня права (55–51)', codes: ['55', '54', '53', '52', '51'] },
+          { label: 'Верхня ліва (61–65)', codes: ['61', '62', '63', '64', '65'] },
+          { label: 'Нижня права (85–81)', codes: ['85', '84', '83', '82', '81'] },
+          { label: 'Нижня ліва (71–75)', codes: ['71', '72', '73', '74', '75'] },
         ];
 
   const renderRow = (codes: string[]) => (
@@ -1481,6 +1482,7 @@ const TilesDentalChart: React.FC<{
         return (
           <button
             key={code}
+            data-quick-tooth={code}
             type="button"
             disabled={readOnly && !isAssigned}
             onClick={() => onToothClick(code)}
@@ -1534,7 +1536,7 @@ const TilesDentalChart: React.FC<{
       <div className="rounded-2xl bg-slate-950/95 dark:bg-black/45 border border-slate-800/90 dark:border-white/10 p-3 sm:p-4 space-y-2.5 shadow-inner">
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-            Верхняя челюсть
+            Верхня щелепа
           </span>
           <span className="text-[10px] text-slate-500">18–11 / 21–28</span>
         </div>
@@ -1545,7 +1547,7 @@ const TilesDentalChart: React.FC<{
 
         <div className="flex items-center justify-between">
           <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-            Нижняя челюсть
+            Нижня щелепа
           </span>
           <span className="text-[10px] text-slate-500">48–41 / 31–38</span>
         </div>
@@ -1574,7 +1576,7 @@ const TilesDentalChart: React.FC<{
                     style={{ backgroundColor: gr.color }}
                   />
                   <span className="font-mono-num">
-                    {codes.length > 0 ? codes.join(', ') : 'Без зуба'}
+                    {codes.length > 0 ? codes.join(', ') : 'Без прив’язки до зубів'}
                   </span>
                   <span className="opacity-70">—</span>
                   <span>{gr.groupName}</span>
@@ -1587,7 +1589,7 @@ const TilesDentalChart: React.FC<{
 
       {!readOnly && (
         <div className="text-center text-xs text-slate-500 dark:text-slate-400">
-          Нажмите на любой зуб — откроется окно «Что будет изготовлено?»
+          Виберіть зуб, щоб призначити роботу
         </div>
       )}
     </div>
@@ -1637,6 +1639,7 @@ const InteractiveCompactChart: React.FC<{
     return (
       <button
         key={code}
+        data-quick-tooth={code}
         type="button"
         onClick={() => onToothClick(code)}
         title={vis?.workLabel || workLabelByTooth[code] || `Зуб ${code}`}
@@ -1673,7 +1676,7 @@ const InteractiveCompactChart: React.FC<{
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto no-scrollbar py-1">
-        <div className="min-w-[460px] space-y-2">
+        <div className="quick-compact-chart min-w-[460px] space-y-2">
           <div className="grid grid-cols-[1fr_2px_1fr] items-center gap-2">
             <div className={cn('grid gap-1', colsClass)}>{upperRight.map((c) => renderCell(c, 'upper'))}</div>
             <div className="h-11 bg-slate-300 dark:bg-slate-700 rounded-full" />

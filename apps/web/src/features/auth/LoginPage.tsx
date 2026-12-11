@@ -103,7 +103,7 @@ export const LoginPage: React.FC = () => {
           </h1>
           <p className="text-slate-300 text-base leading-relaxed">
             Інтерактивна зубна формула FDI, незалежні прайси для лікарів і техніків, візуальний
-            конструктор формул, роздільний облік нарахованого прибутку й каси, склад, друк PDF/Excel.
+            каталог робіт, облік оплати техніків і друк нарядів.
           </p>
 
           <div className="grid grid-cols-3 gap-4 pt-4">

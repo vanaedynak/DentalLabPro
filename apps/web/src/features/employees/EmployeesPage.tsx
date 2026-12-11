@@ -13,7 +13,7 @@ import {
 import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest, buildDownloadUrl } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
-import { cn, formatDate, formatMoney } from '@/lib/format';
+import { cn, formatDate, formatMoney, localizeDentalLabel } from '@/lib/format';
 import {
   Badge,
   Button,
@@ -404,12 +404,12 @@ export const EmployeesPage: React.FC = () => {
 
             {/* Per-Work Manual Technician Pay from Orders (NO auto-summing, exact work amounts!) */}
             <GroupedSection
-              title={`Работы в нарядах и оплата (${detail.assignedWorkItems?.length || 0})`}
+              title={`Роботи в нарядах і оплата (${detail.assignedWorkItems?.length || 0})`}
             >
               <div className="divide-y divide-slate-100 dark:divide-white/10 max-h-72 overflow-y-auto">
                 {(detail.assignedWorkItems || []).length === 0 ? (
                   <div className="p-4 text-center text-xs text-slate-400">
-                    Назначенных работ пока нет
+                    Призначених робіт ще немає
                   </div>
                 ) : (
                   (detail.assignedWorkItems || []).map((wi: any) => (

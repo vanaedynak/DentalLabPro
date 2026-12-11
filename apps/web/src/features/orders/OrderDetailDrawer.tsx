@@ -17,7 +17,7 @@ import {
 import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest, buildDownloadUrl } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
-import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, localizeDentalLabel } from '@/lib/format';
 import {
   Badge,
   Button,
@@ -29,6 +29,8 @@ import {
   Modal,
   Select,
 } from '@/components/ui/Primitives';
+import { OrderToothSummary } from '@/features/tooth-chart/OrderToothSummary';
+import { DentureIllustration } from '@/features/tooth-chart/DentureIllustration';
 import { DentalChart, type ToothVisualInfo } from '@/features/tooth-chart/DentalChart';
 import type { OrderWorkGroupMeta } from '@dentallab/shared';
 import { PhotoManager, type MediaItem } from '@/components/ui/PhotoManager';
@@ -52,9 +54,6 @@ export const OrderDetailDrawer: React.FC<{
   const [isInternal, setIsInternal] = useState(false);
   const [sendingComment, setSendingComment] = useState(false);
 
-  const [payOpen, setPayOpen] = useState(false);
-  const [payAmount, setPayAmount] = useState('');
-  const [payMethod, setPayMethod] = useState('cash');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [activeStl, setActiveStl] = useState<{ url: string; name: string } | null>(null);
 
@@ -80,7 +79,6 @@ export const OrderDetailDrawer: React.FC<{
       });
       queryClient.invalidateQueries({ queryKey: ['order', orderId] });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       toast.success('Статус наряду оновлено');
     } catch (e: any) {
       toast.error(e.message);
@@ -159,37 +157,10 @@ export const OrderDetailDrawer: React.FC<{
     }
   };
 
-  const handleRecordPayment = async () => {
-    const amt = Number(payAmount);
-    if (!amt || amt <= 0 || !order) return;
-    try {
-      await apiRequest('/finance/payments', {
-        method: 'POST',
-        body: {
-          doctorId: order.doctorId,
-          orderId: order.id,
-          amount: amt,
-          paymentMethod: payMethod,
-          kind: amt < (order.debtAmount ?? 0) ? 'prepayment' : 'payment',
-          comment: `Оплата по наряду ${order.orderNumber}`,
-        },
-      });
-      setPayOpen(false);
-      setPayAmount('');
-      queryClient.invalidateQueries({ queryKey: ['order', orderId] });
-      queryClient.invalidateQueries({ queryKey: ['orders'] });
-      queryClient.invalidateQueries({ queryKey: ['finance'] });
-      toast.success('Оплату зареєстровано');
-    } catch (err: any) {
-      toast.error(err.message);
-    }
-  };
-
   const handleDelete = async () => {
     try {
       await apiRequest(`/orders/${orderId}`, { method: 'DELETE' });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       toast.success('Наряд видалено');
       setDeleteOpen(false);
       onClose();
@@ -215,22 +186,23 @@ export const OrderDetailDrawer: React.FC<{
     const bridgeLabel =
       meta.constructionType === 'bridge' && meta.bridgeNumber ? `М${meta.bridgeNumber}` : undefined;
     for (const te of teethEntries) {
-      workColorByTooth[te.toothCode] = col;
+      const toothColor = te.color || col;
+      workColorByTooth[te.toothCode] = toothColor;
       toothVisuals[te.toothCode] = {
-        color: col,
-        workLabel: `${te.workTypeName}${te.roleName ? ` · ${te.roleName}` : ''}`,
-        shortLabel: te.shortLabel || (te.workTypeName || '').slice(0, 6),
+        color: toothColor,
+        workLabel: `${localizeDentalLabel(te.workTypeName || '')}${te.roleName ? ` · ${localizeDentalLabel(te.roleName)}` : ''}`,
+        shortLabel: localizeDentalLabel(te.shortLabel || te.workTypeName || '').slice(0, 6),
         bridgeLabel,
         role: te.role,
         roleShort: te.role === 'abutment' ? 'Оп' : te.role === 'pontic' ? 'Понт' : undefined,
-        groupName: meta.groupName || it.titleSnapshot,
+        groupName: localizeDentalLabel(meta.groupName || it.titleSnapshot || ''),
       };
     }
     return {
       groupId: meta.groupId || it.id || `grp-${idx}`,
-      groupName: meta.groupName || it.titleSnapshot,
+      groupName: localizeDentalLabel(meta.groupName || it.titleSnapshot || ''),
       constructionType: meta.constructionType || 'single',
-      constructionTypeName: meta.constructionTypeName || 'Конструкция',
+      constructionTypeName: meta.constructionTypeName || 'Конструкція',
       bridgeNumber: meta.bridgeNumber ?? null,
       color: col,
       teeth: teethEntries,
@@ -337,49 +309,38 @@ export const OrderDetailDrawer: React.FC<{
             {/* Key Info (Doctor, Technician, Shade & Works Count — no auto price or lab profit) */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5">
-                <div className="text-[11px] text-slate-400">Врач</div>
+                <div className="text-[11px] text-slate-400">Лікар</div>
                 <div className="font-bold text-sm mt-0.5 truncate">{order.doctor?.fullName}</div>
                 <div className="text-xs text-slate-500 truncate">
                   {order.doctor?.clinicName || order.doctor?.phone || '—'}
                 </div>
               </div>
               <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5">
-                <div className="text-[11px] text-slate-400">Техник</div>
+                <div className="text-[11px] text-slate-400">Технік</div>
                 <div className="font-bold text-sm mt-0.5 truncate">
-                  {order.technician?.user?.fullName || 'Не назначен'}
+                  {order.technician?.user?.fullName || 'Не призначено'}
                 </div>
                 <div className="text-xs text-slate-500">VITA: {order.toothShade || '—'}</div>
               </div>
               <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5 col-span-2 sm:col-span-1">
-                <div className="text-[11px] text-slate-400">Конструкций / Зубов</div>
+                <div className="text-[11px] text-slate-400">Конструкцій / Зубів</div>
                 <div className="font-display font-extrabold text-base tabular-nums mt-0.5">
                   {orderConstructions.length} / {Object.keys(toothVisuals).length}
                 </div>
-                {can(PERMISSIONS.FINANCE_RECEIVE_PAYMENT) && (
-                  <button
-                    onClick={() => {
-                      setPayAmount('');
-                      setPayOpen(true);
-                    }}
-                    className="accent-text font-bold text-xs hover:underline inline-flex items-center gap-1 cursor-pointer mt-0.5"
-                  >
-                    <CreditCard className="w-3 h-3" /> Записать оплату врача
-                  </button>
-                )}
               </div>
             </div>
 
             {order.comment && (
               <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5 text-sm text-slate-700 dark:text-slate-200">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                  Комментарий к наряду
+                  Коментар до наряду
                 </span>
                 {order.comment}
               </div>
             )}
 
             {/* Interactive Read-Only 3-Variant Dental Chart */}
-            <GroupedSection title="Зубная формула">
+            <CollapsibleSection title="Повна зубна формула">
               <div className="p-4">
                 <DentalChart
                   readOnly
@@ -397,10 +358,15 @@ export const OrderDetailDrawer: React.FC<{
                   constructions={orderConstructions}
                 />
               </div>
-            </GroupedSection>
+            </CollapsibleSection>
 
             {/* Independent Constructions Breakdown (each with its exact manual technician pay) */}
-            <GroupedSection title={`Работы и оплата технику (${order.items?.length || 0})`}>
+            <GroupedSection title={`Роботи й оплата техніку (${order.items?.length || 0})`}>
+              {Object.keys(toothVisuals).length > 0 && (
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-white/10">
+                  <OrderToothSummary assignments={toothVisuals} />
+                </div>
+              )}
               <div className="divide-y divide-slate-100 dark:divide-white/10">
                 {(order.items || []).map((it: any, idx: number) => {
                   const grp = orderConstructions[idx];
@@ -419,31 +385,33 @@ export const OrderDetailDrawer: React.FC<{
                               style={{ backgroundColor: grp?.color || '#16A34A' }}
                             />
                             <span className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-                              {it.titleSnapshot}
+                              {localizeDentalLabel(it.titleSnapshot || '')}
                             </span>
                             {grp?.constructionType === 'bridge' && (
                               <Badge color={grp.color} className="text-[10px]">
-                                Мостовидная конструкция
+                                Мостоподібна конструкція
                               </Badge>
                             )}
                           </div>
                           {it.assignedTechnician?.user?.fullName && (
                             <div className="text-xs text-slate-400 mt-0.5">
-                              Техник: {it.assignedTechnician.user.fullName}
+                              Технік: {it.assignedTechnician.user.fullName}
                             </div>
                           )}
                         </div>
                         <div className="text-right shrink-0">
                           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Оплата технику
+                            Оплата техніку
                           </div>
                           <div className="font-display font-extrabold text-base tabular-nums text-blue-600 dark:text-blue-400">
                             {manualPay != null && manualPay > 0
                               ? formatMoney(manualPay, order.currency)
-                              : 'Не указана'}
+                              : 'Не вказано'}
                           </div>
                         </div>
                       </div>
+
+                      <DentureIllustration type={grp?.constructionType} />
 
                       {grp?.teeth && grp.teeth.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
@@ -460,11 +428,11 @@ export const OrderDetailDrawer: React.FC<{
                                 {te.toothCode}
                               </strong>
                               <span className="text-slate-700 dark:text-slate-200 font-medium">
-                                {te.workTypeName}
+                                {localizeDentalLabel(te.workTypeName || '')}
                               </span>
                               {te.roleName && (
                                 <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-slate-900/10 dark:bg-white/10 text-slate-600 dark:text-slate-300">
-                                  {te.role === 'abutment' ? 'Опора' : te.role === 'pontic' ? 'Понтик' : te.roleName}
+                                  {te.role === 'abutment' ? 'Опора' : te.role === 'pontic' ? 'Понтик' : localizeDentalLabel(te.roleName || '')}
                                 </span>
                               )}
                             </span>
@@ -690,42 +658,6 @@ export const OrderDetailDrawer: React.FC<{
           </div>
         )}
       </Drawer>
-
-      {/* Quick Payment Modal */}
-      <Modal
-        open={payOpen}
-        onClose={() => setPayOpen(false)}
-        title={`Оплата по наряду ${order?.orderNumber || ''}`}
-        size="sm"
-        footer={
-          <>
-            <Button variant="outline" pill onClick={() => setPayOpen(false)}>
-              Скасувати
-            </Button>
-            <Button pill onClick={handleRecordPayment}>
-              Зарахувати оплату
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <Input
-            label={`Сума (${currency})`}
-            type="number"
-            value={payAmount}
-            onChange={(e) => setPayAmount(e.target.value)}
-          />
-          <Select
-            label="Спосіб оплати"
-            value={payMethod}
-            onChange={(e) => setPayMethod(e.target.value)}
-          >
-            <option value="cash">Готівка</option>
-            <option value="card">Картка</option>
-            <option value="bank_transfer">Безготівковий переказ (IBAN)</option>
-          </Select>
-        </div>
-      </Modal>
 
       <ConfirmDialog
         open={deleteOpen}

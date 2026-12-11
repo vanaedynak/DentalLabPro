@@ -528,6 +528,7 @@ export const Modal: React.FC<{
   children: React.ReactNode;
   footer?: React.ReactNode;
 }> = ({ open, onClose, title, subtitle, size = 'md', children, footer }) => {
+  const titleId = React.useId();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -553,6 +554,9 @@ export const Modal: React.FC<{
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
         className={cn(
           'w-full liquid-glass-modal shadow-2xl flex flex-col max-h-[94vh] overflow-hidden rounded-t-[28px] rounded-b-none sm:rounded-[28px] animate-slideUp',
@@ -561,7 +565,7 @@ export const Modal: React.FC<{
       >
         <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-100 dark:border-slate-800/80">
           <div className="min-w-0">
-            <h3 className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white truncate">
+            <h3 id={titleId} className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white truncate">
               {title}
             </h3>
             {subtitle && (
@@ -571,6 +575,7 @@ export const Modal: React.FC<{
           <button
             type="button"
             onClick={onClose}
+            aria-label="Закрити"
             className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />

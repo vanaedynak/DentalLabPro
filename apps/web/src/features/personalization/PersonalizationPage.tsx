@@ -20,6 +20,7 @@ import {
   DEFAULT_SIDEBAR_ITEMS,
   DEFAULT_USER_PREFERENCES,
   type CustomThemePreset,
+  type InterfaceLayout,
   type ThemeMode,
   type UiDensity,
   type UserPreferencesPayload,
@@ -43,7 +44,7 @@ const HIDEABLE_BLOCKS = [
   { id: 'sync_status', label: 'Індикатор синхронізації', desc: 'Приховати плашку «Синхронізовано»' },
   { id: 'order_templates', label: 'Швидкі шаблони в наряді', desc: 'Приховати стрічку шаблонів при створенні наряду' },
   { id: 'card_prices', label: 'Суми на картках нарядів', desc: 'Не показувати ціну прямо на картці в списку' },
-  { id: 'sidebar_more_tools', label: 'Блок «Інструменти» в меню', desc: 'Приховати додаткові розділи (Формули, Склад, Аудит)' },
+  { id: 'sidebar_more_tools', label: 'Блок «Інструменти» в меню', desc: 'Приховати додаткові розділи (Документи, Аудит, Налаштування)' },
 ];
 
 const ColorField: React.FC<{
@@ -204,6 +205,32 @@ export const PersonalizationPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT COLUMN: Controls */}
         <div className="lg:col-span-8 space-y-5">
+          <GroupedSection title="Оболонка програми">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3.5">
+              {([
+                { id: 'workspace', label: 'Робочий простір', detail: 'Бічне меню та панель швидкого доступу' },
+                { id: 'messenger', label: 'Месенджер', detail: 'Розділи списком зліва, робоча область праворуч' },
+                { id: 'navigation-bar', label: 'Мобільна', detail: 'Нижня навігація та окреме меню розділів' },
+                { id: 'minimal', label: 'Мінімалістична', detail: 'Компактна верхня навігація й широка робоча область' },
+              ] satisfies Array<{ id: InterfaceLayout; label: string; detail: string }>).map((layout) => (
+                <button
+                  key={layout.id}
+                  type="button"
+                  aria-pressed={preferences.interfaceLayout === layout.id}
+                  onClick={() => updatePref({ interfaceLayout: layout.id })}
+                  className={cn(
+                    'p-3 radius-control border text-left cursor-pointer',
+                    preferences.interfaceLayout === layout.id
+                      ? 'border-[var(--accent)] accent-soft-bg'
+                      : 'border-slate-200 dark:border-white/15 hover:border-[var(--accent)]',
+                  )}
+                >
+                  <span className="block text-sm font-bold">{layout.label}</span>
+                  <span className="block mt-1 text-xs text-slate-600 dark:text-slate-300">{layout.detail}</span>
+                </button>
+              ))}
+            </div>
+          </GroupedSection>
           {/* 1. Theme Mode (Light / Dark / System) */}
           <GroupedSection title="Режим теми">
             <div className="p-3.5 grid grid-cols-3 gap-2">
@@ -237,7 +264,7 @@ export const PersonalizationPage: React.FC = () => {
           </GroupedSection>
 
           {/* 2. Ready Color Presets */}
-          <GroupedSection title="Готові кольорові пресети">
+          <GroupedSection title="Кольорові теми">
             <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {BUILTIN_THEME_PRESETS.map((preset) => {
                 const active = preferences.activePresetId === preset.id;
@@ -522,7 +549,7 @@ export const PersonalizationPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-white/10">
                 <Select
-                  label="Вариант зубной формулы по умолчанию"
+                  label="Вигляд зубної формули за замовчуванням"
                   value={preferences.dentalChartVariant || 'tiles'}
                   onChange={(e) => updatePref({ dentalChartVariant: e.target.value as any })}
                 >
@@ -534,7 +561,7 @@ export const PersonalizationPage: React.FC = () => {
                   <Switch
                     checked={preferences.liquidGlass !== false}
                     onChange={(v) => updatePref({ liquidGlass: v })}
-                    label="Эффект Liquid Glass"
+                    label="Ефект матового скла"
                     description="Полупрозрачное жидкое стекло в стиле Telegram"
                   />
                 </div>
@@ -633,7 +660,7 @@ export const PersonalizationPage: React.FC = () => {
               options={[
                 { id: 'all', label: 'Всі', count: 5 },
                 { id: 'work', label: 'В роботі', count: 2 },
-                { id: 'debt', label: 'Борг' },
+                { id: 'done', label: 'Готові' },
               ]}
             />
 

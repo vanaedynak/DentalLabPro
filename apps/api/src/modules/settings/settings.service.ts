@@ -42,7 +42,7 @@ export class SettingsService {
       }),
     ]);
 
-    if (!lab) throw new NotFoundException('Laboratory not found');
+    if (!lab) throw new NotFoundException('Лабораторію не знайдено');
 
     return {
       laboratory: {
@@ -84,7 +84,7 @@ export class SettingsService {
     },
   ) {
     const before = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
-    if (!before) throw new NotFoundException('Laboratory not found');
+    if (!before) throw new NotFoundException('Лабораторію не знайдено');
 
     const updated = await this.prisma.laboratory.update({
       where: { id: auth.laboratoryId },
@@ -124,7 +124,7 @@ export class SettingsService {
 
   async updateConfig(auth: AuthContext, partialConfig: Record<string, any>) {
     const lab = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
-    if (!lab) throw new NotFoundException('Laboratory not found');
+    if (!lab) throw new NotFoundException('Лабораторію не знайдено');
 
     const current = { ...DEFAULT_LAB_SETTINGS, ...((lab.settingsJson as any) || {}) };
     const merged = {
@@ -208,7 +208,7 @@ export class SettingsService {
   }
 
   async createLaboratory(auth: AuthContext, body: { name: string; defaultCurrency?: string; address?: string; phone?: string }) {
-    if (!body.name?.trim()) throw new BadRequestException('Laboratory name is required');
+    if (!body.name?.trim()) throw new BadRequestException('Вкажіть назву лабораторії');
     const labId = newId();
     const ownerRoleId = newId();
     const slug = `${body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20) || 'lab'}-${Date.now().toString(36)}`;

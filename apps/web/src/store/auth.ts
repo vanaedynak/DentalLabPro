@@ -143,6 +143,9 @@ export function applyVisualPreferences(prefs: UserPreferencesPayload) {
 
   root.style.setProperty('--app-bg', appBg);
   root.style.setProperty('--card-bg', cardBg);
+  root.style.setProperty('--control-bg', isDark
+    ? `color-mix(in srgb, ${cardBg} 63%, ${appBg})`
+    : `color-mix(in srgb, ${cardBg} 82%, ${appBg})`);
   root.style.setProperty('--sidebar-bg', sidebarBg);
   root.setAttribute('data-sidebar-dark', isColorDark(sidebarBg) ? 'true' : 'false');
 
@@ -153,7 +156,7 @@ export function applyVisualPreferences(prefs: UserPreferencesPayload) {
 
   // Update mobile theme-color meta tag
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0B111E' : primary);
+  if (metaTheme) metaTheme.setAttribute('content', appBg);
 }
 
 function mergeUserPreferences(raw?: Partial<UserPreferencesPayload> | null): UserPreferencesPayload {
@@ -165,16 +168,20 @@ function mergeUserPreferences(raw?: Partial<UserPreferencesPayload> | null): Use
       ...(raw?.hotkeys || {}),
     },
   };
-  // Ensure newly added sidebar modules (e.g. patients, personalization) appear for returning users
-  const existing = Array.isArray(merged.sidebarItems) ? merged.sidebarItems : [];
-  const existingIds = new Set(existing.map((s) => s.id));
-  const missing = DEFAULT_SIDEBAR_ITEMS.filter((d) => !existingIds.has(d.id));
-  if (missing.length > 0) {
-    merged.sidebarItems = [
-      ...existing,
-      ...missing.map((m, idx) => ({ ...m, order: existing.length + idx })),
-    ];
+  if (!['workspace', 'messenger', 'navigation-bar', 'minimal'].includes(merged.interfaceLayout)) {
+    merged.interfaceLayout = DEFAULT_USER_PREFERENCES.interfaceLayout;
   }
+  const allowedIds = new Set(DEFAULT_SIDEBAR_ITEMS.map((item) => item.id));
+  const existing = Array.isArray(merged.sidebarItems)
+    ? merged.sidebarItems.filter((item) => allowedIds.has(item.id))
+    : [];
+  const existingIds = new Set(existing.map((item) => item.id));
+  const lastOrder = Math.max(-1, ...existing.map((item) => item.order));
+  merged.sidebarItems = [
+    ...existing,
+    ...DEFAULT_SIDEBAR_ITEMS.filter((item) => !existingIds.has(item.id))
+      .map((item, index) => ({ ...item, order: lastOrder + index + 1 })),
+  ];
   return merged;
 }
 

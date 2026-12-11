@@ -4,7 +4,6 @@ import * as path from 'node:path';
 import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import { PrismaService } from '../../prisma/prisma.service';
-import { FinanceService } from '../finance/finance.service';
 import { newId } from '../../common/crypto';
 import { round2, toNum } from '../../common/decimal';
 import type { AuthContext } from '../../common/auth.types';
@@ -27,7 +26,6 @@ function resolveCyrillicFont(): { regular: string | null; bold: string | null } 
 export class DocumentsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly finance: FinanceService,
   ) {}
 
   async listTemplates(laboratoryId: string) {
@@ -39,7 +37,7 @@ export class DocumentsService {
 
   async createTemplate(auth: AuthContext, body: any) {
     if (!body.name?.trim() || !body.type) {
-      throw new BadRequestException('Template name and type are required');
+      throw new BadRequestException('Вкажіть назву й тип шаблону');
     }
     if (body.isDefault) {
       await this.prisma.documentTemplate.updateMany({
@@ -63,7 +61,7 @@ export class DocumentsService {
     const existing = await this.prisma.documentTemplate.findFirst({
       where: { id, laboratoryId: auth.laboratoryId },
     });
-    if (!existing) throw new NotFoundException('Template not found');
+    if (!existing) throw new NotFoundException('Шаблон не знайдено');
     if (body.isDefault) {
       await this.prisma.documentTemplate.updateMany({
         where: { laboratoryId: auth.laboratoryId, type: existing.type },
@@ -315,47 +313,6 @@ export class DocumentsService {
     return { buffer, filename: `Payslip_${member.user.login}.pdf` };
   }
 
-  async generateFinancePdf(auth: AuthContext, from?: string, to?: string): Promise<{ buffer: Buffer; filename: string }> {
-    const [lab, summary] = await Promise.all([
-      this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } }),
-      this.finance.getSummary(auth.laboratoryId, { from, to }),
-    ]);
-    if (!lab) throw new NotFoundException('Laboratory not found');
-
-    const { doc, regularFont, boldFont } = this.createPdf();
-    doc.font(boldFont).fontSize(16).fillColor('#0F172A').text(lab.name, 42, 42);
-    doc.font(boldFont).fontSize(13).fillColor('#0D9488').text('ФІНАНСОВИЙ ЗВІТ ЛАБОРАТОРІЇ (P&L ТА КАСА)', 42, 68);
-    doc.font(regularFont).fontSize(9.5).fillColor('#475569').text(
-      `Дата формування: ${new Date().toLocaleDateString('uk-UA')} • Валюта: ${lab.defaultCurrency}`,
-      42,
-      88,
-    );
-
-    const rows = [
-      ['1. Нарахована виручка по нарядах', summary.accruedRevenue],
-      ['2. Нарахована зарплата техніків (собівартість робіт)', summary.accruedTechCost],
-      ['3. Себестоимость матеріалів у нарядах', summary.accruedMaterialCost],
-      ['4. Операційні витрати лабораторії', summary.labExpensesTotal],
-      ['5. Чистий нарахований прибуток (P&L)', summary.accruedNetProfit],
-      ['6. Фактично надійшло грошей від лікарів (Каса +)', summary.actualCashIn],
-      ['7. Фактично виплачено співробітникам (Каса -)', summary.actualPayrollOut],
-      ['8. Чистий грошовий потік (Cash Flow)', summary.actualCashNetFlow],
-      ['9. Загальний борг лікарів лабораторії (Дебіторка)', summary.doctorDebtTotal],
-      ['10. Борг лабораторії перед техніками (Кредиторка ЗП)', summary.technicianPayableTotal],
-    ];
-
-    let y = 122;
-    for (const [label, value] of rows) {
-      doc.rect(42, y, 511, 24).fill(y % 48 === 0 ? '#F8FAFC' : '#FFFFFF');
-      doc.font(regularFont).fontSize(10).fillColor('#0F172A').text(String(label), 52, y + 6, { width: 350 });
-      doc.font(boldFont).text(`${Number(value).toFixed(2)} ${lab.defaultCurrency}`, 405, y + 6, { width: 138, align: 'right' });
-      y += 26;
-    }
-
-    const buffer = await this.collectPdfBuffer(doc);
-    return { buffer, filename: `Financial_Report_${new Date().toISOString().slice(0, 10)}.pdf` };
-  }
-
   async exportOrdersExcel(auth: AuthContext): Promise<{ buffer: Buffer; filename: string }> {
     const orders = await this.prisma.order.findMany({
       where: { laboratoryId: auth.laboratoryId, deletedAt: null },
@@ -407,81 +364,6 @@ export class DocumentsService {
     return {
       buffer: Buffer.from(arrayBuf),
       filename: `DA_Lab_Orders_${new Date().toISOString().slice(0, 10)}.xlsx`,
-    };
-  }
-
-  async exportFinanceExcel(auth: AuthContext): Promise<{ buffer: Buffer; filename: string }> {
-    const [summary, payments, expenses] = await Promise.all([
-      this.finance.getSummary(auth.laboratoryId, {}),
-      this.finance.listPayments(auth.laboratoryId, {}),
-      this.finance.listExpenses(auth.laboratoryId, {}),
-    ]);
-
-    const wb = new ExcelJS.Workbook();
-    const s1 = wb.addWorksheet('Зведення');
-    s1.columns = [
-      { header: 'Показник', key: 'metric', width: 42 },
-      { header: 'Сума', key: 'val', width: 18 },
-    ];
-    s1.getRow(1).font = { bold: true };
-    s1.addRows([
-      { metric: 'Нарахована виручка', val: summary.accruedRevenue },
-      { metric: 'Нарахована ЗП техніків', val: summary.accruedTechCost },
-      { metric: 'Собівартість матеріалів', val: summary.accruedMaterialCost },
-      { metric: 'Операційні витрати', val: summary.labExpensesTotal },
-      { metric: 'Чистий нарахований прибуток', val: summary.accruedNetProfit },
-      { metric: 'Фактично отримано грошей', val: summary.actualCashIn },
-      { metric: 'Фактично виплачено співробітникам', val: summary.actualPayrollOut },
-      { metric: 'Борг лікарів (Дебіторка)', val: summary.doctorDebtTotal },
-      { metric: 'Борг лабораторії технікам', val: summary.technicianPayableTotal },
-    ]);
-
-    const s2 = wb.addWorksheet('Оплати лікарів');
-    s2.columns = [
-      { header: 'Дата', key: 'date', width: 14 },
-      { header: 'Лікар', key: 'doctor', width: 26 },
-      { header: 'Наряд', key: 'order', width: 16 },
-      { header: 'Тип', key: 'kind', width: 14 },
-      { header: 'Спосіб', key: 'method', width: 14 },
-      { header: 'Сума', key: 'amount', width: 14 },
-      { header: 'Коментар', key: 'comment', width: 32 },
-    ];
-    s2.getRow(1).font = { bold: true };
-    for (const p of payments) {
-      s2.addRow({
-        date: new Date(p.paidAt).toISOString().slice(0, 10),
-        doctor: p.doctor.fullName,
-        order: p.order?.orderNumber || 'Аванс/загальний',
-        kind: p.kind,
-        method: p.paymentMethod,
-        amount: p.amount,
-        comment: p.comment || '',
-      });
-    }
-
-    const s3 = wb.addWorksheet('Витрати');
-    s3.columns = [
-      { header: 'Дата', key: 'date', width: 14 },
-      { header: 'Категорія', key: 'cat', width: 18 },
-      { header: 'Назва', key: 'title', width: 32 },
-      { header: 'Постачальник', key: 'supplier', width: 24 },
-      { header: 'Сума', key: 'amount', width: 14 },
-    ];
-    s3.getRow(1).font = { bold: true };
-    for (const e of expenses) {
-      s3.addRow({
-        date: new Date(e.expenseDate).toISOString().slice(0, 10),
-        cat: e.category,
-        title: e.title,
-        supplier: e.supplier || '',
-        amount: e.amount,
-      });
-    }
-
-    const arrayBuf = await wb.xlsx.writeBuffer();
-    return {
-      buffer: Buffer.from(arrayBuf),
-      filename: `DA_Lab_Finance_${new Date().toISOString().slice(0, 10)}.xlsx`,
     };
   }
 }
