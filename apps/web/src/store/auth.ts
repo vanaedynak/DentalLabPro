@@ -66,7 +66,16 @@ function loadInitial() {
   }
 }
 
+/** Mirrors the access token into a cookie so the API can authorise <img src="/uploads/..."> requests. */
+function syncMediaCookie(token: string | null | undefined) {
+  if (typeof document === 'undefined') return;
+  document.cookie = token
+    ? `dl_media=${encodeURIComponent(token)}; path=/uploads; SameSite=Strict`
+    : 'dl_media=; path=/uploads; Max-Age=0; SameSite=Strict';
+}
+
 function persistState(s: Partial<AuthState>) {
+  syncMediaCookie(s.accessToken);
   try {
     localStorage.setItem(
       STORAGE_KEY,
@@ -84,30 +93,10 @@ function persistState(s: Partial<AuthState>) {
   } catch {}
 }
 
-function hexToRgb(hex: string): [number, number, number] | null {
-  const clean = (hex || '').trim().replace(/^#/, '');
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
-  return [
-    parseInt(clean.slice(0, 2), 16),
-    parseInt(clean.slice(2, 4), 16),
-    parseInt(clean.slice(4, 6), 16),
-  ];
-}
-
-function isColorDark(hex: string): boolean {
-  const rgb = hexToRgb(hex);
-  if (!rgb) return false;
-  const [r, g, b] = rgb;
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance < 0.54;
-}
-
-function rgba(hex: string, alpha: number, fallback: string): string {
-  const rgb = hexToRgb(hex);
-  if (!rgb) return fallback;
-  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
-}
-
+/**
+ * Applies the few visual settings users can change: light/dark, font size and density.
+ * Colours, radii and surfaces come from the single design system in index.css.
+ */
 export function applyVisualPreferences(prefs: UserPreferencesPayload) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
@@ -118,46 +107,20 @@ export function applyVisualPreferences(prefs: UserPreferencesPayload) {
       window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   root.classList.toggle('dark', isDark);
-
-  const effectiveDensity = prefs.compactMode ? 'compact' : prefs.density || 'comfortable';
-  root.setAttribute('data-density', effectiveDensity);
-
-  const primary = prefs.primaryColor || '#1E3A5F';
-  const accent = prefs.accentColor || '#2AABEE';
-  const buttonBg = prefs.buttonColor || accent;
-  const appBg = prefs.backgroundColor || (isDark ? '#0A0F1A' : '#EAF2FA');
-  const cardBg = prefs.cardColor || (isDark ? '#141D2E' : '#FFFFFF');
-  const sidebarBg = prefs.sidebarColor || (isDark ? '#0E1624' : '#F5F9FD');
-  const radius = Number.isFinite(Number(prefs.borderRadius)) ? Number(prefs.borderRadius) : 22;
-  root.setAttribute('data-liquid-glass', prefs.liquidGlass === false ? 'false' : 'true');
-
-  root.style.setProperty('--primary', primary);
-  root.style.setProperty('--primary-fg', isColorDark(primary) ? '#FFFFFF' : '#0F172A');
-  root.style.setProperty('--primary-soft', rgba(primary, isDark ? 0.24 : 0.1, 'rgba(36,59,100,0.1)'));
-
-  root.style.setProperty('--accent', accent);
-  root.style.setProperty('--accent-fg', isColorDark(accent) ? '#FFFFFF' : '#0F172A');
-  root.style.setProperty('--accent-soft', rgba(accent, isDark ? 0.2 : 0.12, 'rgba(59,130,246,0.12)'));
-
-  root.style.setProperty('--btn-bg', buttonBg);
-  root.style.setProperty('--btn-fg', isColorDark(buttonBg) ? '#FFFFFF' : '#0F172A');
-
-  root.style.setProperty('--app-bg', appBg);
-  root.style.setProperty('--card-bg', cardBg);
-  root.style.setProperty('--control-bg', isDark
-    ? `color-mix(in srgb, ${cardBg} 63%, ${appBg})`
-    : `color-mix(in srgb, ${cardBg} 82%, ${appBg})`);
-  root.style.setProperty('--sidebar-bg', sidebarBg);
-  root.setAttribute('data-sidebar-dark', isColorDark(sidebarBg) ? 'true' : 'false');
-
-  root.style.setProperty('--radius-card', `${radius}px`);
-  root.style.setProperty('--radius-control', `${Math.max(8, Math.round(radius * 0.72))}px`);
-  root.style.setProperty('--radius-btn', `${Math.max(10, Math.round(radius * 0.85))}px`);
+  root.setAttribute('data-density', prefs.compactMode ? 'compact' : prefs.density || 'comfortable');
   root.style.setProperty('--font-scale', String(prefs.fontScale || 1));
 
-  // Update mobile theme-color meta tag
+  // Drop inline colour overrides left by the old theme editor.
+  for (const v of ['--primary', '--primary-fg', '--primary-soft', '--accent', '--accent-fg', '--accent-soft',
+    '--btn-bg', '--btn-fg', '--app-bg', '--card-bg', '--control-bg', '--sidebar-bg',
+    '--radius-card', '--radius-control', '--radius-btn']) {
+    root.style.removeProperty(v);
+  }
+  root.removeAttribute('data-liquid-glass');
+  root.removeAttribute('data-sidebar-dark');
+
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', appBg);
+  if (metaTheme) metaTheme.setAttribute('content', isDark ? '#111215' : '#F4F3EF');
 }
 
 function mergeUserPreferences(raw?: Partial<UserPreferencesPayload> | null): UserPreferencesPayload {
@@ -169,9 +132,8 @@ function mergeUserPreferences(raw?: Partial<UserPreferencesPayload> | null): Use
       ...(raw?.hotkeys || {}),
     },
   };
-  if (!['workspace', 'messenger', 'navigation-bar', 'minimal'].includes(merged.interfaceLayout)) {
-    merged.interfaceLayout = DEFAULT_USER_PREFERENCES.interfaceLayout;
-  }
+  // Only one interface layout is supported now.
+  merged.interfaceLayout = 'workspace';
   if (!['arch', 'compact'].includes(merged.dentalChartVariant || '')) {
     merged.dentalChartVariant = 'arch';
   }
@@ -208,6 +170,8 @@ if (typeof window !== 'undefined' && window.matchMedia) {
     }
   });
 }
+
+syncMediaCookie(initial?.accessToken);
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   accessToken: initial?.accessToken ?? null,
@@ -267,6 +231,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: () => {
     localStorage.removeItem(STORAGE_KEY);
+    syncMediaCookie(null);
     set({
       accessToken: null,
       refreshToken: null,

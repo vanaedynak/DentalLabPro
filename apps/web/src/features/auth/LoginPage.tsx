@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ShieldCheck, Sparkles, Activity, Layers, ArrowRight } from 'lucide-react';
-import { apiRequest } from '@/lib/api';
+import { ArrowRight } from 'lucide-react';
+import { apiRequest, IS_DEMO_MODE } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { Button, Input } from '@/components/ui/Primitives';
 import { toast } from 'sonner';
+
+/** Quick demo logins are shown only in the demo build and during local development. */
+const SHOW_DEMO_USERS = IS_DEMO_MODE || import.meta.env.DEV;
 
 const DEMO_USERS = [
   { label: 'Власник', login: 'owner', pass: 'Owner123!', badge: 'Повний доступ' },
@@ -22,8 +25,8 @@ export const LoginPage: React.FC = () => {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [loading, setLoading] = useState(false);
 
-  const [identifier, setIdentifier] = useState('owner');
-  const [password, setPassword] = useState('Owner123!');
+  const [identifier, setIdentifier] = useState(SHOW_DEMO_USERS ? 'owner' : '');
+  const [password, setPassword] = useState(SHOW_DEMO_USERS ? 'Owner123!' : '');
 
   const [reg, setReg] = useState({
     labName: '',
@@ -76,91 +79,51 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-12 app-canvas">
-      {/* Left Brand Showcase */}
-      <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-gradient-to-br from-[#162440] via-[#243B64] to-[#0F172A] text-white p-12 flex-col justify-between">
-        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-blue-500/20 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-indigo-500/20 blur-3xl pointer-events-none" />
+    <div className="min-h-screen app-canvas flex flex-col items-center justify-center p-5 sm:p-10 relative overflow-hidden">
+      {/* quiet decorative tooth-arch outline */}
+      <svg
+        aria-hidden
+        viewBox="0 0 600 420"
+        className="absolute -bottom-40 left-1/2 -translate-x-1/2 w-[900px] max-w-none text-[var(--line)] pointer-events-none"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      >
+        <path d="M60 400 C60 170 170 40 300 40 C430 40 540 170 540 400" />
+        <path d="M110 400 C110 210 195 95 300 95 C405 95 490 210 490 400" />
+      </svg>
 
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-blue-500 text-white flex items-center justify-center font-display font-extrabold text-lg shadow-lg shadow-blue-500/30">
-            DA
+      <div className="relative w-full max-w-[400px] space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-xl accent-bg flex items-center justify-center font-display font-extrabold">
+              DA
+            </div>
+            <div className="leading-tight">
+              <div className="font-display font-extrabold text-lg tracking-tight">D.A. Lab</div>
+              <div className="text-xs text-muted">Зуботехнічна лабораторія</div>
+            </div>
           </div>
-          <div>
-            <div className="font-display font-extrabold text-xl tracking-tight">
-              D.A. <span className="text-blue-400">Lab</span>
-            </div>
-            <div className="text-xs text-slate-300/75">Commercial Dental Laboratory ERP</div>
-          </div>
-        </div>
-
-        <div className="relative z-10 max-w-xl space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/25 text-blue-200 text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" /> Синхронізація в реальному часі + Офлайн-режим
-          </div>
-          <h1 className="font-display font-extrabold text-4xl xl:text-5xl leading-tight tracking-tight">
-            Повний контроль над вашою зуботехнічною лабораторією
-          </h1>
-          <p className="text-slate-300 text-base leading-relaxed">
-            Інтерактивна зубна формула FDI, незалежні прайси для лікарів і техніків, візуальний
-            каталог робіт, облік оплати техніків і друк нарядів.
-          </p>
-
-          <div className="grid grid-cols-3 gap-4 pt-4">
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
-              <Activity className="w-5 h-5 text-teal-400 mb-2" />
-              <div className="font-semibold text-sm">Зубна формула</div>
-              <div className="text-xs text-slate-400 mt-0.5">FDI / Universal / Молочні + 3D STL</div>
-            </div>
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
-              <Layers className="w-5 h-5 text-sky-400 mb-2" />
-              <div className="font-semibold text-sm">Конструктор формул</div>
-              <div className="text-xs text-slate-400 mt-0.5">Гнучкі правила ЗП і націнок без коду</div>
-            </div>
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
-              <ShieldCheck className="w-5 h-5 text-emerald-400 mb-2" />
-              <div className="font-semibold text-sm">Точні фінанси</div>
-              <div className="text-xs text-slate-400 mt-0.5">P&L окремо від каси + журнал аудиту</div>
-            </div>
+          <div className="flex items-center gap-0.5 p-1 rounded-lg bg-[var(--primary-soft)]">
+            {(['uk', 'ru', 'en'] as const).map((lng) => (
+              <button
+                key={lng}
+                type="button"
+                onClick={() => {
+                  i18n.changeLanguage(lng);
+                  localStorage.setItem('dentallab_lang', lng);
+                }}
+                className={`px-2 py-0.5 text-xs font-semibold rounded-md cursor-pointer ${
+                  i18n.language === lng ? 'bg-[var(--card-bg)] shadow-sm' : 'text-muted'
+                }`}
+              >
+                {lng === 'uk' ? 'UA' : lng.toUpperCase()}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="relative z-10 text-xs text-slate-500">
-          © {new Date().getFullYear()} D.A. Lab • PostgreSQL + Real-time Sync
-        </div>
-      </div>
-
-      {/* Right Auth Card */}
-      <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center items-center p-6 sm:p-10">
-        <div className="w-full max-w-md space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="lg:hidden flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl accent-bg text-white flex items-center justify-center font-bold">
-                DA
-              </div>
-              <span className="font-display font-bold text-lg">D.A. Lab</span>
-            </div>
-            <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 ml-auto">
-              {(['uk', 'ru', 'en'] as const).map((lng) => (
-                <button
-                  key={lng}
-                  onClick={() => {
-                    i18n.changeLanguage(lng);
-                    localStorage.setItem('dentallab_lang', lng);
-                  }}
-                  className={`px-2.5 py-1 text-xs font-bold rounded-lg cursor-pointer ${
-                    i18n.language === lng
-                      ? 'accent-bg text-white'
-                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {lng === 'uk' ? 'UA' : lng.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-7 shadow-xl shadow-slate-900/5">
+          <div className="surface-card border border-line p-6 sm:p-7 shadow-[var(--shadow-pop)]">
             <div className="flex p-1 bg-slate-100 dark:bg-slate-950 rounded-xl mb-6">
               <button
                 onClick={() => setTab('login')}
@@ -214,6 +177,7 @@ export const LoginPage: React.FC = () => {
                   <ArrowRight className="w-4 h-4" />
                 </Button>
 
+                {SHOW_DEMO_USERS && (
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">
                     {t('auth.demoAccounts')}
@@ -238,6 +202,7 @@ export const LoginPage: React.FC = () => {
                     ))}
                   </div>
                 </div>
+                )}
               </form>
             ) : (
               <form onSubmit={handleRegister} className="space-y-3.5">
@@ -287,7 +252,6 @@ export const LoginPage: React.FC = () => {
               </form>
             )}
           </div>
-        </div>
       </div>
     </div>
   );

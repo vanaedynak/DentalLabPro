@@ -17,7 +17,6 @@ import {
   Columns3,
   Trash2,
   Clock,
-  ChevronDown,
   Check,
   CheckCircle2,
   ArrowRight,
@@ -81,16 +80,11 @@ export const OrdersPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeLaboratory, can, preferences, setPreferences } = useAuthStore();
   const currency = activeLaboratory?.defaultCurrency || 'UAH';
-  const hiddenBlocks = new Set(preferences.hiddenBlocks || []);
 
-  const layout = preferences.interfaceLayout;
-  const isFocusShell = layout === 'navigation-bar';
-  const isStreamShell = layout === 'messenger';
-  const isHubShell = layout === 'minimal';
-  const [selectedViews, setSelectedViews] = useState<Partial<Record<typeof layout, OrderView>>>({});
-  const viewMode = selectedViews[layout] ?? 'cards';
-  const setViewMode = (view: OrderView) => setSelectedViews((views) => ({ ...views, [layout]: view }));
-  const [streamDoctorId, setStreamDoctorId] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<OrderView>(
+    () => (localStorage.getItem('dl_orders_view') as OrderView) || 'cards',
+  );
+  useEffect(() => localStorage.setItem('dl_orders_view', viewMode), [viewMode]);
   const [quickTab, setQuickTab] = useState<QuickTab>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -102,7 +96,6 @@ export const OrdersPage: React.FC = () => {
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [overdueOnly, setOverdueOnly] = useState(searchParams.get('overdue') === 'true');
 
-  const [collapsedDoctors, setCollapsedDoctors] = useState<Record<string, boolean>>({});
   const [openOrderId, setOpenOrderId] = useState<string | null>(searchParams.get('open'));
   const [saveFilterOpen, setSaveFilterOpen] = useState(false);
   const [filterName, setFilterName] = useState('');
@@ -196,27 +189,6 @@ export const OrdersPage: React.FC = () => {
     }
     return list;
   }, [orders, quickTab]);
-
-  // Group displayed orders by Doctor (DentBridge card view style!)
-  const groupedByDoctor = useMemo(() => {
-    const map = new Map<
-      string,
-      { doctorId: string; doctorName: string; clinicName: string; items: any[] }
-    >();
-    for (const o of displayedOrders) {
-      const key = o.doctor?.id || 'unknown';
-      if (!map.has(key)) {
-        map.set(key, {
-          doctorId: key,
-          doctorName: o.doctor?.fullName || 'Без лікаря',
-          clinicName: o.doctor?.clinicName || '',
-          items: [],
-        });
-      }
-      map.get(key)!.items.push(o);
-    }
-    return Array.from(map.values());
-  }, [displayedOrders]);
 
   const activeFiltersCount = [
     statusFilter !== 'all',
@@ -328,7 +300,7 @@ export const OrdersPage: React.FC = () => {
           {/* Desktop View Switcher */}
           <div className="hidden md:inline-flex surface-card p-1 rounded-full border border-slate-200/70 dark:border-slate-800">
             {[
-              { id: 'cards' as const, label: 'Картки', icon: Layers },
+              { id: 'cards' as const, label: 'Список', icon: Layers },
               { id: 'table' as const, label: t('orders.tableView'), icon: TableIcon },
               { id: 'kanban' as const, label: t('orders.kanbanView'), icon: LayoutGrid },
             ].map((v) => {
@@ -373,56 +345,15 @@ export const OrdersPage: React.FC = () => {
             )}
           </IconCircleButton>
 
-          {!isFocusShell && can(PERMISSIONS.ORDERS_CREATE) && (
-            <Button
-              pill
-              size="md"
-              onClick={() => navigate('/orders/new')}
-              className={isStreamShell ? 'max-sm:px-2.5 lg:hidden' : 'hidden sm:inline-flex'}
-              aria-label={t('app.newOrder')}
-            >
-              <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">{t('app.newOrder')}</span>
-            </Button>
-          )}
         </div>
       </div>
 
-      {isFocusShell ? (
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-4" role="group" aria-label="Фільтр за станом наряду">
-          {quickTabs.map(({ id, label, count }) => {
-            const active = quickTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setQuickTab(id)}
-                className={cn(
-                  'p-3.5 sm:p-5 rounded-2xl border text-left transition cursor-pointer',
-                  active
-                    ? 'primary-bg border-transparent shadow-sm'
-                    : 'bg-[var(--focus-card)] border-[var(--focus-border)] hover:border-[var(--accent)]',
-                )}
-              >
-                <div className="font-display font-extrabold text-2xl sm:text-4xl tabular-nums leading-none">
-                  {count}
-                </div>
-                <div className="text-[11px] sm:text-xs font-semibold mt-1.5 opacity-80 truncate">
-                  {label}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <SegmentedControl
+              <SegmentedControl
           className="w-full sm:w-auto sm:min-w-[360px]"
           value={quickTab}
           onChange={(value) => setQuickTab(value as QuickTab)}
           options={quickTabs}
         />
-      )}
 
       {/* Expandable Instant Search Pill */}
       {(searchOpen || search) && (
@@ -465,7 +396,7 @@ export const OrdersPage: React.FC = () => {
                       viewMode === m ? 'primary-bg' : 'text-slate-500',
                     )}
                   >
-                    {m === 'cards' ? 'Картки' : m === 'table' ? 'Таблиця' : 'Канбан'}
+                    {m === 'cards' ? 'Список' : m === 'table' ? 'Таблиця' : 'Канбан'}
                   </button>
                 ))}
               </div>
@@ -614,519 +545,92 @@ export const OrdersPage: React.FC = () => {
             }
           />
         </Card>
-      ) : viewMode === 'cards' && isFocusShell ? (
-        /* ================================================================= */
-        /* SHELL 3 (navigation-bar / Фокус — Screenshot #2 Reserve ID style) */
-        /* ================================================================= */
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {displayedOrders.map((o) => {
-              const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
-              const dueInfo = formatDueBadge(o.dueDate, isDone);
-              return (
-                <article
-                  key={o.id}
-                  onClick={() => setOpenOrderId(o.id)}
-                  className="focus-card cursor-pointer flex flex-col justify-between min-w-0"
-                >
-                  {/* Generous upper showcase area */}
-                  <div className="p-5 sm:p-6 space-y-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-mono-num font-bold text-slate-500 dark:text-slate-400">
-                          №{o.orderNumber} {o.toothShade ? `· ${o.toothShade}` : ''}
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          {o.doctor?.fullName || 'Без лікаря'}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        {o.priority === 'urgent' && <Badge color="#EF4444">ТЕРМІНОВО</Badge>}
-                        {can(PERMISSIONS.ORDERS_EDIT) && (
-                          <button
-                            type="button"
-                            title="Редагувати наряд"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              navigate(`/orders/${o.id}/edit`);
-                            }}
-                            className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 hover:bg-black/10 flex items-center justify-center cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <OrderToothSummary items={o.items} teeth={o.teeth} />
-
-                    <div className="space-y-1">
-                      {(o.items || []).slice(0, 3).map((it: any) => {
-                        const pay = it.manualTechPay ?? it.metadata?.manualTechPay ?? null;
-                        return (
-                          <div key={it.id} className="flex items-baseline justify-between gap-2 text-xs sm:text-sm">
-                            <span className="font-medium truncate">{localizeDentalLabel(it.titleSnapshot || '')}</span>
-                            {!hiddenBlocks.has('card_prices') && pay != null && pay > 0 && (
-                              <span className="font-display font-extrabold tabular-nums shrink-0">
-                                {formatMoney(pay, o.currency || currency)}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Signature Full-Bleed Horizontal Status Ribbon */}
-                  <div
-                    className="focus-ribbon px-5 py-1.5 text-[11px] font-bold tracking-wide flex items-center justify-between gap-2"
-                    style={isDone ? { backgroundColor: '#059669' } : undefined}
-                  >
-                    <span className="truncate">
-                      {o.status?.name} · {dueInfo.text}
-                    </span>
-                    <span className="opacity-85 shrink-0 tabular-nums">
-                      Видача: {formatDate(o.issuedDate || o.createdAt)}
-                    </span>
-                  </div>
-
-                  {/* Bottom Identity + Signature Circular Action Button */}
-                  <div className="p-5 sm:px-6 sm:py-5 flex items-end justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        Пацієнт
-                      </div>
-                      <div className="font-display font-extrabold text-lg sm:text-xl uppercase tracking-tight text-slate-900 dark:text-white leading-tight truncate">
-                        {o.patientName}
-                      </div>
-                    </div>
-                    {!isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
-                      <button
-                        type="button"
-                        onClick={(e) => handleMarkDone(e, o.id)}
-                        title="Позначити як «Робота готова»"
-                        className="shrink-0 h-11 px-4 rounded-full bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md active:scale-95 transition cursor-pointer"
-                      >
-                        <Check className="w-4 h-4" />
-                        <span>Виконано</span>
-                      </button>
-                    ) : (
-                      <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        {o.status?.name}
-                      </span>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          {can(PERMISSIONS.ORDERS_CREATE) && (
-            <button
-              type="button"
-              onClick={() => navigate('/orders/new')}
-              title="Новий наряд"
-              aria-label="Новий наряд"
-              className="fixed right-5 bottom-24 z-25 w-14 h-14 rounded-full bg-amber-500 hover:bg-amber-600 text-white shadow-xl flex items-center justify-center active:scale-95 transition cursor-pointer"
-            >
-              <Plus className="w-6 h-6" />
-            </button>
-          )}
-        </div>
-      ) : viewMode === 'cards' && isHubShell ? (
-        /* ================================================================= */
-        /* SHELL 4 (minimal / Хаб — Screenshot #1 2x2 Visual Showcase Grid)  */
-        /* ================================================================= */
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-6xl mx-auto">
+      ) : viewMode === 'cards' ? (
+        <div className="surface-card border border-line overflow-hidden divide-y divide-[var(--line)]">
           {displayedOrders.map((o) => {
             const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
             const dueInfo = formatDueBadge(o.dueDate, isDone);
+            const works = (o.items || [])
+              .map((it: any) => localizeDentalLabel(it.titleSnapshot || ''))
+              .filter(Boolean)
+              .join(', ');
             return (
-              <article
+              <div
                 key={o.id}
                 onClick={() => setOpenOrderId(o.id)}
-                className="hub-showcase-card cursor-pointer flex flex-col justify-between min-w-0"
+                style={{ ['--status' as any]: o.status?.color || undefined }}
+                className="order-row group pl-5 pr-4 py-3.5 cursor-pointer grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_250px_auto] gap-3 md:gap-6 items-center"
               >
-                {/* Upper Visual Formula Preview Panel */}
-                <div className="p-3.5 sm:p-4 bg-slate-900/[0.04] dark:bg-white/[0.03] border-b border-slate-200/70 dark:border-white/10 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-num text-[11px] font-bold text-slate-500">
-                      №{o.orderNumber} {o.toothShade ? `· ${o.toothShade}` : ''}
-                    </span>
-                    <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
-                      style={{
-                        backgroundColor: `${o.status?.color || '#0D9488'}20`,
-                        color: o.status?.color || '#0D9488',
-                      }}
-                    >
-                      {o.status?.name}
-                    </span>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-semibold text-[15px] truncate">{o.patientName}</span>
+                    {o.priority === 'urgent' && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-[var(--danger)] text-white text-[10px] font-bold uppercase tracking-wide shrink-0">
+                        Терміново
+                      </span>
+                    )}
                   </div>
+                  <div className="text-xs text-muted truncate">
+                    {o.doctor?.fullName || 'Без лікаря'}
+                    {works && <> · {works}</>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                    <span className="status-pill">{o.status?.name}</span>
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1 tabular-nums',
+                        dueInfo.tone === 'danger' && 'order-due-danger font-semibold',
+                        dueInfo.tone === 'warn' && 'order-due-warn font-semibold',
+                      )}
+                    >
+                      <Clock className="w-3.5 h-3.5" /> {dueInfo.text}
+                    </span>
+                    <span className="font-mono-num opacity-70">№{o.orderNumber}</span>
+                    {o._count?.attachments > 0 && (
+                      <span className="inline-flex items-center gap-0.5">
+                        <Paperclip className="w-3 h-3" /> {o._count.attachments}
+                      </span>
+                    )}
+                    {o._count?.comments > 0 && (
+                      <span className="inline-flex items-center gap-0.5">
+                        <MessageSquare className="w-3 h-3" /> {o._count.comments}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="hidden md:block min-w-0 overflow-hidden text-[var(--primary)]">
                   <OrderToothSummary items={o.items} teeth={o.teeth} />
                 </div>
 
-                {/* Lower Metadata + Quick Complete Footer */}
-                <div className="p-3.5 sm:p-4 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-display font-extrabold text-base text-slate-900 dark:text-white truncate">
-                        {o.patientName}
-                      </div>
-                      <div className="text-xs text-slate-500 truncate">{o.doctor?.fullName}</div>
-                    </div>
-                    {can(PERMISSIONS.ORDERS_EDIT) && (
-                      <button
-                        type="button"
-                        title="Редагувати наряд"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/orders/${o.id}/edit`);
-                        }}
-                        className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
-                    {(o.items || []).map((it: any) => localizeDentalLabel(it.titleSnapshot || '')).join(' · ') || 'Без конструкцій'}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums',
-                        dueInfo.tone === 'danger' ? 'text-rose-500' : dueInfo.tone === 'warn' ? 'text-amber-500' : 'text-slate-400',
-                      )}
+                <div
+                  className={cn(
+                    'items-center gap-2 md:justify-end shrink-0',
+                    !isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? 'flex' : 'hidden md:flex',
+                  )}
+                >
+                  {!isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) && (
+                    <Button type="button" size="sm" variant="outline" onClick={(e) => handleMarkDone(e, o.id)}>
+                      <Check className="w-3.5 h-3.5 accent-text" /> Готово
+                    </Button>
+                  )}
+                  {can(PERMISSIONS.ORDERS_EDIT) && (
+                    <IconCircleButton
+                      size="sm"
+                      className="hidden md:inline-flex"
+                      title="Редагувати наряд"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/orders/${o.id}/edit`);
+                      }}
                     >
-                      <Clock className="w-3 h-3" /> {dueInfo.text}
-                    </span>
-                    {!isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
-                      <button
-                        type="button"
-                        onClick={(e) => handleMarkDone(e, o.id)}
-                        className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-xs active:scale-95 transition cursor-pointer"
-                      >
-                        <Check className="w-3 h-3" /> Виконано
-                      </button>
-                    ) : (
-                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Готово
-                      </span>
-                    )}
-                  </div>
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </IconCircleButton>
+                  )}
                 </div>
-              </article>
+              </div>
             );
           })}
-        </div>
-      ) : viewMode === 'cards' && isStreamShell ? (
-        /* ================================================================= */
-        /* SHELL 2 (messenger / Стрічка Pro — Split Doctor Column + Feed)     */
-        /* ================================================================= */
-        <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4 items-start">
-          <nav
-            className="surface-card border border-slate-200/70 dark:border-white/10 p-2 flex lg:flex-col gap-1 overflow-x-auto lg:sticky lg:top-20"
-            aria-label="Фільтр за лікарем"
-          >
-            <button
-              type="button"
-              onClick={() => setStreamDoctorId('all')}
-              className={cn(
-                'flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition',
-                streamDoctorId === 'all'
-                  ? 'primary-bg'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10',
-              )}
-            >
-              <span>Усі лікарі</span>
-              <span className="tabular-nums opacity-80">{displayedOrders.length}</span>
-            </button>
-            {groupedByDoctor.map((group) => (
-              <button
-                key={group.doctorId}
-                type="button"
-                onClick={() => setStreamDoctorId(group.doctorId)}
-                className={cn(
-                  'flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition text-left',
-                  streamDoctorId === group.doctorId
-                    ? 'accent-soft-bg accent-text font-bold'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10',
-                )}
-              >
-                <span className="truncate">{group.doctorName}</span>
-                <span className="tabular-nums opacity-70">{group.items.length}</span>
-              </button>
-            ))}
-          </nav>
-
-          <div className="surface-card border border-slate-200/70 dark:border-white/10 divide-y divide-slate-100 dark:divide-white/10 overflow-hidden">
-            {displayedOrders
-              .filter((o) => streamDoctorId === 'all' || (o.doctor?.id || 'unknown') === streamDoctorId)
-              .map((o) => {
-                const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
-                const dueInfo = formatDueBadge(o.dueDate, isDone);
-                return (
-                  <div
-                    key={o.id}
-                    onClick={() => setOpenOrderId(o.id)}
-                    className="p-4 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition cursor-pointer grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_240px_auto] gap-3.5 items-center"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono-num text-xs font-bold text-slate-400">№{o.orderNumber}</span>
-                        <span className="font-display font-extrabold text-base text-slate-900 dark:text-white truncate">
-                          {o.patientName}
-                        </span>
-                        {o.priority === 'urgent' && <Badge color="#EF4444">ТЕРМІНОВО</Badge>}
-                        <Badge color={o.status?.color}>{o.status?.name}</Badge>
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {o.doctor?.fullName} · {(o.items || []).map((it: any) => localizeDentalLabel(it.titleSnapshot || '')).join(', ')}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                        <span className={cn(dueInfo.tone === 'danger' && 'text-rose-500 font-bold', dueInfo.tone === 'warn' && 'text-amber-500 font-semibold')}>
-                          {dueInfo.text}
-                        </span>
-                        {o.technician?.user?.fullName && <span>Технік: {o.technician.user.fullName}</span>}
-                      </div>
-                    </div>
-
-                    <div className="min-w-0">
-                      <OrderToothSummary items={o.items} teeth={o.teeth} />
-                    </div>
-
-                    <div className="flex items-center gap-2 justify-end shrink-0">
-                      {!isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          pill
-                          onClick={(e) => handleMarkDone(e, o.id)}
-                          className="!bg-emerald-600 hover:!bg-emerald-700 !text-white"
-                        >
-                          <Check className="w-3.5 h-3.5" /> Виконано
-                        </Button>
-                      )}
-                      {can(PERMISSIONS.ORDERS_EDIT) && (
-                        <IconCircleButton
-                          size="sm"
-                          title="Редагувати наряд"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/orders/${o.id}/edit`);
-                          }}
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </IconCircleButton>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-          </div>
-        </div>
-      ) : viewMode === 'cards' ? (
-        /* ================================================================= */
-        /* SHELL 1 (workspace / Студія — Luminous Hero Cards Grouped by Doc) */
-        /* ================================================================= */
-        <div className="orders-card-layout">
-          <div className="order-groups space-y-6 min-w-0">
-          {groupedByDoctor.map((group) => {
-            const isCollapsed = Boolean(collapsedDoctors[group.doctorId]);
-            const countWord =
-              group.items.length === 1
-                ? 'наряд'
-                : group.items.length >= 2 && group.items.length <= 4
-                  ? 'наряди'
-                  : 'нарядів';
-
-            return (
-              <section key={group.doctorId} id={`order-group-${group.doctorId}`} className="order-group space-y-3">
-                <div className="order-group-heading w-full flex items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
-                  <div className="flex items-baseline gap-2 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => group.doctorId !== 'unknown' && navigate(`/doctors/${group.doctorId}`)}
-                      className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white hover:accent-text truncate cursor-pointer transition text-left"
-                      title="Відкрити сторінку лікаря та всі його наряди"
-                    >
-                      {group.doctorName}
-                    </button>
-                    {group.clinicName && (
-                      <span className="text-xs sm:text-sm text-slate-400 truncate">
-                        {group.clinicName}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    aria-expanded={!isCollapsed}
-                    onClick={() =>
-                      setCollapsedDoctors((m) => ({ ...m, [group.doctorId]: !m[group.doctorId] }))
-                    }
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold primary-soft-bg primary-text dark:bg-white/10 dark:text-slate-200 shrink-0 cursor-pointer"
-                  >
-                    <span>
-                      {group.items.length} {countWord}
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        'w-3.5 h-3.5 transition-transform',
-                        isCollapsed ? 'rotate-0' : 'rotate-180',
-                      )}
-                    />
-                  </button>
-                </div>
-
-                {/* Order Cards Grid */}
-                {!isCollapsed && (
-                  <div className="order-card-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                    {group.items.map((o) => {
-                      const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
-                      const dueInfo = formatDueBadge(o.dueDate, isDone);
-
-                      return (
-                        <div
-                          key={o.id}
-                          onClick={() => setOpenOrderId(o.id)}
-                          className="order-hero-card p-4.5 sm:p-5 cursor-pointer transition-all duration-200 flex flex-col justify-between gap-3.5 relative group min-w-0"
-                        >
-                          {/* Top Row: Patient Name + Order # + Status Dot */}
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <button type="button" className="order-card-patient block max-w-full text-left font-display font-extrabold text-lg leading-snug truncate cursor-pointer" onClick={(event) => {
-                                event.stopPropagation();
-                                setOpenOrderId(o.id);
-                              }}>
-                                {o.patientName}
-                              </button>
-                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs opacity-75 font-mono-num">
-                                <span className="whitespace-nowrap">№{o.orderNumber}</span>
-                                {o.toothShade && (
-                                  <span className="px-1.5 py-0.2 rounded bg-white/15 font-sans font-bold text-[10px] whitespace-nowrap">
-                                    {o.toothShade}
-                                  </span>
-                                )}
-                                {o.priority === 'urgent' && (
-                                  <span className="px-1.5 py-0.2 rounded bg-rose-500 text-white font-sans font-bold text-[10px] whitespace-nowrap">
-                                    ТЕРМІНОВО
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold opacity-95">
-                                <span
-                                  className="w-2 h-2 rounded-full shrink-0"
-                                  style={{ backgroundColor: o.status?.color || '#60A5FA' }}
-                                />
-                                <span>{o.status?.name}</span>
-                              </span>
-                              {can(PERMISSIONS.ORDERS_EDIT) && (
-                                <button
-                                  type="button"
-                                  title="Редагувати наряд"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    navigate(`/orders/${o.id}/edit`);
-                                  }}
-                                  className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/25 flex items-center justify-center opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition cursor-pointer"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="order-card-divider h-px" />
-
-                          {/* Miniature Dental Formula + Works List */}
-                          <div className="space-y-2.5">
-                            <OrderToothSummary items={o.items} teeth={o.teeth} />
-
-                            <div className="space-y-1 min-w-0">
-                              {(o.items || []).slice(0, 3).map((it: any) => {
-                                const pay = it.manualTechPay ?? it.metadata?.manualTechPay ?? null;
-                                return (
-                                  <div
-                                    key={it.id}
-                                    className="flex items-baseline justify-between gap-2 text-xs sm:text-sm"
-                                  >
-                                    <span className="opacity-90 truncate">
-                                      {localizeDentalLabel(it.titleSnapshot || '')}
-                                    </span>
-                                    {!hiddenBlocks.has('card_prices') && pay != null && pay > 0 && (
-                                      <span className="font-display font-extrabold tabular-nums shrink-0 text-xs sm:text-sm">
-                                        {formatMoney(pay, o.currency || currency)}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                              {(o.items?.length || 0) > 3 && (
-                                <div className="text-[11px] opacity-65">
-                                  ще {o.items.length - 3} констр.
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                                <span className="opacity-70 tabular-nums">
-                                  Видача: {formatDate(o.issuedDate || o.createdAt)}
-                                </span>
-                                <span
-                                  className={cn(
-                                    'inline-flex items-center gap-1 font-semibold tabular-nums',
-                                    dueInfo.tone === 'danger'
-                                      ? 'order-due-danger'
-                                      : dueInfo.tone === 'warn'
-                                        ? 'order-due-warn'
-                                        : 'opacity-80',
-                                  )}
-                                >
-                                  <Clock className="w-3.5 h-3.5 shrink-0" />
-                                  <span>{dueInfo.text}</span>
-                                </span>
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                {!isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleMarkDone(e, o.id)}
-                                    className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-sm active:scale-95 transition cursor-pointer"
-                                  >
-                                    <Check className="w-3 h-3" /> Виконано
-                                  </button>
-                                )}
-                                {o._count?.attachments > 0 && (
-                                  <span className="inline-flex items-center gap-0.5 opacity-75">
-                                    <Paperclip className="w-3 h-3" /> {o._count.attachments}
-                                  </span>
-                                )}
-                                {o._count?.comments > 0 && (
-                                  <span className="inline-flex items-center gap-0.5 opacity-75">
-                                    <MessageSquare className="w-3 h-3" /> {o._count.comments}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-          </div>
         </div>
       ) : viewMode === 'table' ? (
         /* CLEAN TABLE VIEW WITH DIRECT EDIT BUTTON */

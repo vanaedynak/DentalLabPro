@@ -5,10 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
   ClipboardList,
-  Calculator,
   Wallet,
   Shield,
-  Palette,
   Bell,
   DatabaseBackup,
   Save,
@@ -16,44 +14,29 @@ import {
   Download,
   RotateCcw,
   Trash2,
-  ArrowUp,
-  ArrowDown,
-  Eye,
-  EyeOff,
   Upload,
   Keyboard,
 } from 'lucide-react';
 import {
-  DEFAULT_SIDEBAR_ITEMS,
   PERMISSIONS,
   PERMISSION_GROUPS,
-  type ThemeMode,
-  type UiDensity,
 } from '@dentallab/shared';
 import { apiRequest, buildDownloadUrl } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { cn, formatDateTime } from '@/lib/format';
 import { Badge, Button, Card, Input, Modal, Select, Switch } from '@/components/ui/Primitives';
 import { HotkeysEditorPanel } from '@/components/ui/HotkeysManager';
+import { EXTRA_NAV } from '@/components/layout/AppShell';
 import { toast } from 'sonner';
 
-const ACCENT_PRESETS = [
-  { name: 'Clinical Teal', hex: '#0D9488' },
-  { name: 'Dental Cobalt', hex: '#2563EB' },
-  { name: 'Royal Indigo', hex: '#4F46E5' },
-  { name: 'Emerald', hex: '#059669' },
-  { name: 'Amber Gold', hex: '#D97706' },
-  { name: 'Crimson Rose', hex: '#E11D48' },
-];
-
 export const SettingsPage: React.FC = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { preferences, setPreferences, setSession, can } = useAuthStore();
+  const { setSession, can } = useAuthStore();
 
   const [tab, setTab] = useState<
-    'lab' | 'orders' | 'salaries' | 'users' | 'interface' | 'hotkeys' | 'notifications' | 'backups'
+    'lab' | 'orders' | 'salaries' | 'users' | 'hotkeys' | 'notifications' | 'backups'
   >('lab');
 
   const { data: settings } = useQuery({
@@ -120,14 +103,6 @@ export const SettingsPage: React.FC = () => {
     } catch (e: any) {
       toast.error(e.message);
     }
-  };
-
-  const updateUiPref = async (patch: any) => {
-    const merged = { ...preferences, ...patch };
-    setPreferences(merged);
-    try {
-      await apiRequest('/settings/preferences', { method: 'PATCH', body: patch });
-    } catch {}
   };
 
   const uploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -217,26 +192,13 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  const sidebarItems = (
-    preferences.sidebarItems?.length ? preferences.sidebarItems : DEFAULT_SIDEBAR_ITEMS
-  )
-    .slice()
-    .sort((a, b) => a.order - b.order);
-
-  const moveSidebar = (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= sidebarItems.length) return;
-    const copy = [...sidebarItems];
-    [copy[idx], copy[target]] = [copy[target], copy[idx]];
-    updateUiPref({ sidebarItems: copy.map((x, i) => ({ ...x, order: i })) });
-  };
+  const extraNav = EXTRA_NAV.filter((i) => !i.perm || can(i.perm));
 
   const tabs = [
     { id: 'lab', label: t('settings.tabs.lab'), icon: Building2 },
     { id: 'orders', label: t('settings.tabs.orders'), icon: ClipboardList },
     { id: 'salaries', label: t('settings.tabs.salaries'), icon: Wallet },
     { id: 'users', label: t('settings.tabs.users'), icon: Shield },
-    { id: 'interface', label: t('settings.tabs.interface'), icon: Palette },
     { id: 'hotkeys', label: 'Гарячі клавіші', icon: Keyboard },
     { id: 'notifications', label: t('settings.tabs.notifications'), icon: Bell },
     { id: 'backups', label: t('settings.tabs.backups'), icon: DatabaseBackup },
@@ -245,12 +207,10 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display font-extrabold text-2xl tracking-tight text-slate-900 dark:text-white">
+        <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight">
           {t('settings.title')}
         </h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Усі налаштування зберігаються в базі даних PostgreSQL і миттєво синхронізуються між усіма пристроями
-        </p>
+        <p className="text-sm text-muted mt-1">Налаштування лабораторії, команди та інтерфейсу</p>
       </div>
 
       <div className="grid grid-cols-12 gap-5">
@@ -274,6 +234,23 @@ export const SettingsPage: React.FC = () => {
               </button>
             );
           })}
+          {extraNav.length > 0 && (
+            <div className="pt-2 mt-2 border-t border-line space-y-1">
+              <div className="px-3 pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Інше
+              </div>
+              {extraNav.map(({ id, path, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => navigate(path)}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer text-left text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{t(`nav.${id}`)}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </Card>
 
         {/* Settings Panel Content */}
@@ -508,177 +485,6 @@ export const SettingsPage: React.FC = () => {
           )}
 
           {/* INTERFACE & THEME */}
-          {tab === 'interface' && (
-            <Card className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-display font-bold text-lg">Персоналізація інтерфейсу та теми</h2>
-                  <p className="text-xs text-slate-500">
-                    Повне налаштування кольорів, пресетів, шрифтів, скруглень і приховування елементів
-                  </p>
-                </div>
-                <Button pill onClick={() => navigate('/personalization')}>
-                  <Palette className="w-4 h-4" /> Відкрити студію оформлення →
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">Кольорова тема</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['light', 'dark', 'system'] as ThemeMode[]).map((th) => (
-                      <button
-                        key={th}
-                        onClick={() => updateUiPref({ theme: th })}
-                        className={cn(
-                          'py-2.5 rounded-xl text-xs font-semibold border cursor-pointer',
-                          preferences.theme === th ? 'accent-bg text-white border-transparent' : 'border-slate-200 dark:border-slate-700',
-                        )}
-                      >
-                        {th === 'light' ? '☀️ Світла' : th === 'dark' ? '🌙 Темна' : '💻 Системна'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">Мова інтерфейсу</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {([['uk', 'Українська'], ['ru', 'Русский'], ['en', 'English']] as const).map(([code, label]) => (
-                      <button
-                        key={code}
-                        onClick={() => {
-                          i18n.changeLanguage(code);
-                          localStorage.setItem('dentallab_lang', code);
-                          apiRequest('/auth/profile', { method: 'PATCH', body: { language: code } }).catch(() => {});
-                        }}
-                        className={cn(
-                          'py-2.5 rounded-xl text-xs font-semibold border cursor-pointer',
-                          i18n.language === code ? 'accent-bg text-white border-transparent' : 'border-slate-200 dark:border-slate-700',
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Accent Color */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-2">Акцентний колір системи</label>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {ACCENT_PRESETS.map((p) => (
-                    <button
-                      key={p.hex}
-                      onClick={() => updateUiPref({ accentColor: p.hex })}
-                      className={cn(
-                        'inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer',
-                        preferences.accentColor === p.hex ? 'border-slate-900 dark:border-white shadow-sm' : 'border-slate-200 dark:border-slate-800',
-                      )}
-                    >
-                      <span className="w-4 h-4 rounded-full" style={{ backgroundColor: p.hex }} />
-                      {p.name}
-                    </button>
-                  ))}
-                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs cursor-pointer">
-                    <span>Свій HEX:</span>
-                    <input
-                      type="color"
-                      value={preferences.accentColor || '#0D9488'}
-                      onChange={(e) => updateUiPref({ accentColor: e.target.value })}
-                      className="w-6 h-6 cursor-pointer"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {/* Density + Font Scale + Tooth Numbering */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">Щільність таблиць та елементів</label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['compact', 'comfortable', 'spacious'] as UiDensity[]).map((d) => (
-                      <button
-                        key={d}
-                        onClick={() => updateUiPref({ density: d })}
-                        className={cn(
-                          'py-2 rounded-xl text-xs font-semibold border cursor-pointer',
-                          preferences.density === d ? 'accent-bg text-white border-transparent' : 'border-slate-200 dark:border-slate-700',
-                        )}
-                      >
-                        {d === 'compact' ? 'Компакт' : d === 'comfortable' ? 'Баланс' : 'Просторий'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">
-                    Масштаб шрифту: <strong>{Math.round((preferences.fontScale || 1) * 100)}%</strong>
-                  </label>
-                  <input
-                    type="range"
-                    min="0.9"
-                    max="1.15"
-                    step="0.05"
-                    value={preferences.fontScale || 1}
-                    onChange={(e) => updateUiPref({ fontScale: Number(e.target.value) })}
-                    className="w-full accent-[var(--accent)]"
-                  />
-                </div>
-
-                <Select
-                  label="Нумерація зубів за замовчуванням"
-                  value={preferences.toothNumbering || 'FDI'}
-                  onChange={(e) => updateUiPref({ toothNumbering: e.target.value })}
-                >
-                  <option value="FDI">FDI (Міжнародна: 11–48)</option>
-                  <option value="UNIVERSAL">Universal (1–32)</option>
-                  <option value="PALMER">Palmer (квадранти)</option>
-                </Select>
-              </div>
-
-              {/* Sidebar Visibility & Ordering */}
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Налаштування навігації (порядок і видимість розділів)
-                  </div>
-                  <Button size="sm" variant="outline" pill onClick={() => navigate('/personalization')}>
-                    Додати розділи та налаштувати нижню панель →
-                  </Button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {sidebarItems.map((item, idx) => (
-                    <div key={item.id} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() =>
-                            updateUiPref({
-                              sidebarItems: sidebarItems.map((x) =>
-                                x.id === item.id ? { ...x, visible: !x.visible } : x,
-                              ),
-                            })
-                          }
-                          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-                        >
-                          {item.visible ? <Eye className="w-4 h-4 accent-text" /> : <EyeOff className="w-4 h-4 text-slate-400" />}
-                        </button>
-                        <span className="text-xs font-semibold">{item.label || t(`nav.${item.id}`)}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button onClick={() => moveSidebar(idx, -1)} className="p-1 text-slate-400 hover:text-slate-900 cursor-pointer"><ArrowUp className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => moveSidebar(idx, 1)} className="p-1 text-slate-400 hover:text-slate-900 cursor-pointer"><ArrowDown className="w-3.5 h-3.5" /></button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </Card>
-          )}
-
-          {/* 9.7 NOTIFICATIONS */}
           {tab === 'notifications' && (
             <Card className="space-y-4">
               <div className="flex items-center justify-between">
