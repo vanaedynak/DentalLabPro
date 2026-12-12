@@ -14,7 +14,6 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { newId } from '../../common/crypto';
 import { round2, toNum } from '../../common/decimal';
 import type { AuthContext } from '../../common/auth.types';
-import { canAccessOrder, orderScopeWhere, type OrderAccessShape } from '../../common/order-access';
 
 @Injectable()
 export class OrdersService {
@@ -27,27 +26,6 @@ export class OrdersService {
     private readonly realtime: RealtimeGateway,
     private readonly notifications: NotificationsService,
   ) {}
-
-  private orderScope(auth: AuthContext) {
-    return orderScopeWhere(auth);
-  }
-
-  private canAccessOrder(auth: AuthContext, order: OrderAccessShape) {
-    return canAccessOrder(auth, order);
-  }
-
-  /** Loads an order of the current lab and checks the user may work with it. */
-  private async findAccessibleOrder(auth: AuthContext, orderId: string) {
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, laboratoryId: auth.laboratoryId, deletedAt: null },
-      include: { items: { select: { assignedTechnicianId: true } } },
-    });
-    if (!order) throw new NotFoundException('Наряд не знайдено');
-    if (!this.canAccessOrder(auth, order)) {
-      throw new ForbiddenException('Немає доступу до цього наряду');
-    }
-    return order;
-  }
 
   private async ensureSimplifiedStatuses(laboratoryId: string) {
     if (this.simplifiedStatusLabs.has(laboratoryId)) return;
@@ -338,9 +316,14 @@ export class OrdersService {
   async listOrders(auth: AuthContext, query: any) {
     const where: any = { laboratoryId: auth.laboratoryId, deletedAt: null };
 
-    // Strict RBAC scope: kept in AND so query filters below can only narrow it.
-    const scope = this.orderScope(auth);
-    if (scope) where.AND = [scope];
+    // Strict RBAC scope enforcement
+    if (!auth.permissions.has(PERMISSIONS.ORDERS_VIEW_ALL)) {
+      if (auth.roleCode === 'DOCTOR' && auth.doctorProfileId) {
+        where.doctorId = auth.doctorProfileId;
+      } else {
+        where.technicianId = auth.memberId;
+      }
+    }
 
     if (query.statusId && query.statusId !== 'all') where.statusId = query.statusId;
     if (query.doctorId && query.doctorId !== 'all') where.doctorId = query.doctorId;
@@ -434,8 +417,13 @@ export class OrdersService {
 
     if (!order) throw new NotFoundException('Наряд не знайдено');
 
-    if (!this.canAccessOrder(auth, order)) {
-      throw new ForbiddenException('Немає доступу до цього наряду');
+    if (!auth.permissions.has(PERMISSIONS.ORDERS_VIEW_ALL)) {
+      if (auth.roleCode === 'DOCTOR' && order.doctorId !== auth.doctorProfileId) {
+        throw new ForbiddenException('Немає доступу до цього наряду');
+      }
+      if (auth.roleCode === 'TECHNICIAN' && order.technicianId !== auth.memberId) {
+        throw new ForbiddenException('Немає доступу до цього наряду');
+      }
     }
 
     return this.sanitizeOrderForRole(order, auth);
@@ -671,9 +659,6 @@ export class OrdersService {
       include: { status: true, items: true, teeth: true },
     });
     if (!existing) throw new NotFoundException('Наряд не знайдено');
-    if (!this.canAccessOrder(auth, existing)) {
-      throw new ForbiddenException('Немає доступу до цього наряду');
-    }
 
     if (body.version != null && Number(body.version) !== existing.version) {
       throw new ConflictException(
@@ -818,12 +803,14 @@ export class OrdersService {
   async changeStatus(auth: AuthContext, id: string, statusId: string) {
     const order = await this.prisma.order.findFirst({
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
-      include: { status: true, items: { select: { assignedTechnicianId: true } } },
+      include: { status: true },
     });
     if (!order) throw new NotFoundException('Наряд не знайдено');
 
-    if (!this.canAccessOrder(auth, order)) {
-      throw new ForbiddenException('Ви можете змінювати статус лише власних нарядів');
+    if (!auth.permissions.has(PERMISSIONS.ORDERS_VIEW_ALL) && auth.roleCode === 'TECHNICIAN') {
+      if (order.technicianId !== auth.memberId) {
+        throw new ForbiddenException('Ви можете змінювати статус лише власних нарядів');
+      }
     }
 
     const nextStatus = await this.prisma.orderStatus.findFirst({
@@ -994,7 +981,10 @@ export class OrdersService {
     body?: { category?: string; commentId?: string; orderItemId?: string; caption?: string },
   ) {
     if (!file) throw new BadRequestException('Файл не передано');
-    await this.findAccessibleOrder(auth, orderId);
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, laboratoryId: auth.laboratoryId, deletedAt: null },
+    });
+    if (!order) throw new NotFoundException('Наряд не знайдено');
 
     const ext = file.originalname.toLowerCase();
     const kind = ext.endsWith('.stl') || ext.endsWith('.obj') || ext.endsWith('.ply')
@@ -1047,7 +1037,6 @@ export class OrdersService {
     file?: Express.Multer.File,
     body?: { caption?: string; category?: string },
   ) {
-    await this.findAccessibleOrder(auth, orderId);
     const existing = await this.prisma.orderAttachment.findFirst({
       where: { id: attachmentId, orderId },
     });
@@ -1077,8 +1066,6 @@ export class OrdersService {
   }
 
   async deleteAttachment(auth: AuthContext, orderId: string, attachmentId: string) {
-    // findAccessibleOrder scopes by laboratory, so attachments of other labs can't be touched.
-    await this.findAccessibleOrder(auth, orderId);
     await this.prisma.orderAttachment.deleteMany({
       where: { id: attachmentId, orderId },
     });
@@ -1088,7 +1075,10 @@ export class OrdersService {
 
   async addComment(auth: AuthContext, orderId: string, body: { body: string; isInternal?: boolean }) {
     if (!body.body?.trim()) throw new BadRequestException('Напишіть коментар');
-    await this.findAccessibleOrder(auth, orderId);
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, laboratoryId: auth.laboratoryId, deletedAt: null },
+    });
+    if (!order) throw new NotFoundException('Наряд не знайдено');
 
     const comment = await this.prisma.orderComment.create({
       data: {

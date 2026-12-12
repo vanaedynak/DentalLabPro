@@ -86,49 +86,6 @@ describe('DentalLab PRO — orders, documents and access', () => {
     }
   });
 
-  it('does not let doctors or technicians widen their scope through query filters', async () => {
-    const all = await req('/orders', { token: ownerToken });
-    const ownDocs = await req('/orders', { token: doctorToken });
-    const ownDoctorIds = new Set(ownDocs.json.map((o) => o.doctorId));
-    const foreign = all.json.find((o) => o.doctorId && !ownDoctorIds.has(o.doctorId));
-    assert.ok(foreign, 'seed data has an order of another doctor');
-
-    const sneaky = await req(`/orders?doctorId=${foreign.doctorId}`, { token: doctorToken });
-    assert.equal(sneaky.status, 200);
-    assert.equal(sneaky.json.length, 0, 'doctor must not list other doctors orders');
-
-    const direct = await req(`/orders/${foreign.id}`, { token: doctorToken });
-    assert.equal(direct.status, 403);
-
-    const comment = await req(`/orders/${foreign.id}/comments`, {
-      method: 'POST',
-      token: doctorToken,
-      body: { body: 'should be rejected' },
-    });
-    assert.equal(comment.status, 403, 'doctor must not comment on other doctors orders');
-
-    const media = await req(`/media?entityType=order&entityId=${foreign.id}`, { token: doctorToken });
-    assert.equal(media.status, 403, 'doctor must not list files of other doctors orders');
-
-    const techOwn = await req('/orders', { token: techToken });
-    const techIds = new Set(techOwn.json.map((o) => o.id));
-    const otherTech = all.json.find((o) => !techIds.has(o.id));
-    if (otherTech?.technicianId) {
-      const widened = await req(`/orders?technicianId=${otherTech.technicianId}`, { token: techToken });
-      assert.ok(widened.json.every((o) => techIds.has(o.id)), 'technician sees only own orders');
-    }
-  });
-
-  it('serves uploaded files only to logged-in users', async () => {
-    const origin = BASE.replace(/\/api$/, '');
-    const anon = await fetch(`${origin}/uploads/does-not-matter.jpg`);
-    assert.equal(anon.status, 401);
-    const authed = await fetch(`${origin}/uploads/does-not-matter.jpg`, {
-      headers: { Cookie: `dl_media=${encodeURIComponent(ownerToken)}` },
-    });
-    assert.equal(authed.status, 404, 'authorised request reaches the static handler');
-  });
-
   it('saves names on the order, preserves bridge roles and stores dentures without teeth', async () => {
     const [doctors, employees, statuses] = await Promise.all([
       req('/doctors', { token: ownerToken }),

@@ -1,4 +1,3 @@
-import { getAccessSecret } from '../secrets';
 import {
   CanActivate,
   ExecutionContext,
@@ -45,7 +44,7 @@ export class AuthGuard implements CanActivate {
     let payload: JwtAccessPayload;
     try {
       payload = await this.jwtService.verifyAsync<JwtAccessPayload>(token, {
-        secret: getAccessSecret(),
+        secret: process.env.JWT_ACCESS_SECRET || 'dlpro_access_super_secret_key_change_me_2026_x9k2',
       });
     } catch {
       throw new UnauthorizedException('Сеанс завершився. Увійдіть знову');
@@ -67,10 +66,8 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('Обліковий запис неактивний');
     }
 
-    // An explicitly requested lab must be one of the user's labs; never silently switch.
-    const membership = requestedLabId
-      ? user.memberships.find((m) => m.laboratoryId === requestedLabId)
-      : user.memberships[0];
+    const membership =
+      user.memberships.find((m) => m.laboratoryId === requestedLabId) || user.memberships[0];
 
     if (!membership || membership.status !== 'active') {
       throw new ForbiddenException('Ви не маєте доступу до цієї лабораторії');

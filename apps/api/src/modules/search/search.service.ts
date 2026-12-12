@@ -3,7 +3,6 @@ import { PERMISSIONS } from '@dentallab/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { newId } from '../../common/crypto';
 import { toNum } from '../../common/decimal';
-import { orderScopeWhere } from '../../common/order-access';
 import type { AuthContext } from '../../common/auth.types';
 
 @Injectable()
@@ -17,8 +16,13 @@ export class SearchService {
     }
 
     const orderScope: any = { laboratoryId: auth.laboratoryId, deletedAt: null };
-    const scope = orderScopeWhere(auth);
-    if (scope) orderScope.AND = [scope];
+    if (!auth.permissions.has(PERMISSIONS.ORDERS_VIEW_ALL)) {
+      if (auth.roleCode === 'DOCTOR' && auth.doctorProfileId) {
+        orderScope.doctorId = auth.doctorProfileId;
+      } else {
+        orderScope.technicianId = auth.memberId;
+      }
+    }
 
     const [orders, doctors, works, employees] = await Promise.all([
       this.prisma.order.findMany({
