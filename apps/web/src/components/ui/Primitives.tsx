@@ -8,7 +8,7 @@ export const Button: React.FC<
     size?: 'sm' | 'md' | 'lg';
     pill?: boolean;
   }
-> = ({ variant = 'primary', size = 'md', pill: _pill, className, children, ...props }) => {
+> = ({ variant = 'primary', size = 'md', pill = false, className, children, ...props }) => {
   const variants = {
     primary: 'btn-primary-themed shadow-sm hover:shadow-md font-semibold',
     accent: 'accent-bg shadow-sm hover:shadow-md font-semibold',
@@ -30,7 +30,7 @@ export const Button: React.FC<
     <button
       className={cn(
         'inline-flex items-center justify-center transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] accent-ring whitespace-nowrap',
-        'radius-btn', // one button shape everywhere (the `pill` prop is kept for compatibility)
+        pill ? 'rounded-full' : 'radius-btn',
         variants[variant],
         sizes[size],
         className,
@@ -550,7 +550,7 @@ export const Modal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5 bg-black/40 animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5 bg-slate-950/50 backdrop-blur-[3px] animate-fadeIn"
       onClick={onClose}
     >
       <div
@@ -559,7 +559,7 @@ export const Modal: React.FC<{
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'w-full liquid-glass-modal shadow-2xl flex flex-col max-h-[94vh] overflow-hidden rounded-t-[20px] rounded-b-none sm:rounded-[18px] animate-modalIn',
+          'w-full liquid-glass-modal shadow-2xl flex flex-col max-h-[94vh] overflow-hidden rounded-t-[28px] rounded-b-none sm:rounded-[28px] animate-modalIn',
           sizes[size],
         )}
       >
@@ -615,11 +615,11 @@ export const Drawer: React.FC<{
   const widths = { md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl' };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/35 animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[3px] animate-fadeIn">
       <div className="flex-1" onClick={onClose} />
       <div
         className={cn(
-          'w-full h-full liquid-glass-modal border-l border-line flex flex-col overflow-hidden animate-drawerIn',
+          'w-full h-full liquid-glass-modal border-l border-white/60 dark:border-white/12 shadow-2xl flex flex-col overflow-hidden animate-drawerIn',
           widths[width],
         )}
       >
