@@ -1,3 +1,4 @@
+import { getAccessSecret } from '../../common/secrets';
 import {
   BadRequestException,
   ConflictException,
@@ -29,7 +30,7 @@ export class AuthService {
     return this.jwtService.sign(
       { sub: userId, labId },
       {
-        secret: process.env.JWT_ACCESS_SECRET || 'dlpro_access_super_secret_key_change_me_2026_x9k2',
+        secret: getAccessSecret(),
         expiresIn: (process.env.JWT_ACCESS_TTL || '15m') as any,
       },
     );

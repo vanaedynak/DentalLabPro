@@ -1,3 +1,4 @@
+import { getAccessSecret } from '../../common/secrets';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -30,7 +31,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
         return;
       }
       const payload = await this.jwtService.verifyAsync<JwtAccessPayload>(token, {
-        secret: process.env.JWT_ACCESS_SECRET || 'dlpro_access_super_secret_key_change_me_2026_x9k2',
+        secret: getAccessSecret(),
       });
       const labId = (client.handshake.auth?.laboratoryId as string | undefined) || payload.labId;
       client.join(`lab:${labId}`);
