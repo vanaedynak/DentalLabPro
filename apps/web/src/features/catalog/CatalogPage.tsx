@@ -28,6 +28,7 @@ import { useAuthStore } from '@/store/auth';
 import { cn, localizeDentalOptions } from '@/lib/format';
 import { Badge, Button, Card, Input, Modal, Select } from '@/components/ui/Primitives';
 import { DentureIllustration } from '@/features/tooth-chart/DentureIllustration';
+import { CustomToothColorsManager } from '@/features/tooth-chart/ToothColorsPage';
 import { toast } from 'sonner';
 
 export const CatalogPage: React.FC = () => {
@@ -35,7 +36,7 @@ export const CatalogPage: React.FC = () => {
   const { can, setSession } = useAuthStore();
   const canManage = can(PERMISSIONS.CATALOG_MANAGE) || can(PERMISSIONS.SETTINGS_MANAGE_LAB);
 
-  const [tab, setTab] = useState<'works' | 'constructions'>('works');
+  const [tab, setTab] = useState<'works' | 'constructions' | 'colors'>('works');
   const [saving, setSaving] = useState(false);
 
   const { data: settings } = useQuery({
@@ -282,6 +283,7 @@ export const CatalogPage: React.FC = () => {
         {[
           { id: 'works' as const, label: `Види робіт (${workOptions.length})`, icon: Sparkles },
           { id: 'constructions' as const, label: 'Типи конструкцій і ролі в мості', icon: GitBranch },
+          { id: 'colors' as const, label: 'Кольори зубів', icon: Layers },
         ].map((tItem) => {
           const Icon = tItem.icon;
           return (
@@ -497,6 +499,8 @@ export const CatalogPage: React.FC = () => {
           </Card>
         </div>
       )}
+
+      {tab === 'colors' && <CustomToothColorsManager />}
 
       {/* Work Option Modal */}
       {tab === 'works' && (

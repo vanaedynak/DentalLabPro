@@ -3,7 +3,7 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 export type UiDensity = 'compact' | 'comfortable' | 'spacious';
 export type CurrencyCode = 'UAH' | 'USD' | 'EUR' | 'PLN';
 export type InterfaceLayout = 'workspace' | 'messenger' | 'navigation-bar' | 'minimal';
-export type DentalChartVariant = 'arch' | 'compact' | 'tiles';
+export type DentalChartVariant = 'arch' | 'compact';
 
 export interface ToothWorkOption {
   id: string;
@@ -50,7 +50,7 @@ export function readOrderPatientName(input: Partial<OrderPatientName>): OrderPat
   const patientLastName = typeof input.patientLastName === 'string' ? input.patientLastName.trim() : '';
   if (input.patientFirstName !== undefined || input.patientLastName !== undefined) {
     return {
-      patientName: patientFirstName && patientLastName ? [patientLastName, patientFirstName].join(' ') : '',
+      patientName: patientFirstName ? [patientLastName, patientFirstName].filter(Boolean).join(' ') : '',
       patientFirstName: patientFirstName || null,
       patientLastName: patientLastName || null,
     };
@@ -77,10 +77,18 @@ export interface OrderWorkGroupMeta {
   groupName: string;
   constructionType: 'single' | 'bridge' | 'other' | string;
   constructionTypeName: string;
+  jaw?: 'upper' | 'lower' | 'both' | null;
+  dentureTeeth?: string[];
   bridgeNumber?: number | null;
   color: string;
   teeth: ToothAssignmentEntry[];
   manualTechPay: number | null;
+}
+
+export interface CustomToothColor {
+  id: string;
+  name: string;
+  color: string;
 }
 
 export const BRIDGE_COLOR_PALETTE = [
@@ -123,6 +131,21 @@ export interface SidebarItemConfig {
   id: string;
   visible: boolean;
   order: number;
+  label?: string;
+  path?: string;
+  icon?: string;
+  isCustom?: boolean;
+  group?: 'main' | 'more';
+}
+
+export interface BottomNavItemConfig {
+  id: string;
+  visible: boolean;
+  order: number;
+  label?: string;
+  path?: string;
+  icon?: string;
+  isCustom?: boolean;
 }
 
 export interface CustomThemePreset {
@@ -340,6 +363,8 @@ export interface UserPreferencesPayload {
   compactMode: boolean;
   sidebarCollapsed: boolean;
   sidebarItems: SidebarItemConfig[];
+  bottomNavItems?: BottomNavItemConfig[];
+  customToothColors?: CustomToothColor[];
   tableColumns: Record<string, string[]>;
   hiddenBlocks: string[];
   toothNumbering: 'FDI' | 'UNIVERSAL' | 'PALMER';
@@ -488,10 +513,18 @@ export const DEFAULT_SIDEBAR_ITEMS: SidebarItemConfig[] = [
   { id: 'doctors', visible: true, order: 3 },
   { id: 'employees', visible: true, order: 4 },
   { id: 'catalog', visible: true, order: 5 },
+  { id: 'tooth-colors', visible: true, order: 6, group: 'more' },
   { id: 'personalization', visible: true, order: 7 },
   { id: 'documents', visible: true, order: 9 },
   { id: 'audit', visible: true, order: 10 },
   { id: 'settings', visible: true, order: 11 },
+];
+
+export const DEFAULT_BOTTOM_NAV_ITEMS: BottomNavItemConfig[] = [
+  { id: 'orders', icon: 'ClipboardList', path: '/orders', visible: true, order: 0 },
+  { id: 'new_order', icon: 'Plus', path: '/orders/new', visible: true, order: 1 },
+  { id: 'doctors', icon: 'Stethoscope', path: '/doctors', visible: true, order: 2 },
+  { id: 'menu', icon: 'LayoutGrid', path: '#menu', visible: true, order: 3 },
 ];
 
 export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
@@ -511,10 +544,12 @@ export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
   compactMode: false,
   sidebarCollapsed: false,
   sidebarItems: DEFAULT_SIDEBAR_ITEMS,
+  bottomNavItems: DEFAULT_BOTTOM_NAV_ITEMS,
+  customToothColors: [],
   tableColumns: {},
   hiddenBlocks: [],
   toothNumbering: 'FDI',
-  dentalChartVariant: 'tiles',
+  dentalChartVariant: 'arch',
   liquidGlass: true,
   hotkeys: { ...DEFAULT_HOTKEYS },
 };

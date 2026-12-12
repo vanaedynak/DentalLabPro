@@ -29,7 +29,6 @@ import {
   Modal,
   Select,
 } from '@/components/ui/Primitives';
-import { OrderToothSummary } from '@/features/tooth-chart/OrderToothSummary';
 import { DentureIllustration } from '@/features/tooth-chart/DentureIllustration';
 import { DentalChart, type ToothVisualInfo } from '@/features/tooth-chart/DentalChart';
 import type { OrderWorkGroupMeta } from '@dentallab/shared';
@@ -203,6 +202,8 @@ export const OrderDetailDrawer: React.FC<{
       groupName: localizeDentalLabel(meta.groupName || it.titleSnapshot || ''),
       constructionType: meta.constructionType || 'single',
       constructionTypeName: meta.constructionTypeName || 'Конструкція',
+      jaw: meta.jaw ?? null,
+      dentureTeeth: Array.isArray(meta.dentureTeeth) ? meta.dentureTeeth.map(String) : undefined,
       bridgeNumber: meta.bridgeNumber ?? null,
       color: col,
       teeth: teethEntries,
@@ -362,11 +363,6 @@ export const OrderDetailDrawer: React.FC<{
 
             {/* Independent Constructions Breakdown (each with its exact manual technician pay) */}
             <GroupedSection title={`Роботи й оплата техніку (${order.items?.length || 0})`}>
-              {Object.keys(toothVisuals).length > 0 && (
-                <div className="px-4 py-3 border-b border-slate-100 dark:border-white/10">
-                  <OrderToothSummary assignments={toothVisuals} />
-                </div>
-              )}
               <div className="divide-y divide-slate-100 dark:divide-white/10">
                 {(order.items || []).map((it: any, idx: number) => {
                   const grp = orderConstructions[idx];

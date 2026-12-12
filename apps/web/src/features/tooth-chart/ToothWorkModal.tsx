@@ -22,10 +22,12 @@ import {
   type ToothWorkOption,
 } from '@dentallab/shared';
 import { cn } from '@/lib/format';
+import { useAuthStore } from '@/store/auth';
 import { Button } from '@/components/ui/Primitives';
 
 export interface ToothWorkModalSavePayload {
   toothCode: string;
+  toothCodes?: string[];
   workTypeId: string;
   workTypeName: string;
   shortLabel: string;
@@ -42,6 +44,7 @@ export interface ToothWorkModalSavePayload {
 export const ToothWorkModal: React.FC<{
   open: boolean;
   toothCode: string | null;
+  toothCodes?: string[];
   existingAssignment?: {
     group: OrderWorkGroupMeta;
     tooth: ToothAssignmentEntry;
@@ -57,6 +60,7 @@ export const ToothWorkModal: React.FC<{
 }> = ({
   open,
   toothCode,
+  toothCodes,
   existingAssignment,
   existingBridges,
   workOptions,
@@ -67,6 +71,7 @@ export const ToothWorkModal: React.FC<{
   onSave,
   onClearTooth,
 }) => {
+  const customToothColors = useAuthStore((s) => s.preferences.customToothColors || []);
   const effectiveWorks = useMemo(
     () =>
       (workOptions && workOptions.length > 0 ? workOptions : DEFAULT_TOOTH_WORK_OPTIONS).filter(
@@ -91,6 +96,7 @@ export const ToothWorkModal: React.FC<{
   const [customWorkName, setCustomWorkName] = useState<string>('');
   const [bridgeTarget, setBridgeTarget] = useState<string>('NEW_BRIDGE');
   const [bridgeRole, setBridgeRole] = useState<string>('abutment');
+  const [selectedColor, setSelectedColor] = useState<string>('');
   const [manualTechPay, setManualTechPay] = useState<string>('');
   const [note, setNote] = useState<string>('');
 
@@ -125,18 +131,20 @@ export const ToothWorkModal: React.FC<{
       }
       setBridgeTarget(group.constructionType === 'bridge' ? group.groupId : existingBridges[0]?.groupId || 'NEW_BRIDGE');
       setBridgeRole(tooth.role || 'abutment');
+      setSelectedColor(tooth.color || group.color || '');
       setManualTechPay(group.manualTechPay != null ? String(group.manualTechPay) : '');
       setNote(tooth.note || '');
     } else {
-      setConstructionType('single');
+      setConstructionType(toothCodes && toothCodes.length > 1 ? 'bridge' : 'single');
       setSelectedWorkId(effectiveWorks[0]?.id || '');
       setCustomWorkName('');
       setBridgeTarget(existingBridges.length > 0 ? existingBridges[existingBridges.length - 1].groupId : 'NEW_BRIDGE');
       setBridgeRole('abutment');
+      setSelectedColor('');
       setManualTechPay('');
       setNote('');
     }
-  }, [open, toothCode, existingAssignment, effectiveWorks, existingBridges]);
+  }, [open, toothCode, toothCodes, existingAssignment, effectiveWorks, existingBridges]);
 
   // When switching target bridge, sync displayed bridge manualTechPay
   useEffect(() => {
@@ -164,6 +172,8 @@ export const ToothWorkModal: React.FC<{
 
   if (!open || !toothCode) return null;
 
+  const targetCodes = toothCodes && toothCodes.length > 0 ? toothCodes : [toothCode];
+  const isMulti = targetCodes.length > 1;
   const toothMeta = TOOTH_BY_FDI[toothCode];
   const selectedWorkOpt = effectiveWorks.find((w) => w.id === selectedWorkId);
   const selectedConstructionOpt =
@@ -204,12 +214,15 @@ export const ToothWorkModal: React.FC<{
         ? existingBridges.find((b) => b.groupId === bridgeTarget)
         : null;
 
-    const resolvedColor = isBridge
-      ? existingTargetBridge?.color || nextBridgeColor
-      : selectedWorkOpt?.color || '#16A34A';
+    const resolvedColor =
+      selectedColor ||
+      (isBridge
+        ? existingTargetBridge?.color || nextBridgeColor
+        : selectedWorkOpt?.color || '#16A34A');
 
     onSave({
       toothCode,
+      toothCodes: targetCodes,
       workTypeId: selectedWorkOpt?.id || 'custom',
       workTypeName: resolvedWorkName,
       shortLabel: resolvedShort,
@@ -240,15 +253,16 @@ export const ToothWorkModal: React.FC<{
               className="w-12 h-12 rounded-2xl flex items-center justify-center font-mono-num font-extrabold text-lg text-white shadow-md shrink-0"
               style={{
                 backgroundColor:
-                  existingAssignment?.group.color || selectedWorkOpt?.color || '#16A34A',
+                  selectedColor || existingAssignment?.group.color || selectedWorkOpt?.color || '#16A34A',
               }}
             >
-              {toothCode}
+              {isMulti ? `${targetCodes.length}з` : toothCode}
             </div>
             <div className="min-w-0">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Зуб {toothCode}
-                {toothMeta ? ` · ${toothMeta.nameRu}` : ''}
+                {isMulti
+                  ? `Обрано зубів: ${formatToothRanges(targetCodes)}`
+                  : `Зуб ${toothCode}${toothMeta ? ` · ${toothMeta.nameUk}` : ''}`}
               </div>
               <h3 className="font-display font-extrabold text-lg sm:text-xl text-slate-900 dark:text-white leading-tight mt-0.5">
                 Яку роботу виконати?
@@ -439,6 +453,66 @@ export const ToothWorkModal: React.FC<{
               </div>
             </div>
           )}
+
+          {/* 3.5. Custom & Palette Color Picker */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Колір у зубній формулі
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {BRIDGE_COLOR_PALETTE.map((hex) => {
+                const active = (selectedColor || selectedWorkOpt?.color || '#16A34A').toLowerCase() === hex.toLowerCase();
+                return (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => setSelectedColor(hex)}
+                    style={{ backgroundColor: hex }}
+                    className={cn(
+                      'w-6.5 h-6.5 rounded-full cursor-pointer transition-transform hover:scale-110',
+                      active && 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white scale-110',
+                    )}
+                    title={hex}
+                  />
+                );
+              })}
+              <label className="relative w-7 h-7 rounded-full border border-slate-300 dark:border-white/25 overflow-hidden cursor-pointer flex items-center justify-center" title="Довільний колір">
+                <span
+                  className="block w-full h-full"
+                  style={{ backgroundColor: selectedColor || selectedWorkOpt?.color || '#16A34A' }}
+                />
+                <input
+                  type="color"
+                  value={selectedColor || selectedWorkOpt?.color || '#16A34A'}
+                  onChange={(e) => setSelectedColor(e.target.value.toUpperCase())}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+            {customToothColors.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                {customToothColors.map((cc) => {
+                  const active = selectedColor.toLowerCase() === cc.color.toLowerCase();
+                  return (
+                    <button
+                      key={cc.id}
+                      type="button"
+                      onClick={() => setSelectedColor(cc.color)}
+                      className={cn(
+                        'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer',
+                        active
+                          ? 'border-[var(--accent)] accent-soft-bg accent-text font-bold'
+                          : 'border-slate-200 dark:border-white/12 bg-white/70 dark:bg-white/[0.04]',
+                      )}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cc.color }} />
+                      <span>{cc.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* 4. Manual Technician Payment & Optional Tooth Note */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">

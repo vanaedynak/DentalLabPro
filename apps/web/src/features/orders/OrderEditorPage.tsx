@@ -64,7 +64,6 @@ import {
 } from '@/features/tooth-chart/ToothWorkModal';
 import { PhotoManager, type MediaItem } from '@/components/ui/PhotoManager';
 import { QuickWorkPicker, ToothBrushSurface, type QuickBrush } from '@/features/tooth-chart/QuickToothAssignment';
-import { OrderToothSummary } from '@/features/tooth-chart/OrderToothSummary';
 import { DentureIllustration } from '@/features/tooth-chart/DentureIllustration';
 import { DoctorFormModal } from '@/components/forms/DoctorFormModal';
 import { EmployeeFormModal } from '@/components/forms/EmployeeFormModal';
@@ -154,6 +153,8 @@ function hydrateConstructionsFromOrder(order: any): ConstructionDraft[] {
       constructionTypeName:
         localizeDentalLabel(meta.constructionTypeName ||
           (isBridge ? 'Мостоподібна конструкція' : 'Одиночна коронка')),
+      jaw: meta.jaw ?? null,
+      dentureTeeth: Array.isArray(meta.dentureTeeth) ? meta.dentureTeeth.map(String) : undefined,
       bridgeNumber: meta.bridgeNumber ?? (isBridge ? idx + 1 : null),
       color:
         meta.color ||
@@ -174,7 +175,8 @@ export const OrderEditorPage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { activeLaboratory, can, activeMembership } = useAuthStore();
+  const { activeLaboratory, can, activeMembership, preferences } = useAuthStore();
+  const customToothColors = preferences.customToothColors || [];
   const currency = activeLaboratory?.defaultCurrency || 'UAH';
   const isEditing = Boolean(editingId);
 
@@ -253,6 +255,7 @@ export const OrderEditorPage: React.FC = () => {
   const [quickPickerOpen, setQuickPickerOpen] = useState(false);
   const [quickBrush, setQuickBrush] = useState<QuickBrush | null>(null);
   const [activeToothModal, setActiveToothModal] = useState<string | null>(null);
+  const [activeToothModalCodes, setActiveToothModalCodes] = useState<string[]>([]);
   const [highlightedGroupId, setHighlightedGroupId] = useState<string | null>(null);
   const [editingGroupNameId, setEditingGroupNameId] = useState<string | null>(null);
 
@@ -409,14 +412,17 @@ export const OrderEditorPage: React.FC = () => {
     };
   }, [constructions]);
 
-  // Save a tooth assignment from ToothWorkModal!
+  // Save a tooth assignment (single or multi-swipe) from ToothWorkModal!
   const handleSaveToothAssignment = (payload: ToothWorkModalSavePayload) => {
     pushUndoSnapshot();
+    const targetCodes =
+      payload.toothCodes && payload.toothCodes.length > 0 ? payload.toothCodes : [payload.toothCode];
+    const targetSet = new Set(targetCodes);
     const parsedPay =
       payload.manualTechPay !== '' ? Math.max(0, Number(payload.manualTechPay) || 0) : null;
 
-    const newEntry: ToothAssignmentEntry = {
-      toothCode: payload.toothCode,
+    const makeEntry = (code: string): ToothAssignmentEntry => ({
+      toothCode: code,
       workTypeId: payload.workTypeId,
       workTypeName: payload.workTypeName,
       shortLabel: payload.shortLabel,
@@ -424,16 +430,18 @@ export const OrderEditorPage: React.FC = () => {
       roleName: payload.roleName,
       color: payload.color,
       note: payload.note,
-    };
+    });
 
     setConstructions((prev) => {
-      // 1. Remove toothCode from any previous group (so a tooth belongs cleanly to one construction)
+      // 1. Remove targetCodes from any previous group (so each tooth belongs cleanly to one construction)
       let next = prev
         .map((grp) => {
-          const remaining = grp.teeth.filter((t) => t.toothCode !== payload.toothCode);
+          const remaining = grp.teeth.filter((t) => !targetSet.has(t.toothCode));
           return { ...grp, teeth: remaining };
         })
         .filter((grp) => grp.teeth.length > 0 || grp.constructionType === 'other' || isDentureWorkType(grp.constructionType));
+
+      const entries = targetCodes.map(makeEntry);
 
       if (payload.constructionType === 'bridge') {
         if (payload.bridgeGroupId && payload.bridgeGroupId !== 'NEW_BRIDGE') {
@@ -442,7 +450,7 @@ export const OrderEditorPage: React.FC = () => {
             const target = next[targetIdx];
             next[targetIdx] = {
               ...target,
-              teeth: sortTeeth([...target.teeth, newEntry]),
+              teeth: sortTeeth([...target.teeth, ...entries]),
               manualTechPay: parsedPay !== null ? parsedPay : target.manualTechPay,
               manualTechPayText:
                 payload.manualTechPay !== ''
@@ -465,7 +473,7 @@ export const OrderEditorPage: React.FC = () => {
           constructionTypeName: payload.constructionTypeName,
           bridgeNumber,
           color: payload.color,
-          teeth: [newEntry],
+          teeth: sortTeeth(entries),
           manualTechPay: parsedPay,
           manualTechPayText: payload.manualTechPay,
           assignedTechnicianId: '',
@@ -474,25 +482,32 @@ export const OrderEditorPage: React.FC = () => {
         return next;
       }
 
-      // Single crown or other per-tooth construction -> own independent editable card!
-      next.push({
-        groupId: `work-${payload.toothCode}-${Date.now()}`,
-        groupName: `${payload.workTypeName} (зуб ${payload.toothCode})`,
-        constructionType: payload.constructionType,
-        constructionTypeName: payload.constructionTypeName,
-        bridgeNumber: null,
-        color: payload.color,
-        teeth: [newEntry],
-        manualTechPay: parsedPay,
-        manualTechPayText: payload.manualTechPay,
-        assignedTechnicianId: '',
-        notes: payload.note,
-      });
+      // Single crown or other per-tooth construction -> own independent editable card per tooth
+      for (const entry of entries) {
+        next.push({
+          groupId: `work-${entry.toothCode}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          groupName: `${payload.workTypeName} (зуб ${entry.toothCode})`,
+          constructionType: payload.constructionType,
+          constructionTypeName: payload.constructionTypeName,
+          bridgeNumber: null,
+          color: payload.color,
+          teeth: [entry],
+          manualTechPay: parsedPay,
+          manualTechPayText: payload.manualTechPay,
+          assignedTechnicianId: '',
+          notes: payload.note,
+        });
+      }
       return next;
     });
 
     setActiveToothModal(null);
-    toast.success(`Зуб ${payload.toothCode}: призначено «${payload.workTypeName}»`);
+    setActiveToothModalCodes([]);
+    toast.success(
+      targetCodes.length > 1
+        ? `Зуби ${formatToothRanges(targetCodes)}: призначено «${payload.workTypeName}»`
+        : `Зуб ${payload.toothCode}: призначено «${payload.workTypeName}»`,
+    );
   };
 
   // Completely clear a tooth assignment
@@ -509,33 +524,66 @@ export const OrderEditorPage: React.FC = () => {
     toast.success(`Призначення зуба ${toothCode} видалено`);
   };
 
-  // Add a non-tooth work manually (e.g. removable denture / splint / repair)
-  const handleAddStandaloneWork = (type?: DentureWorkType) => {
+  // Add or toggle a jaw-specific removable denture or standalone work
+  const handleAddStandaloneWork = (type?: DentureWorkType, jaw?: 'upper' | 'lower', toggleIfSame = false) => {
     pushUndoSnapshot();
     const denture = type ? DENTURE_WORKS[type] : null;
+    const resolvedJaw = type ? jaw || 'upper' : null;
+    const jawSuffix = resolvedJaw === 'upper' ? 'верхня щелепа' : resolvedJaw === 'lower' ? 'нижня щелепа' : '';
+
+    if (type && resolvedJaw) {
+      const existingSame = constructions.find(
+        (g) => g.constructionType === type && (g.jaw || 'upper') === resolvedJaw,
+      );
+      if (existingSame && toggleIfSame) {
+        setConstructions((prev) => prev.filter((g) => g.groupId !== existingSame.groupId));
+        toast.info(`Прибрано: ${existingSame.groupName}`);
+        return;
+      }
+      if (existingSame) {
+        setHighlightedGroupId(existingSame.groupId);
+        setMobileTab('constructions');
+        return;
+      }
+    }
+
     const color = denture?.color || QUICK_GROUP_COLORS[constructions.length % QUICK_GROUP_COLORS.length];
-    const name = denture?.name || 'Інша конструкція';
+    const name = denture ? `${denture.name} (${jawSuffix})` : 'Інша конструкція';
     const newIdStr = `other-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    setConstructions((prev) => [
-      ...prev,
-      {
-        groupId: newIdStr,
-        groupName: name,
-        constructionType: type || 'other',
-        constructionTypeName: name,
-        bridgeNumber: null,
-        color,
-        teeth: [],
-        manualTechPay: null,
-        manualTechPayText: '',
-        assignedTechnicianId: '',
-        notes: '',
-      },
-    ]);
+    setConstructions((prev) => {
+      // If adding a denture for a specific jaw, replace another denture type on that same jaw (never touch opposite jaw or crowns!)
+      const cleaned =
+        type && resolvedJaw
+          ? prev.filter(
+              (g) =>
+                !(
+                  isDentureWorkType(g.constructionType) &&
+                  (g.jaw || 'upper') === resolvedJaw
+                ),
+            )
+          : prev;
+      return [
+        ...cleaned,
+        {
+          groupId: newIdStr,
+          groupName: name,
+          constructionType: type || 'other',
+          constructionTypeName: denture?.name || name,
+          jaw: resolvedJaw,
+          dentureTeeth: type === 'partial-denture' ? [] : undefined,
+          bridgeNumber: null,
+          color,
+          teeth: [],
+          manualTechPay: null,
+          manualTechPayText: '',
+          assignedTechnicianId: '',
+          notes: '',
+        },
+      ];
+    });
     if (!type) setEditingGroupNameId(newIdStr);
     else {
-      setMobileTab('constructions');
-      toast.success(`Додано ${name.toLowerCase()}`);
+      toast.success(`Додано: ${name}`);
     }
   };
 
@@ -713,8 +761,8 @@ export const OrderEditorPage: React.FC = () => {
   const handleSubmit = useCallback(async () => {
     const writeName = !isEditing || nameChanged;
     const resolvedName = writeName ? patientName : editingOrder?.patientName;
-    if ((writeName && (!firstName.trim() || !lastName.trim())) || !resolvedName) {
-      toast.error('Вкажіть ім’я та прізвище');
+    if ((writeName && !firstName.trim()) || !resolvedName) {
+      toast.error('Вкажіть ім’я пацієнта');
       setMobileTab('details');
       detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
@@ -764,6 +812,8 @@ export const OrderEditorPage: React.FC = () => {
               groupName: grp.groupName.trim() || 'Конструкція',
               constructionType: grp.constructionType,
               constructionTypeName: grp.constructionTypeName,
+              jaw: grp.jaw ?? null,
+              dentureTeeth: grp.dentureTeeth,
               bridgeNumber: grp.bridgeNumber ?? null,
               color: grp.color,
               teeth: grp.teeth,
@@ -953,7 +1003,7 @@ export const OrderEditorPage: React.FC = () => {
             options={[
               { id: 'formula', label: 'Формула', count: totalAssignedTeeth || undefined },
               { id: 'constructions', label: 'Роботи', count: constructions.length || undefined },
-              { id: 'details', label: 'Детали' },
+              { id: 'details', label: 'Деталі' },
             ]}
           />
         </div>
@@ -1008,7 +1058,7 @@ export const OrderEditorPage: React.FC = () => {
           <div className="xl:col-span-4 grid grid-cols-2 gap-2">
             <Input
               aria-label="Ім’я"
-              label="Ім’я"
+              label="Ім’я *"
               required
               autoComplete="off"
               value={firstName}
@@ -1020,7 +1070,7 @@ export const OrderEditorPage: React.FC = () => {
             <Input
               aria-label="Прізвище"
               label="Прізвище"
-              required
+              placeholder="Необов’язково"
               autoComplete="off"
               value={lastName}
               onChange={(event) => {
@@ -1132,7 +1182,7 @@ export const OrderEditorPage: React.FC = () => {
         >
           <div className="min-w-0">
             <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-              {patientName || 'Вказати ім’я та прізвище *'} ·{' '}
+              {patientName || 'Вказати ім’я пацієнта *'} ·{' '}
               {(doctors as any[]).find((d) => d.id === doctorId)?.fullName || 'Вибрати лікаря'}
             </div>
             <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
@@ -1171,7 +1221,7 @@ export const OrderEditorPage: React.FC = () => {
                   </p>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -1189,6 +1239,17 @@ export const OrderEditorPage: React.FC = () => {
                 >
                   <Zap className="w-4 h-4" /> Швидке призначення
                 </Button>
+                {quickOpen && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="xl:hidden"
+                    onClick={closeQuickAssignment}
+                  >
+                    <X className="w-3.5 h-3.5" /> Завершити
+                  </Button>
+                )}
                 <Badge color="#2AABEE">Призначено зубів: {totalAssignedTeeth}</Badge>
                 {existingBridges.length > 0 && (
                   <Badge color="#16A34A">Мостів: {existingBridges.length}</Badge>
@@ -1196,18 +1257,28 @@ export const OrderEditorPage: React.FC = () => {
               </div>
             </div>
 
-            {quickOpen && (
-              <Button type="button" variant="ghost" size="sm" className="xl:hidden" onClick={closeQuickAssignment}>
-                <X className="w-4 h-4" /> Завершити швидке призначення
-              </Button>
-            )}
             <div className={cn('grid gap-3 min-w-0', quickOpen && 'xl:grid-cols-[minmax(0,1fr)_10.5rem]')}>
               <ToothBrushSurface enabled={Boolean(activeQuickBrush)} onAssign={applyQuickAssignment}>
                 {(preview) => (
                   <DentalChart
                     selectedTeeth={preview}
                     activeTooth={activeToothModal}
-                    onToothClick={(code) => activeQuickBrush ? applyQuickAssignment([code], true) : setActiveToothModal(code)}
+                    onToothClick={(code) => {
+                      if (activeQuickBrush) {
+                        applyQuickAssignment([code], true);
+                      } else {
+                        setActiveToothModalCodes([code]);
+                        setActiveToothModal(code);
+                      }
+                    }}
+                    onMultiToothSelect={(codes) => {
+                      if (activeQuickBrush) {
+                        applyQuickAssignment(codes, false);
+                      } else if (codes.length > 0) {
+                        setActiveToothModalCodes(codes);
+                        setActiveToothModal(codes[0]);
+                      }
+                    }}
                     annotations={derivedAnnotations}
                     workColorByTooth={workColorByTooth}
                     workLabelByTooth={workLabelByTooth}
@@ -1226,14 +1297,69 @@ export const OrderEditorPage: React.FC = () => {
               {quickOpen && (
                 <QuickWorkPicker
                   options={activeWorkOptions}
+                  customColors={customToothColors}
                   brush={quickBrush}
                   onChoose={setQuickBrush}
-                  onDenture={handleAddStandaloneWork}
+                  onDenture={(type, jaw) => handleAddStandaloneWork(type, jaw, false)}
                   onClose={closeQuickAssignment}
                   mobileOpen={quickPickerOpen}
                   onMobileClose={() => setQuickPickerOpen(false)}
                 />
               )}
+            </div>
+
+            {/* Jaw-Specific Removable Dentures Bar (combinable with crowns/bridges on the other jaw!) */}
+            <div className="pt-2.5 border-t border-slate-100 dark:border-white/10 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Знімні протези (окремо на верхню та нижню щелепу)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(['upper', 'lower'] as const).map((jaw) => {
+                  const jawLabel = jaw === 'upper' ? 'Верхня щелепа' : 'Нижня щелепа';
+                  return (
+                    <div
+                      key={jaw}
+                      className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/10"
+                    >
+                      <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mr-1">
+                        {jawLabel}:
+                      </span>
+                      {(['full-denture', 'partial-denture'] as const).map((dType) => {
+                        const activeDenture = constructions.find(
+                          (g) =>
+                            g.constructionType === dType &&
+                            (g.jaw || (g.groupName.toLowerCase().includes('нижн') ? 'lower' : 'upper')) === jaw,
+                        );
+                        const dInfo = DENTURE_WORKS[dType];
+                        return (
+                          <button
+                            key={dType}
+                            type="button"
+                            onClick={() => handleAddStandaloneWork(dType, jaw, true)}
+                            style={
+                              activeDenture
+                                ? {
+                                    backgroundColor: activeDenture.color || dInfo.color,
+                                    borderColor: activeDenture.color || dInfo.color,
+                                    color: '#FFFFFF',
+                                  }
+                                : undefined
+                            }
+                            className={cn(
+                              'px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer',
+                              activeDenture
+                                ? 'shadow-xs'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/12 text-slate-700 dark:text-slate-200 hover:border-[var(--accent)]',
+                            )}
+                          >
+                            {dType === 'full-denture' ? 'Повний' : 'Частковий'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -1271,22 +1397,24 @@ export const OrderEditorPage: React.FC = () => {
                 value=""
                 onChange={(event) => {
                   const value = event.target.value;
-                  if (value) handleAddStandaloneWork(isDentureWorkType(value) ? value : undefined);
+                  if (!value) return;
+                  if (value.includes(':')) {
+                    const [dType, dJaw] = value.split(':') as [DentureWorkType, 'upper' | 'lower'];
+                    if (isDentureWorkType(dType)) handleAddStandaloneWork(dType, dJaw, false);
+                  } else {
+                    handleAddStandaloneWork(isDentureWorkType(value) ? value : undefined);
+                  }
                 }}
               >
                 <option value="">Додати роботу</option>
-                {Object.entries(DENTURE_WORKS).map(([type, work]) => (
-                  <option key={type} value={type}>{work.name}</option>
-                ))}
+                <option value="full-denture:upper">Повний протез — Верхня щелепа</option>
+                <option value="full-denture:lower">Повний протез — Нижня щелепа</option>
+                <option value="partial-denture:upper">Частковий протез — Верхня щелепа</option>
+                <option value="partial-denture:lower">Частковий протез — Нижня щелепа</option>
                 <option value="other">Інша робота</option>
               </Select>
             }
           >
-            {totalAssignedTeeth > 0 && (
-              <div className="px-4 py-3 border-b border-slate-100 dark:border-white/10">
-                <OrderToothSummary assignments={toothVisuals} />
-              </div>
-            )}
             {constructions.length === 0 ? (
               <div className="p-7 text-center space-y-2.5">
                 <div className="w-12 h-12 rounded-2xl accent-soft-bg accent-text mx-auto flex items-center justify-center">
@@ -1350,6 +1478,24 @@ export const OrderEditorPage: React.FC = () => {
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
+                          {customToothColors.slice(0, 4).map((cc) => (
+                            <button
+                              key={cc.id}
+                              type="button"
+                              title={`Колір: ${cc.name}`}
+                              onClick={() =>
+                                updateGroup(grp.groupId, {
+                                  color: cc.color,
+                                  teeth: grp.teeth.map((tooth) => ({ ...tooth, color: cc.color })),
+                                })
+                              }
+                              style={{ backgroundColor: cc.color }}
+                              className={cn(
+                                'w-4.5 h-4.5 rounded-full border border-white/60 cursor-pointer transition-transform hover:scale-110',
+                                grp.color.toLowerCase() === cc.color.toLowerCase() && 'ring-2 ring-slate-900 dark:ring-white',
+                              )}
+                            />
+                          ))}
                           <label
                             className="w-6.5 h-6.5 rounded-full border border-slate-300 dark:border-white/20 overflow-hidden cursor-pointer flex items-center justify-center"
                             title="Змінити колір конструкції"
@@ -1377,6 +1523,44 @@ export const OrderEditorPage: React.FC = () => {
                       </div>
 
                       <DentureIllustration type={grp.constructionType} />
+
+                      {grp.constructionType === 'partial-denture' && (
+                        <div className="space-y-1.5 pt-1">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Зуби часткового протезу ({(grp.jaw || 'upper') === 'upper' ? 'Верхня щелепа' : 'Нижня щелепа'}):
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {(
+                              (grp.jaw || 'upper') === 'upper'
+                                ? ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28']
+                                : ['48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38']
+                            ).map((tc) => {
+                              const picked = (grp.dentureTeeth || []).includes(tc);
+                              return (
+                                <button
+                                  key={tc}
+                                  type="button"
+                                  onClick={() => {
+                                    const cur = new Set(grp.dentureTeeth || []);
+                                    if (cur.has(tc)) cur.delete(tc);
+                                    else cur.add(tc);
+                                    updateGroup(grp.groupId, {
+                                      dentureTeeth: Array.from(cur).sort((a, b) => Number(a) - Number(b)),
+                                    });
+                                  }}
+                                  style={picked ? { backgroundColor: grp.color, borderColor: grp.color, color: '#fff' } : undefined}
+                                  className={cn(
+                                    'px-1.5 py-0.5 rounded-md text-[10px] font-mono-num font-bold border transition cursor-pointer',
+                                    !picked && 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500',
+                                  )}
+                                >
+                                  {tc}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Assigned Teeth List inside this Construction */}
                       {grp.teeth.length > 0 && (
@@ -1575,13 +1759,17 @@ export const OrderEditorPage: React.FC = () => {
       <ToothWorkModal
         open={Boolean(activeToothModal)}
         toothCode={activeToothModal}
+        toothCodes={activeToothModalCodes}
         existingAssignment={activeModalAssignment}
         existingBridges={existingBridges}
         workOptions={workOptions}
         constructionTypes={constructionTypes}
         bridgeRoles={bridgeRoles}
         currency={currency}
-        onClose={() => setActiveToothModal(null)}
+        onClose={() => {
+          setActiveToothModal(null);
+          setActiveToothModalCodes([]);
+        }}
         onSave={handleSaveToothAssignment}
         onClearTooth={handleClearTooth}
       />

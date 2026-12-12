@@ -183,7 +183,7 @@ export const CollapsibleSection: React.FC<{
         />
       </button>
       {open && (
-        <div className="px-4 pb-4 pt-2 border-t border-slate-100 dark:border-slate-800/80 animate-fadeIn">
+        <div className="px-4 pb-4 pt-2 border-t border-slate-100 dark:border-slate-800/80 animate-menuPop">
           {children}
         </div>
       )}
@@ -295,7 +295,7 @@ export const SearchableSelect: React.FC<{
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 mt-1.5 z-50 surface-card border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-fadeIn">
+        <div className="absolute left-0 right-0 mt-1.5 z-50 surface-card border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-menuPop">
           <div className="p-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
             <Search className="w-4 h-4 text-slate-400 ml-1 shrink-0" />
             <input
@@ -559,7 +559,7 @@ export const Modal: React.FC<{
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'w-full liquid-glass-modal shadow-2xl flex flex-col max-h-[94vh] overflow-hidden rounded-t-[28px] rounded-b-none sm:rounded-[28px] animate-slideUp',
+          'w-full liquid-glass-modal shadow-2xl flex flex-col max-h-[94vh] overflow-hidden rounded-t-[28px] rounded-b-none sm:rounded-[28px] animate-modalIn',
           sizes[size],
         )}
       >
@@ -619,7 +619,7 @@ export const Drawer: React.FC<{
       <div className="flex-1" onClick={onClose} />
       <div
         className={cn(
-          'w-full h-full liquid-glass-modal border-l border-white/60 dark:border-white/12 shadow-2xl flex flex-col overflow-hidden',
+          'w-full h-full liquid-glass-modal border-l border-white/60 dark:border-white/12 shadow-2xl flex flex-col overflow-hidden animate-drawerIn',
           widths[width],
         )}
       >

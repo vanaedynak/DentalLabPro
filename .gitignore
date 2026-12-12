@@ -10,3 +10,5 @@ apps/api/backups/
 *.log
 .DS_Store
 Thumbs.db
+old/
+.serena/

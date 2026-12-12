@@ -235,14 +235,8 @@ export class SettingsService {
       });
       await tx.orderStatus.createMany({
         data: [
-          { id: newId(), laboratoryId: labId, code: 'NEW', name: 'Новий', color: '#6366F1', sortOrder: 0, isInitial: true },
-          { id: newId(), laboratoryId: labId, code: 'ACCEPTED', name: 'Прийнятий', color: '#3B82F6', sortOrder: 1 },
-          { id: newId(), laboratoryId: labId, code: 'IN_PROGRESS', name: 'В роботі', color: '#0D9488', sortOrder: 2 },
-          { id: newId(), laboratoryId: labId, code: 'TRY_IN', name: 'На примірці', color: '#F59E0B', sortOrder: 3 },
-          { id: newId(), laboratoryId: labId, code: 'REWORK', name: 'На доопрацюванні', color: '#EF4444', sortOrder: 4 },
-          { id: newId(), laboratoryId: labId, code: 'READY', name: 'Готовий', color: '#10B981', sortOrder: 5, triggersPayrollAccrual: true },
-          { id: newId(), laboratoryId: labId, code: 'DELIVERED', name: 'Виданий', color: '#059669', sortOrder: 6, isFinal: true, triggersPayrollAccrual: true },
-          { id: newId(), laboratoryId: labId, code: 'CANCELLED', name: 'Скасований', color: '#64748B', sortOrder: 7, isCancelled: true },
+          { id: newId(), laboratoryId: labId, code: 'IN_PROGRESS', name: 'В роботі', color: '#0D9488', sortOrder: 0, isInitial: true },
+          { id: newId(), laboratoryId: labId, code: 'READY', name: 'Робота готова', color: '#10B981', sortOrder: 1, isFinal: true, triggersPayrollAccrual: true },
         ],
       });
       await tx.laboratoryMember.create({

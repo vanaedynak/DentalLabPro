@@ -17,14 +17,18 @@ import {
 } from 'lucide-react';
 import {
   BUILTIN_THEME_PRESETS,
+  DEFAULT_BOTTOM_NAV_ITEMS,
   DEFAULT_SIDEBAR_ITEMS,
   DEFAULT_USER_PREFERENCES,
+  type BottomNavItemConfig,
   type CustomThemePreset,
   type InterfaceLayout,
+  type SidebarItemConfig,
   type ThemeMode,
   type UiDensity,
   type UserPreferencesPayload,
 } from '@dentallab/shared';
+import { NAV_ICON_OPTIONS, getNavIcon } from '@/components/layout/navIcons';
 import { apiRequest } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { cn } from '@/lib/format';
@@ -94,6 +98,13 @@ export const PersonalizationPage: React.FC = () => {
   const { t } = useTranslation();
   const { preferences, setPreferences } = useAuthStore();
   const [schemeName, setSchemeName] = useState('');
+  const [newNavLabel, setNewNavLabel] = useState('');
+  const [newNavTarget, setNewNavTarget] = useState('custom');
+  const [newNavCustomUrl, setNewNavCustomUrl] = useState('');
+  const [newNavIcon, setNewNavIcon] = useState('Star');
+  const [newBottomPreset, setNewBottomPreset] = useState('catalog');
+  const [newBottomLabel, setNewBottomLabel] = useState('');
+  const [newBottomIcon, setNewBottomIcon] = useState('BookOpen');
 
   const updatePref = (patch: Partial<UserPreferencesPayload>) => {
     const merged: UserPreferencesPayload = { ...preferences, ...patch };
@@ -177,6 +188,100 @@ export const PersonalizationPage: React.FC = () => {
     updatePref({ sidebarItems: copy.map((x, i) => ({ ...x, order: i })) });
   };
 
+  const addCustomSidebarItem = () => {
+    const label = newNavLabel.trim();
+    if (!label) {
+      toast.error('Введіть назву нового розділу');
+      return;
+    }
+    const id = `custom-${Date.now()}`;
+    const path =
+      newNavTarget === 'custom'
+        ? `/custom/${id}`
+        : newNavTarget === 'url'
+          ? newNavCustomUrl.trim() || `/custom/${id}`
+          : newNavTarget;
+    const nextItem: SidebarItemConfig = {
+      id,
+      label,
+      path,
+      icon: newNavIcon,
+      visible: true,
+      order: sidebarItems.length,
+      isCustom: true,
+      group: 'main',
+    };
+    updatePref({ sidebarItems: [...sidebarItems, nextItem] });
+    setNewNavLabel('');
+    setNewNavCustomUrl('');
+    toast.success(`Розділ «${label}» додано в навігацію`);
+  };
+
+  const removeCustomSidebarItem = (id: string) => {
+    const next = sidebarItems.filter((x) => x.id !== id).map((x, i) => ({ ...x, order: i }));
+    const nextBottom = bottomNavItems.filter((x) => x.id !== id).map((x, i) => ({ ...x, order: i }));
+    updatePref({ sidebarItems: next, bottomNavItems: nextBottom });
+    toast.success('Розділ видалено');
+  };
+
+  const bottomNavItems: BottomNavItemConfig[] = (
+    preferences.bottomNavItems?.length ? preferences.bottomNavItems : DEFAULT_BOTTOM_NAV_ITEMS
+  )
+    .slice()
+    .sort((a, b) => a.order - b.order);
+
+  const moveBottomNav = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= bottomNavItems.length) return;
+    const copy = [...bottomNavItems];
+    [copy[idx], copy[target]] = [copy[target], copy[idx]];
+    updatePref({ bottomNavItems: copy.map((x, i) => ({ ...x, order: i })) });
+  };
+
+  const bottomSourceChoices: Array<{ id: string; label: string; path: string; icon: string }> = [
+    { id: 'orders', label: 'Наряди', path: '/orders', icon: 'ClipboardList' },
+    { id: 'new_order', label: 'Новий наряд', path: '/orders/new', icon: 'Plus' },
+    { id: 'doctors', label: 'Лікарі', path: '/doctors', icon: 'Stethoscope' },
+    { id: 'employees', label: 'Персонал', path: '/employees', icon: 'Users' },
+    { id: 'catalog', label: 'Роботи й конструкції', path: '/catalog', icon: 'BookOpen' },
+    { id: 'tooth-colors', label: 'Кольори зубів', path: '/tooth-colors', icon: 'Paintbrush' },
+    { id: 'personalization', label: 'Оформлення', path: '/personalization', icon: 'Palette' },
+    { id: 'documents', label: 'Документи', path: '/documents', icon: 'FileText' },
+    { id: 'settings', label: 'Налаштування', path: '/settings', icon: 'Settings' },
+    { id: 'menu', label: 'Меню (всі розділи)', path: '#menu', icon: 'LayoutGrid' },
+    ...sidebarItems
+      .filter((s) => s.isCustom)
+      .map((s) => ({
+        id: s.id,
+        label: s.label || 'Розділ',
+        path: s.path || `/custom/${s.id}`,
+        icon: s.icon || 'Star',
+      })),
+  ];
+
+  const addBottomNavItem = () => {
+    const src = bottomSourceChoices.find((c) => c.id === newBottomPreset) || bottomSourceChoices[0];
+    const id = bottomNavItems.some((b) => b.id === src.id) ? `${src.id}-${Date.now()}` : src.id;
+    const item: BottomNavItemConfig = {
+      id,
+      label: newBottomLabel.trim() || src.label,
+      path: src.path,
+      icon: newBottomIcon || src.icon,
+      visible: true,
+      order: bottomNavItems.length,
+      isCustom: true,
+    };
+    updatePref({ bottomNavItems: [...bottomNavItems, item] });
+    setNewBottomLabel('');
+    toast.success(`Елемент «${item.label}» додано на нижню панель`);
+  };
+
+  const removeBottomNavItem = (id: string) => {
+    const next = bottomNavItems.filter((x) => x.id !== id).map((x, i) => ({ ...x, order: i }));
+    updatePref({ bottomNavItems: next });
+    toast.success('Елемент прибрано з нижньої панелі');
+  };
+
   const isDarkNow =
     preferences.theme === 'dark' ||
     (preferences.theme === 'system' &&
@@ -208,10 +313,10 @@ export const PersonalizationPage: React.FC = () => {
           <GroupedSection title="Оболонка програми">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3.5">
               {([
-                { id: 'workspace', label: 'Робочий простір', detail: 'Бічне меню та панель швидкого доступу' },
-                { id: 'messenger', label: 'Месенджер', detail: 'Розділи списком зліва, робоча область праворуч' },
-                { id: 'navigation-bar', label: 'Мобільна', detail: 'Нижня навігація та окреме меню розділів' },
-                { id: 'minimal', label: 'Мінімалістична', detail: 'Компактна верхня навігація й широка робоча область' },
+                { id: 'workspace', label: 'Студія (Робочий простір)', detail: 'Бічне скляне меню, картки за лікарями та нижня панель' },
+                { id: 'messenger', label: 'Стрічка Pro', detail: 'Вузька іконкова панель зліва, колонка лікарів і наряди рядками' },
+                { id: 'navigation-bar', label: 'Фокус (Мінімалізм)', detail: 'Максимум простору, великі картки зі стрічкою статусу й нижній пілл-док' },
+                { id: 'minimal', label: 'Хаб (2×2 Вітрина)', detail: 'Пошук зверху, кругові швидкі дії, картки 2×2 та нижня панель' },
               ] satisfies Array<{ id: InterfaceLayout; label: string; detail: string }>).map((layout) => (
                 <button
                   key={layout.id}
@@ -225,6 +330,9 @@ export const PersonalizationPage: React.FC = () => {
                       : 'border-slate-200 dark:border-white/15 hover:border-[var(--accent)]',
                   )}
                 >
+                  <span className="layout-preview" data-preview={layout.id} aria-hidden="true">
+                    <i /><i /><i /><i /><i />
+                  </span>
                   <span className="block text-sm font-bold">{layout.label}</span>
                   <span className="block mt-1 text-xs text-slate-600 dark:text-slate-300">{layout.detail}</span>
                 </button>
@@ -550,12 +658,11 @@ export const PersonalizationPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-white/10">
                 <Select
                   label="Вигляд зубної формули за замовчуванням"
-                  value={preferences.dentalChartVariant || 'tiles'}
+                  value={preferences.dentalChartVariant === 'compact' ? 'compact' : 'arch'}
                   onChange={(e) => updatePref({ dentalChartVariant: e.target.value as any })}
                 >
-                  <option value="tiles">Плитки (Вариант 3 — как на фото)</option>
-                  <option value="arch">Анатомическая дуга (Вариант 1)</option>
-                  <option value="compact">Компактная сетка (Вариант 2)</option>
+                  <option value="arch">Анатомічна дуга</option>
+                  <option value="compact">Компактна сітка</option>
                 </Select>
                 <div className="flex items-end pb-1">
                   <Switch
@@ -584,60 +691,241 @@ export const PersonalizationPage: React.FC = () => {
             </div>
           </GroupedSection>
 
-          {/* 7. Sidebar Panel Customization */}
-          <GroupedSection title="Налаштування бічної панелі">
-            <div className="p-4 space-y-3">
+          {/* 7. Sidebar & Navigation Customization */}
+          <GroupedSection title="Налаштування навігації (розділи та бічне меню)">
+            <div className="p-4 space-y-4">
               <Switch
                 checked={Boolean(preferences.sidebarCollapsed)}
                 onChange={(v) => updatePref({ sidebarCollapsed: v })}
                 label="Згорнута бічна панель за замовчуванням"
                 description="Показувати лише іконки розділів на комп’ютері"
               />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
-                {sidebarItems.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between p-2.5 radius-control bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800"
-                  >
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={item.id === 'settings' || item.id === 'personalization'}
-                        onClick={() =>
-                          updatePref({
-                            sidebarItems: sidebarItems.map((x) =>
-                              x.id === item.id ? { ...x, visible: !x.visible } : x,
-                            ),
-                          })
-                        }
-                        className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
-                      >
-                        {item.visible ? (
-                          <Eye className="w-4 h-4 accent-text" />
-                        ) : (
-                          <EyeOff className="w-4 h-4 text-slate-400" />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                {sidebarItems.map((item, idx) => {
+                  const ItemIcon = getNavIcon(item.icon);
+                  const displayTitle = item.label || t(`nav.${item.id}`);
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between p-2.5 radius-control bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePref({
+                              sidebarItems: sidebarItems.map((x) =>
+                                x.id === item.id ? { ...x, visible: !x.visible } : x,
+                              ),
+                            })
+                          }
+                          title={item.visible ? 'Приховати розділ' : 'Показати розділ'}
+                          className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                        >
+                          {item.visible ? (
+                            <Eye className="w-4 h-4 accent-text" />
+                          ) : (
+                            <EyeOff className="w-4 h-4 text-slate-400" />
+                          )}
+                        </button>
+                        {item.isCustom && <ItemIcon className="w-3.5 h-3.5 accent-text shrink-0" />}
+                        <span className={cn('text-xs font-semibold truncate', !item.visible && 'opacity-45 line-through')}>
+                          {displayTitle}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => moveSidebar(idx, -1)}
+                          className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveSidebar(idx, 1)}
+                          className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        {item.isCustom && (
+                          <button
+                            type="button"
+                            onClick={() => removeCustomSidebarItem(item.id)}
+                            className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                            title="Видалити власний розділ"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         )}
-                      </button>
-                      <span className="text-xs font-semibold">{t(`nav.${item.id}`)}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => moveSidebar(idx, -1)}
-                        className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => moveSidebar(idx, 1)}
-                        className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
+                  );
+                })}
+              </div>
+
+              {/* Add Custom Navigation Section */}
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Додати власний розділ в навігацію
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  <Input
+                    value={newNavLabel}
+                    onChange={(e) => setNewNavLabel(e.target.value)}
+                    placeholder="Назва розділу..."
+                  />
+                  <Select value={newNavTarget} onChange={(e) => setNewNavTarget(e.target.value)}>
+                    <option value="custom">Своя сторінка</option>
+                    <option value="/orders">Наряди</option>
+                    <option value="/orders?overdue=true">Прострочені наряди</option>
+                    <option value="/orders/new">Новий наряд</option>
+                    <option value="/doctors">Лікарі</option>
+                    <option value="/tooth-colors">Кольори зубів</option>
+                    <option value="/catalog">Роботи й конструкції</option>
+                    <option value="/documents">Документи</option>
+                    <option value="url">Зовнішнє посилання</option>
+                  </Select>
+                  <Select value={newNavIcon} onChange={(e) => setNewNavIcon(e.target.value)}>
+                    {NAV_ICON_OPTIONS.map((ic) => (
+                      <option key={ic.key} value={ic.key}>
+                        Іконка: {ic.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button type="button" pill onClick={addCustomSidebarItem}>
+                    <Plus className="w-4 h-4" /> Додати розділ
+                  </Button>
+                </div>
+                {newNavTarget === 'url' && (
+                  <Input
+                    value={newNavCustomUrl}
+                    onChange={(e) => setNewNavCustomUrl(e.target.value)}
+                    placeholder="https://... або /orders"
+                  />
+                )}
+              </div>
+            </div>
+          </GroupedSection>
+
+          {/* 8. Bottom Navigation Bar Customization */}
+          <GroupedSection
+            title="Налаштування нижньої панелі навігації"
+            action={
+              <button
+                type="button"
+                onClick={() => updatePref({ bottomNavItems: DEFAULT_BOTTOM_NAV_ITEMS })}
+                className="text-[11px] font-bold accent-text hover:underline cursor-pointer"
+              >
+                Скинути нижню панель
+              </button>
+            }
+          >
+            <div className="p-4 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {bottomNavItems.map((item, idx) => {
+                  const Icon = getNavIcon(item.icon);
+                  const displayTitle =
+                    item.label ||
+                    (item.id === 'new_order'
+                      ? 'Новий'
+                      : item.id === 'menu'
+                        ? 'Меню'
+                        : t(`nav.${item.id}`));
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between p-2.5 radius-control bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePref({
+                              bottomNavItems: bottomNavItems.map((x) =>
+                                x.id === item.id ? { ...x, visible: !x.visible } : x,
+                              ),
+                            })
+                          }
+                          className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                        >
+                          {item.visible ? (
+                            <Eye className="w-4 h-4 accent-text" />
+                          ) : (
+                            <EyeOff className="w-4 h-4 text-slate-400" />
+                          )}
+                        </button>
+                        <Icon className="w-4 h-4 accent-text shrink-0" />
+                        <span className={cn('text-xs font-semibold truncate', !item.visible && 'opacity-45 line-through')}>
+                          {displayTitle}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => moveBottomNav(idx, -1)}
+                          className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveBottomNav(idx, 1)}
+                          className="p-1 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeBottomNavItem(item.id)}
+                          className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                          title="Видалити з нижньої панелі"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Додати елемент на нижню панель
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  <Select
+                    value={newBottomPreset}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewBottomPreset(val);
+                      const found = bottomSourceChoices.find((c) => c.id === val);
+                      if (found) setNewBottomIcon(found.icon);
+                    }}
+                  >
+                    {bottomSourceChoices.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <Input
+                    value={newBottomLabel}
+                    onChange={(e) => setNewBottomLabel(e.target.value)}
+                    placeholder="Підпис (необов’язково)..."
+                  />
+                  <Select value={newBottomIcon} onChange={(e) => setNewBottomIcon(e.target.value)}>
+                    {NAV_ICON_OPTIONS.map((ic) => (
+                      <option key={ic.key} value={ic.key}>
+                        Іконка: {ic.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button type="button" pill onClick={addBottomNavItem}>
+                    <Plus className="w-4 h-4" /> На нижню панель
+                  </Button>
+                </div>
               </div>
             </div>
           </GroupedSection>
@@ -672,7 +960,7 @@ export const PersonalizationPage: React.FC = () => {
                   <div className="text-xs opacity-70 font-mono-num">№267 · A1</div>
                 </div>
                 <span className="inline-flex items-center gap-1 text-xs font-semibold">
-                  <span className="w-2 h-2 rounded-full bg-blue-400" /> В роботі
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" /> Робота готова
                 </span>
               </div>
               <div className="h-px bg-white/15" />

@@ -14,7 +14,7 @@ import {
   type ToothNumberingSystem,
   type ToothState,
 } from '@dentallab/shared';
-import { RotateCcw, SlidersHorizontal, ChevronDown, Check, Copy, Hand, LayoutGrid, CircleDot, Rows3 } from 'lucide-react';
+import { RotateCcw, SlidersHorizontal, ChevronDown, Check, Copy, Hand, CircleDot, Rows3 } from 'lucide-react';
 import { cn } from '@/lib/format';
 import { useAuthStore } from '@/store/auth';
 import { apiRequest } from '@/lib/api';
@@ -493,12 +493,39 @@ function OcclusalToothArtwork({
   }
 }
 
+function extractJawDentures(constructions: OrderWorkGroupMeta[]) {
+  const result: {
+    upperFull?: OrderWorkGroupMeta;
+    lowerFull?: OrderWorkGroupMeta;
+    upperPartial?: OrderWorkGroupMeta;
+    lowerPartial?: OrderWorkGroupMeta;
+  } = {};
+  for (const grp of constructions) {
+    if (grp.constructionType !== 'full-denture' && grp.constructionType !== 'partial-denture') continue;
+    const nameLower = (grp.groupName || '').toLowerCase();
+    const inferredJaw =
+      grp.jaw ||
+      (nameLower.includes('нижн') ? 'lower' : nameLower.includes('верхн') ? 'upper' : 'upper');
+    const isFull = grp.constructionType === 'full-denture';
+    if (inferredJaw === 'upper' || inferredJaw === 'both') {
+      if (isFull) result.upperFull = grp;
+      else result.upperPartial = grp;
+    }
+    if (inferredJaw === 'lower' || inferredJaw === 'both') {
+      if (isFull) result.lowerFull = grp;
+      else result.lowerPartial = grp;
+    }
+  }
+  return result;
+}
+
 export const DentalChart: React.FC<{
   selectedTeeth: string[];
   onSelectionChange?: (codes: string[]) => void;
   activeTooth?: string | null;
   onActiveToothChange?: (code: string | null) => void;
   onToothClick?: (code: string) => void;
+  onMultiToothSelect?: (codes: string[]) => void;
   annotations: ToothAnnotation[];
   onAnnotationsChange?: (next: ToothAnnotation[]) => void;
   workColorByTooth?: Record<string, string>;
@@ -519,6 +546,7 @@ export const DentalChart: React.FC<{
   activeTooth: controlledActiveTooth,
   onActiveToothChange,
   onToothClick,
+  onMultiToothSelect,
   annotations,
   onAnnotationsChange,
   workColorByTooth = {},
@@ -537,18 +565,29 @@ export const DentalChart: React.FC<{
   const { t } = useTranslation();
   const { preferences, setPreferences } = useAuthStore();
   const defaultSystem = preferences.toothNumbering || 'FDI';
+  const customToothColors = preferences.customToothColors || [];
 
   const [dentition, setDentition] = useState<DentitionType>('permanent');
   const [numbering, setNumbering] = useState<ToothNumberingSystem>(defaultSystem);
   const [internalVariant, setInternalVariant] = useState<DentalChartVariant>(
-    preferences.dentalChartVariant || 'tiles',
+    preferences.dentalChartVariant === 'compact' ? 'compact' : 'arch',
   );
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [hoveredTooth, setHoveredTooth] = useState<string | null>(null);
   const [internalActiveTooth, setInternalActiveTooth] = useState<string | null>(null);
   const [touchBrushMode, setTouchBrushMode] = useState(false);
+  const [swipePreview, setSwipePreview] = useState<string[]>([]);
+  const archSvgRef = useRef<SVGSVGElement | null>(null);
+  const archSwipeRef = useRef<{
+    pointerId: number;
+    codes: Set<string>;
+    moved: boolean;
+    x: number;
+    y: number;
+  } | null>(null);
 
-  const chartVariant: DentalChartVariant = controlledVariant || internalVariant;
+  const chartVariant: DentalChartVariant =
+    controlledVariant === 'compact' ? 'compact' : controlledVariant === 'arch' ? 'arch' : internalVariant;
   const handleVariantChange = (next: DentalChartVariant) => {
     setInternalVariant(next);
     onVariantChange?.(next);
@@ -600,7 +639,23 @@ export const DentalChart: React.FC<{
     () => new Map(annotations.map((a) => [a.toothCode, a])),
     [annotations],
   );
-  const selectedSet = useMemo(() => new Set(selectedTeeth), [selectedTeeth]);
+  const selectedSet = useMemo(
+    () => new Set([...selectedTeeth, ...swipePreview]),
+    [selectedTeeth, swipePreview],
+  );
+  const jawDentures = useMemo(() => extractJawDentures(constructions), [constructions]);
+
+  React.useEffect(() => {
+    const svg = archSvgRef.current;
+    if (!svg || readOnly || chartVariant !== 'arch') return;
+    const onTouchMove = (e: TouchEvent) => {
+      if (archSwipeRef.current || draggingRef.current.active) {
+        e.preventDefault();
+      }
+    };
+    svg.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => svg.removeEventListener('touchmove', onTouchMove);
+  }, [readOnly, chartVariant]);
 
   const applySelectionMode = (code: string, mode: 'toggle' | 'add' | 'remove') => {
     setActiveToothForEdit(code);
@@ -675,6 +730,23 @@ export const DentalChart: React.FC<{
     onAnnotationsChange(Array.from(map.values()));
   };
 
+  const applyCustomColorToSelected = (colorHex: string, label: string) => {
+    if (readOnly || !onAnnotationsChange) return;
+    const targets =
+      selectedTeeth.length > 0 ? selectedTeeth : activeToothForEdit ? [activeToothForEdit] : [];
+    if (targets.length === 0) return;
+    const map = new Map(annotations.map((a) => [a.toothCode, a]));
+    for (const code of targets) {
+      const prev = map.get(code) || { toothCode: code, dentition, state: 'present' as ToothState };
+      map.set(code, {
+        ...prev,
+        colorHex,
+        comment: prev.comment || label,
+      });
+    }
+    onAnnotationsChange(Array.from(map.values()));
+  };
+
   const updateToothComment = (code: string, comment: string) => {
     if (readOnly || !onAnnotationsChange) return;
     const cur = annotationMap.get(code) || {
@@ -715,15 +787,13 @@ export const DentalChart: React.FC<{
         draggingRef.current.active = false;
       }}
     >
-      {/* 3-Variant Formula Switcher + Quick Options Bar */}
+      {/* 2-Variant Formula Switcher (Дуга & Сітка) + Quick Options Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Variant Switcher: 1. Дуга | 2. Сітка | 3. Плитки */}
         <div className="inline-flex items-center p-1 rounded-full liquid-glass-pill border border-slate-200/70 dark:border-white/12">
           {(
             [
               { id: 'arch' as const, label: 'Дуга', icon: CircleDot },
               { id: 'compact' as const, label: 'Сітка', icon: Rows3 },
-              { id: 'tiles' as const, label: 'Плитки', icon: LayoutGrid },
             ]
           ).map((v) => {
             const Icon = v.icon;
@@ -891,6 +961,26 @@ export const DentalChart: React.FC<{
             )}
           </div>
 
+          {customToothColors.length > 0 && onAnnotationsChange && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                Мої кольори:
+              </span>
+              {customToothColors.map((col) => (
+                <button
+                  key={col.id}
+                  type="button"
+                  onClick={() => applyCustomColorToSelected(col.color, col.name)}
+                  disabled={selectedTeeth.length === 0 && !activeToothForEdit}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100/90 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer transition"
+                >
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: col.color }} />
+                  {col.name}
+                </button>
+              ))}
+            </div>
+          )}
+
           {inspectedTooth && (
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -908,26 +998,7 @@ export const DentalChart: React.FC<{
       )}
 
       {/* ================================================================= */}
-      {/* VARIANT 3: TILES DENTAL CHART (Directly modeled after Photo 1!)   */}
-      {/* ================================================================= */}
-      {chartVariant === 'tiles' && (
-        <TilesDentalChart
-          dentition={dentition}
-          numbering={numbering}
-          toothVisuals={toothVisuals}
-          workColorByTooth={workColorByTooth}
-          workLabelByTooth={workLabelByTooth}
-          selectedSet={selectedSet}
-          activeTooth={activeToothForEdit}
-          constructions={constructions}
-          onToothClick={handleDirectToothClick}
-          onConstructionClick={onConstructionClick}
-          readOnly={readOnly}
-        />
-      )}
-
-      {/* ================================================================= */}
-      {/* VARIANT 2: COMPACT INTERACTIVE GRID                               */}
+      {/* VARIANT 2: COMPACT INTERACTIVE GRID (Сітка)                       */}
       {/* ================================================================= */}
       {chartVariant === 'compact' && (
         <InteractiveCompactChart
@@ -939,6 +1010,7 @@ export const DentalChart: React.FC<{
           selectedSet={selectedSet}
           activeTooth={activeToothForEdit}
           constructions={constructions}
+          jawDentures={jawDentures}
           onToothClick={handleDirectToothClick}
           onConstructionClick={onConstructionClick}
           readOnly={readOnly}
@@ -946,7 +1018,7 @@ export const DentalChart: React.FC<{
       )}
 
       {/* ================================================================= */}
-      {/* VARIANT 1: ANATOMICAL CURVED OCCLUSAL ARCH                        */}
+      {/* VARIANT 1: ANATOMICAL CURVED OCCLUSAL ARCH (Дуга)                 */}
       {/* ================================================================= */}
       {chartVariant === 'arch' && (
       <div
@@ -956,15 +1028,37 @@ export const DentalChart: React.FC<{
         )}
       >
         <svg
+          ref={archSvgRef}
           viewBox="0 0 420 610"
+          data-arch-surface="true"
           className={cn(
-            'w-full h-auto',
-            touchBrushMode ? 'touch-none' : 'touch-pan-y',
+            'w-full h-auto select-none',
+            !readOnly ? 'touch-none' : 'touch-pan-y',
             compact ? 'max-w-[300px]' : 'max-w-[430px] mx-auto',
           )}
           role="img"
           aria-label="Інтерактивна зубна формула FDI"
           onPointerMove={(e) => {
+            if (archSwipeRef.current && e.pointerId === archSwipeRef.current.pointerId) {
+              const swipe = archSwipeRef.current;
+              const dist = Math.hypot(e.clientX - swipe.x, e.clientY - swipe.y);
+              const steps = Math.max(1, Math.ceil(dist / 6));
+              const prevCount = swipe.codes.size;
+              for (let s = 1; s <= steps; s++) {
+                const px = swipe.x + ((e.clientX - swipe.x) * s) / steps;
+                const py = swipe.y + ((e.clientY - swipe.y) * s) / steps;
+                const target = document.elementFromPoint(px, py);
+                const code = target?.closest('[data-quick-tooth]')?.getAttribute('data-quick-tooth');
+                if (code) swipe.codes.add(code);
+              }
+              if (dist > 8 || swipe.codes.size > 1) swipe.moved = true;
+              swipe.x = e.clientX;
+              swipe.y = e.clientY;
+              if (swipe.codes.size !== prevCount) {
+                setSwipePreview([...swipe.codes]);
+              }
+              return;
+            }
             if (touchTapRef.current) {
               const dx = Math.abs(e.clientX - touchTapRef.current.x);
               const dy = Math.abs(e.clientY - touchTapRef.current.y);
@@ -973,9 +1067,25 @@ export const DentalChart: React.FC<{
               }
             }
           }}
+          onPointerUp={(e) => {
+            if (archSwipeRef.current && e.pointerId === archSwipeRef.current.pointerId) {
+              const swipe = archSwipeRef.current;
+              archSwipeRef.current = null;
+              setSwipePreview([]);
+              const codes = [...swipe.codes];
+              if (codes.length === 1 && !swipe.moved) {
+                handleDirectToothClick(codes[0]);
+              } else if (codes.length > 1) {
+                if (onMultiToothSelect) onMultiToothSelect(codes);
+                else if (onToothClick) onToothClick(codes[0]);
+              }
+            }
+          }}
           onPointerCancel={() => {
             draggingRef.current.active = false;
             touchTapRef.current = null;
+            archSwipeRef.current = null;
+            setSwipePreview([]);
           }}
         >
           <defs>
@@ -1039,6 +1149,150 @@ export const DentalChart: React.FC<{
             Нижня
           </text>
 
+          {/* Upper Jaw Full Denture Visual Overlay */}
+          {jawDentures.upperFull && (
+            <g
+              onClick={() => onConstructionClick?.(jawDentures.upperFull!.groupId)}
+              className="cursor-pointer"
+            >
+              <path
+                d="M 40,295 C 34,150 86,36 210,36 C 334,36 386,150 380,295 C 350,298 326,258 318,205 C 304,132 262,102 210,102 C 158,102 116,132 102,205 C 94,258 70,298 40,295 Z"
+                fill={jawDentures.upperFull.color || '#9F4074'}
+                fillOpacity="0.22"
+                stroke={jawDentures.upperFull.color || '#9F4074'}
+                strokeWidth="2.4"
+              />
+              <path
+                d="M 102,205 C 122,126 164,102 210,102 C 256,102 298,126 318,205 C 282,248 248,266 210,266 C 172,266 138,248 102,205 Z"
+                fill={jawDentures.upperFull.color || '#9F4074'}
+                fillOpacity="0.14"
+                stroke={jawDentures.upperFull.color || '#9F4074'}
+                strokeWidth="1.2"
+                strokeDasharray="4 3"
+              />
+              <g transform="translate(210, 166)">
+                <rect x="-74" y="-13" width="148" height="24" rx="12" fill={jawDentures.upperFull.color || '#9F4074'} />
+                <text x="0" y="3" textAnchor="middle" fill="#FFFFFF" className="text-[10px] font-extrabold">
+                  Повний протез (ВЩ)
+                </text>
+              </g>
+            </g>
+          )}
+
+          {/* Upper Jaw Partial Denture Visual Overlay */}
+          {jawDentures.upperPartial && (
+            <g
+              onClick={() => onConstructionClick?.(jawDentures.upperPartial!.groupId)}
+              className="cursor-pointer"
+            >
+              {(jawDentures.upperPartial.dentureTeeth?.length
+                ? jawDentures.upperPartial.dentureTeeth
+                : ['16', '15', '14', '24', '25', '26']
+              ).map((code) => {
+                const s = layoutMap[code];
+                if (!s) return null;
+                return (
+                  <g key={`upd-${code}`} transform={`translate(${s.x}, ${s.y}) rotate(${s.angle})`}>
+                    <rect
+                      x="-20"
+                      y="-19"
+                      width="40"
+                      height="38"
+                      rx="14"
+                      fill={jawDentures.upperPartial!.color || '#0D9488'}
+                      fillOpacity="0.24"
+                      stroke={jawDentures.upperPartial!.color || '#0D9488'}
+                      strokeWidth="1.8"
+                      strokeDasharray="3 2"
+                    />
+                  </g>
+                );
+              })}
+              <path
+                d="M 76,204 C 118,164 166,154 210,154 C 254,154 302,164 344,204"
+                fill="none"
+                stroke={jawDentures.upperPartial.color || '#0D9488'}
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                opacity="0.7"
+              />
+              <g transform="translate(210, 154)">
+                <rect x="-80" y="-12" width="160" height="22" rx="11" fill={jawDentures.upperPartial.color || '#0D9488'} />
+                <text x="0" y="3" textAnchor="middle" fill="#FFFFFF" className="text-[10px] font-extrabold">
+                  Частковий протез (ВЩ)
+                </text>
+              </g>
+            </g>
+          )}
+
+          {/* Lower Jaw Full Denture Visual Overlay */}
+          {jawDentures.lowerFull && (
+            <g
+              onClick={() => onConstructionClick?.(jawDentures.lowerFull!.groupId)}
+              className="cursor-pointer"
+            >
+              <path
+                d="M 40,322 C 34,465 86,574 210,574 C 334,574 386,465 380,322 C 350,320 326,358 318,410 C 304,480 262,510 210,510 C 158,510 116,480 102,410 C 94,358 70,320 40,322 Z"
+                fill={jawDentures.lowerFull.color || '#9F4074'}
+                fillOpacity="0.22"
+                stroke={jawDentures.lowerFull.color || '#9F4074'}
+                strokeWidth="2.4"
+              />
+              <g transform="translate(210, 446)">
+                <rect x="-74" y="-13" width="148" height="24" rx="12" fill={jawDentures.lowerFull.color || '#9F4074'} />
+                <text x="0" y="3" textAnchor="middle" fill="#FFFFFF" className="text-[10px] font-extrabold">
+                  Повний протез (НЩ)
+                </text>
+              </g>
+            </g>
+          )}
+
+          {/* Lower Jaw Partial Denture Visual Overlay */}
+          {jawDentures.lowerPartial && (
+            <g
+              onClick={() => onConstructionClick?.(jawDentures.lowerPartial!.groupId)}
+              className="cursor-pointer"
+            >
+              {(jawDentures.lowerPartial.dentureTeeth?.length
+                ? jawDentures.lowerPartial.dentureTeeth
+                : ['46', '45', '44', '34', '35', '36']
+              ).map((code) => {
+                const s = layoutMap[code];
+                if (!s) return null;
+                return (
+                  <g key={`lpd-${code}`} transform={`translate(${s.x}, ${s.y}) rotate(${s.angle})`}>
+                    <rect
+                      x="-20"
+                      y="-19"
+                      width="40"
+                      height="38"
+                      rx="14"
+                      fill={jawDentures.lowerPartial!.color || '#0D9488'}
+                      fillOpacity="0.24"
+                      stroke={jawDentures.lowerPartial!.color || '#0D9488'}
+                      strokeWidth="1.8"
+                      strokeDasharray="3 2"
+                    />
+                  </g>
+                );
+              })}
+              <path
+                d="M 80,418 C 122,452 166,462 210,462 C 254,462 298,452 340,418"
+                fill="none"
+                stroke={jawDentures.lowerPartial.color || '#0D9488'}
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                opacity="0.7"
+              />
+              <g transform="translate(210, 456)">
+                <rect x="-80" y="-12" width="160" height="22" rx="11" fill={jawDentures.lowerPartial.color || '#0D9488'} />
+                <text x="0" y="3" textAnchor="middle" fill="#FFFFFF" className="text-[10px] font-extrabold">
+                  Частковий протез (НЩ)
+                </text>
+              </g>
+            </g>
+          )}
+
           {/* Subtle R / L orientation markers */}
           <text
             x="26"
@@ -1091,8 +1345,23 @@ export const DentalChart: React.FC<{
             const state = (visual?.role as ToothState) || ann?.state || 'present';
             const isSel = selectedSet.has(tooth.fdi);
             const isActiveFocus = activeToothForEdit === tooth.fdi;
+            const isUpperJaw = tooth.quadrant === 1 || tooth.quadrant === 2 || tooth.quadrant === 5 || tooth.quadrant === 6;
+            const jawFullDenture = isUpperJaw ? jawDentures.upperFull : jawDentures.lowerFull;
+            const jawPartialDenture = isUpperJaw ? jawDentures.upperPartial : jawDentures.lowerPartial;
+            const partialCoversTooth = Boolean(
+              jawPartialDenture &&
+                ((jawPartialDenture.dentureTeeth?.length
+                  ? jawPartialDenture.dentureTeeth.includes(tooth.fdi)
+                  : ['16', '15', '14', '24', '25', '26', '46', '45', '44', '34', '35', '36'].includes(tooth.fdi)) &&
+                  !visual &&
+                  !workColorByTooth[tooth.fdi]),
+            );
             const workColor =
-              visual?.color || workColorByTooth[tooth.fdi] || (state !== 'present' ? ann?.colorHex : undefined);
+              visual?.color ||
+              workColorByTooth[tooth.fdi] ||
+              (state !== 'present' ? ann?.colorHex : undefined) ||
+              (jawFullDenture ? jawFullDenture.color || '#9F4074' : undefined) ||
+              (partialCoversTooth ? jawPartialDenture?.color || '#0D9488' : undefined);
             const workCode = visual?.bridgeLabel || visual?.shortLabel || workCodeByTooth[tooth.fdi];
             const isDarkDoc =
               typeof document !== 'undefined' &&
@@ -1142,15 +1411,21 @@ export const DentalChart: React.FC<{
                     setActiveToothForEdit(tooth.fdi);
                     return;
                   }
-                  // In per-tooth popup mode, every click opens the work selection modal directly!
+                  // In per-tooth popup mode, support single tap AND smooth touch-drag across multiple teeth!
                   if (onToothClick) {
                     if (e.pointerType === 'touch') {
-                      touchTapRef.current = {
-                        code: tooth.fdi,
+                      e.preventDefault();
+                      archSwipeRef.current = {
+                        pointerId: e.pointerId,
+                        codes: new Set([tooth.fdi]),
+                        moved: false,
                         x: e.clientX,
                         y: e.clientY,
-                        moved: false,
                       };
+                      try {
+                        archSvgRef.current?.setPointerCapture(e.pointerId);
+                      } catch {}
+                      setSwipePreview([tooth.fdi]);
                       return;
                     }
                     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1419,185 +1694,8 @@ export const DentalChart: React.FC<{
 };
 
 /**
- * VARIANT 3 (Photo 1): Clean Tile-Button Dental Formula!
- * Upper rows: 18..11, 21..28 | Lower rows: 48..41, 31..38
- * Each tooth is a crisp tactile button that displays assigned work color, bridge badge (М1/М2),
- * role (Оп/Понт), and short work label. Summary pills appear directly beneath!
- */
-const TilesDentalChart: React.FC<{
-  dentition: DentitionType;
-  numbering: ToothNumberingSystem;
-  toothVisuals: Record<string, ToothVisualInfo>;
-  workColorByTooth: Record<string, string>;
-  workLabelByTooth: Record<string, string>;
-  selectedSet: Set<string>;
-  activeTooth: string | null;
-  constructions: OrderWorkGroupMeta[];
-  onToothClick: (code: string) => void;
-  onConstructionClick?: (groupId: string) => void;
-  readOnly?: boolean;
-}> = ({
-  dentition,
-  numbering,
-  toothVisuals,
-  workColorByTooth,
-  workLabelByTooth,
-  selectedSet,
-  activeTooth,
-  constructions,
-  onToothClick,
-  onConstructionClick,
-  readOnly,
-}) => {
-  const rows =
-    dentition === 'permanent'
-      ? [
-          { label: 'Верхня права (18–11)', codes: ['18', '17', '16', '15', '14', '13', '12', '11'] },
-          { label: 'Верхня ліва (21–28)', codes: ['21', '22', '23', '24', '25', '26', '27', '28'] },
-          { label: 'Нижня права (48–41)', codes: ['48', '47', '46', '45', '44', '43', '42', '41'] },
-          { label: 'Нижня ліва (31–38)', codes: ['31', '32', '33', '34', '35', '36', '37', '38'] },
-        ]
-      : [
-          { label: 'Верхня права (55–51)', codes: ['55', '54', '53', '52', '51'] },
-          { label: 'Верхня ліва (61–65)', codes: ['61', '62', '63', '64', '65'] },
-          { label: 'Нижня права (85–81)', codes: ['85', '84', '83', '82', '81'] },
-          { label: 'Нижня ліва (71–75)', codes: ['71', '72', '73', '74', '75'] },
-        ];
-
-  const renderRow = (codes: string[]) => (
-    <div
-      className={cn(
-        'grid gap-1.5 sm:gap-2',
-        dentition === 'permanent' ? 'grid-cols-8' : 'grid-cols-5',
-      )}
-    >
-      {codes.map((code) => {
-        const vis = toothVisuals[code];
-        const color = vis?.color || workColorByTooth[code];
-        const isAssigned = Boolean(color);
-        const isActive = activeTooth === code || selectedSet.has(code);
-        const label = formatToothCode(code, numbering);
-        const workTitle = vis?.workLabel || workLabelByTooth[code];
-
-        return (
-          <button
-            key={code}
-            data-quick-tooth={code}
-            type="button"
-            disabled={readOnly && !isAssigned}
-            onClick={() => onToothClick(code)}
-            title={workTitle ? `${code}: ${workTitle}${vis?.roleShort ? ` (${vis.roleShort})` : ''}` : `Зуб ${code}`}
-            style={
-              isAssigned
-                ? {
-                    backgroundColor: color,
-                    borderColor: color,
-                    boxShadow: `0 6px 16px ${color}42`,
-                  }
-                : undefined
-            }
-            className={cn(
-              'relative min-h-[52px] sm:min-h-[60px] rounded-xl sm:rounded-2xl border flex flex-col items-center justify-center px-1 py-1 transition-all duration-150 select-none',
-              !readOnly && 'cursor-pointer active:scale-95 hover:scale-[1.03]',
-              isAssigned
-                ? 'text-white'
-                : 'bg-slate-800/90 dark:bg-white/[0.08] border-slate-700/80 dark:border-white/12 text-slate-100 hover:bg-slate-700 dark:hover:bg-white/[0.14]',
-              isActive && 'ring-2 ring-amber-400 ring-offset-2 ring-offset-white dark:ring-offset-slate-950',
-              vis?.role === 'pontic' && 'border-dashed border-2 border-white/80',
-            )}
-          >
-            {/* Bridge badge (М1, М2) */}
-            {vis?.bridgeLabel && (
-              <span className="absolute -top-1.5 -right-1 px-1.5 py-0.2 rounded-full bg-slate-950/90 text-white text-[9px] font-extrabold font-mono-num border border-white/25 shadow-xs">
-                {vis.bridgeLabel}
-              </span>
-            )}
-
-            {/* Tooth Number */}
-            <span className="font-mono-num font-extrabold text-sm sm:text-base leading-none">
-              {label}
-            </span>
-
-            {/* Short Work / Role Label */}
-            {isAssigned && (vis?.shortLabel || vis?.roleShort) && (
-              <span className="mt-1 text-[9px] sm:text-[10px] font-bold leading-none opacity-95 truncate max-w-full px-0.5">
-                {vis?.roleShort ? `${vis.shortLabel || ''}·${vis.roleShort}` : vis.shortLabel}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-
-  return (
-    <div className="space-y-3.5">
-      {/* Upper Jaw Block */}
-      <div className="rounded-2xl bg-slate-950/95 dark:bg-black/45 border border-slate-800/90 dark:border-white/10 p-3 sm:p-4 space-y-2.5 shadow-inner">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-            Верхня щелепа
-          </span>
-          <span className="text-[10px] text-slate-500">18–11 / 21–28</span>
-        </div>
-        {renderRow(rows[0].codes)}
-        {renderRow(rows[1].codes)}
-
-        <div className="h-px bg-white/10 my-2" />
-
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-            Нижня щелепа
-          </span>
-          <span className="text-[10px] text-slate-500">48–41 / 31–38</span>
-        </div>
-        {renderRow(rows[2].codes)}
-        {renderRow(rows[3].codes)}
-
-        {/* Construction Summary Pills directly beneath tiles (like Photo 1 green pill!) */}
-        {constructions.length > 0 && (
-          <div className="pt-2.5 flex flex-wrap gap-1.5">
-            {constructions.map((gr) => {
-              const codes = gr.teeth.map((t) => t.toothCode);
-              return (
-                <button
-                  key={gr.groupId}
-                  type="button"
-                  onClick={() => onConstructionClick?.(gr.groupId)}
-                  style={{
-                    backgroundColor: `${gr.color}26`,
-                    borderColor: `${gr.color}66`,
-                    color: '#FFFFFF',
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold transition hover:brightness-110 cursor-pointer"
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: gr.color }}
-                  />
-                  <span className="font-mono-num">
-                    {codes.length > 0 ? codes.join(', ') : 'Без прив’язки до зубів'}
-                  </span>
-                  <span className="opacity-70">—</span>
-                  <span>{gr.groupName}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {!readOnly && (
-        <div className="text-center text-xs text-slate-500 dark:text-slate-400">
-          Виберіть зуб, щоб призначити роботу
-        </div>
-      )}
-    </div>
-  );
-};
-
-/**
- * VARIANT 2: Interactive Compact Quadrant Grid (18..11 | 21..28 over 48..41 | 31..38)
+ * VARIANT 2: Interactive Compact Quadrant Grid (Сітка)
+ * Responsive on every screen width without shifting when Quick Assignment toggles.
  */
 const InteractiveCompactChart: React.FC<{
   dentition: DentitionType;
@@ -1608,6 +1706,7 @@ const InteractiveCompactChart: React.FC<{
   selectedSet: Set<string>;
   activeTooth: string | null;
   constructions: OrderWorkGroupMeta[];
+  jawDentures: ReturnType<typeof extractJawDentures>;
   onToothClick: (code: string) => void;
   onConstructionClick?: (groupId: string) => void;
   readOnly?: boolean;
@@ -1620,6 +1719,7 @@ const InteractiveCompactChart: React.FC<{
   selectedSet,
   activeTooth,
   constructions,
+  jawDentures,
   onToothClick,
   onConstructionClick,
   readOnly,
@@ -1632,9 +1732,24 @@ const InteractiveCompactChart: React.FC<{
 
   const renderCell = (code: string, jaw: 'upper' | 'lower') => {
     const vis = toothVisuals[code];
-    const col = vis?.color || workColorByTooth[code];
+    const jawFull = jaw === 'upper' ? jawDentures.upperFull : jawDentures.lowerFull;
+    const jawPartial = jaw === 'upper' ? jawDentures.upperPartial : jawDentures.lowerPartial;
+    const isPartialTooth = Boolean(
+      jawPartial &&
+        !vis &&
+        !workColorByTooth[code] &&
+        (jawPartial.dentureTeeth?.length
+          ? jawPartial.dentureTeeth.includes(code)
+          : ['16', '15', '14', '24', '25', '26', '46', '45', '44', '34', '35', '36'].includes(code)),
+    );
+    const col =
+      vis?.color ||
+      workColorByTooth[code] ||
+      (jawFull ? jawFull.color || '#9F4074' : undefined) ||
+      (isPartialTooth ? jawPartial?.color || '#0D9488' : undefined);
     const isActive = activeTooth === code || selectedSet.has(code);
     const label = formatToothCode(code, numbering);
+    const shortTag = vis?.bridgeLabel || vis?.shortLabel || (jawFull ? 'ПП' : isPartialTooth ? 'ЧП' : '·');
 
     return (
       <button
@@ -1642,54 +1757,105 @@ const InteractiveCompactChart: React.FC<{
         data-quick-tooth={code}
         type="button"
         onClick={() => onToothClick(code)}
-        title={vis?.workLabel || workLabelByTooth[code] || `Зуб ${code}`}
+        title={vis?.workLabel || workLabelByTooth[code] || (jawFull ? jawFull.groupName : isPartialTooth ? jawPartial?.groupName : `Зуб ${code}`)}
         className={cn(
-          'flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-xl border transition-all',
+          'flex flex-col items-center justify-center gap-0.5 sm:gap-1 py-1.5 sm:py-2 px-0.5 rounded-xl border transition-all min-w-0',
           !readOnly && 'cursor-pointer hover:border-[var(--accent)] active:scale-95',
           col
             ? 'text-white border-transparent shadow-xs'
             : 'bg-slate-100/80 dark:bg-white/[0.05] border-slate-200/70 dark:border-white/10 text-slate-700 dark:text-slate-300',
           isActive && 'ring-2 ring-amber-400',
-          vis?.role === 'pontic' && 'border-dashed border-2 border-white/80',
+          (vis?.role === 'pontic' || isPartialTooth) && 'border-dashed border-2 border-white/80',
         )}
         style={col ? { backgroundColor: col } : undefined}
       >
         {jaw === 'upper' ? (
           <>
-            <span className="font-mono-num text-[11px] font-extrabold leading-none">{label}</span>
-            <span className="text-[8px] font-bold leading-none opacity-90 truncate max-w-full">
-              {vis?.bridgeLabel || vis?.shortLabel || '·'}
+            <span className="font-mono-num text-[10px] sm:text-[11px] font-extrabold leading-none">{label}</span>
+            <span className="text-[7px] sm:text-[8px] font-bold leading-none opacity-90 truncate max-w-full">
+              {shortTag}
             </span>
           </>
         ) : (
           <>
-            <span className="text-[8px] font-bold leading-none opacity-90 truncate max-w-full">
-              {vis?.bridgeLabel || vis?.shortLabel || '·'}
+            <span className="text-[7px] sm:text-[8px] font-bold leading-none opacity-90 truncate max-w-full">
+              {shortTag}
             </span>
-            <span className="font-mono-num text-[11px] font-extrabold leading-none">{label}</span>
+            <span className="font-mono-num text-[10px] sm:text-[11px] font-extrabold leading-none">{label}</span>
           </>
         )}
       </button>
     );
   };
 
+  const upperDenture = jawDentures.upperFull || jawDentures.upperPartial;
+  const lowerDenture = jawDentures.lowerFull || jawDentures.lowerPartial;
+
   return (
-    <div className="space-y-3">
-      <div className="overflow-x-auto no-scrollbar py-1">
-        <div className="quick-compact-chart min-w-[460px] space-y-2">
-          <div className="grid grid-cols-[1fr_2px_1fr] items-center gap-2">
+    <div className="space-y-3 min-w-0">
+      <div className="w-full py-1 space-y-2.5">
+        <div
+          className={cn(
+            'space-y-1.5 rounded-2xl transition-colors',
+            upperDenture && 'p-2.5 border-2',
+          )}
+          style={
+            upperDenture
+              ? {
+                  borderColor: upperDenture.color || '#9F4074',
+                  backgroundColor: `${upperDenture.color || '#9F4074'}14`,
+                }
+              : undefined
+          }
+        >
+          {upperDenture && (
+            <button
+              type="button"
+              onClick={() => onConstructionClick?.(upperDenture.groupId)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold text-white cursor-pointer"
+              style={{ backgroundColor: upperDenture.color || '#9F4074' }}
+            >
+              <span>Верхня щелепа · {upperDenture.groupName}</span>
+            </button>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_2px_1fr] items-center gap-1.5 sm:gap-2">
             <div className={cn('grid gap-1', colsClass)}>{upperRight.map((c) => renderCell(c, 'upper'))}</div>
-            <div className="h-11 bg-slate-300 dark:bg-slate-700 rounded-full" />
+            <div className="hidden sm:block h-11 bg-slate-300 dark:bg-slate-700 rounded-full" />
             <div className={cn('grid gap-1', colsClass)}>{upperLeft.map((c) => renderCell(c, 'upper'))}</div>
           </div>
+        </div>
 
-          <div className="h-px bg-slate-200 dark:bg-slate-800" />
+        <div className="h-px bg-slate-200 dark:bg-slate-800" />
 
-          <div className="grid grid-cols-[1fr_2px_1fr] items-center gap-2">
+        <div
+          className={cn(
+            'space-y-1.5 rounded-2xl transition-colors',
+            lowerDenture && 'p-2.5 border-2',
+          )}
+          style={
+            lowerDenture
+              ? {
+                  borderColor: lowerDenture.color || '#9F4074',
+                  backgroundColor: `${lowerDenture.color || '#9F4074'}14`,
+                }
+              : undefined
+          }
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_2px_1fr] items-center gap-1.5 sm:gap-2">
             <div className={cn('grid gap-1', colsClass)}>{lowerRight.map((c) => renderCell(c, 'lower'))}</div>
-            <div className="h-11 bg-slate-300 dark:bg-slate-700 rounded-full" />
+            <div className="hidden sm:block h-11 bg-slate-300 dark:bg-slate-700 rounded-full" />
             <div className={cn('grid gap-1', colsClass)}>{lowerLeft.map((c) => renderCell(c, 'lower'))}</div>
           </div>
+          {lowerDenture && (
+            <button
+              type="button"
+              onClick={() => onConstructionClick?.(lowerDenture.groupId)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold text-white cursor-pointer"
+              style={{ backgroundColor: lowerDenture.color || '#9F4074' }}
+            >
+              <span>Нижня щелепа · {lowerDenture.groupName}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1704,8 +1870,10 @@ const InteractiveCompactChart: React.FC<{
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer"
             >
               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: gr.color }} />
-              <span className="font-mono-num">{gr.teeth.map((t) => t.toothCode).join(', ')}</span>
-              <span>· {gr.groupName}</span>
+              {gr.teeth.length > 0 && (
+                <span className="font-mono-num">{gr.teeth.map((t) => t.toothCode).join(', ')} ·</span>
+              )}
+              <span>{gr.groupName}</span>
             </button>
           ))}
         </div>

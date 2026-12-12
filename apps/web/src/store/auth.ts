@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  DEFAULT_BOTTOM_NAV_ITEMS,
   DEFAULT_HOTKEYS,
   DEFAULT_SIDEBAR_ITEMS,
   DEFAULT_USER_PREFERENCES,
@@ -171,9 +172,12 @@ function mergeUserPreferences(raw?: Partial<UserPreferencesPayload> | null): Use
   if (!['workspace', 'messenger', 'navigation-bar', 'minimal'].includes(merged.interfaceLayout)) {
     merged.interfaceLayout = DEFAULT_USER_PREFERENCES.interfaceLayout;
   }
+  if (!['arch', 'compact'].includes(merged.dentalChartVariant || '')) {
+    merged.dentalChartVariant = 'arch';
+  }
   const allowedIds = new Set(DEFAULT_SIDEBAR_ITEMS.map((item) => item.id));
   const existing = Array.isArray(merged.sidebarItems)
-    ? merged.sidebarItems.filter((item) => allowedIds.has(item.id))
+    ? merged.sidebarItems.filter((item) => allowedIds.has(item.id) || item.isCustom)
     : [];
   const existingIds = new Set(existing.map((item) => item.id));
   const lastOrder = Math.max(-1, ...existing.map((item) => item.order));
@@ -182,6 +186,12 @@ function mergeUserPreferences(raw?: Partial<UserPreferencesPayload> | null): Use
     ...DEFAULT_SIDEBAR_ITEMS.filter((item) => !existingIds.has(item.id))
       .map((item, index) => ({ ...item, order: lastOrder + index + 1 })),
   ];
+  if (!Array.isArray(merged.bottomNavItems) || merged.bottomNavItems.length === 0) {
+    merged.bottomNavItems = DEFAULT_BOTTOM_NAV_ITEMS.map((item) => ({ ...item }));
+  }
+  if (!Array.isArray(merged.customToothColors)) {
+    merged.customToothColors = [];
+  }
   return merged;
 }
 

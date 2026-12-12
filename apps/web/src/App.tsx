@@ -11,6 +11,8 @@ import { OrdersPage } from './features/orders/OrdersPage';
 import { OrderEditorPage } from './features/orders/OrderEditorPage';
 import { PersonalizationPage } from './features/personalization/PersonalizationPage';
 import { CatalogPage } from './features/catalog/CatalogPage';
+import { ToothColorsPage } from './features/tooth-chart/ToothColorsPage';
+import { CustomSectionPage } from './features/custom/CustomSectionPage';
 import { DoctorsPage } from './features/doctors/DoctorsPage';
 import { DoctorDetailPage } from './features/doctors/DoctorDetailPage';
 import { EmployeesPage } from './features/employees/EmployeesPage';
@@ -92,6 +94,8 @@ export function App() {
             <Route path="/orders/:id/edit" element={<OrderEditorRoute />} />
             <Route path="/personalization" element={<PersonalizationPage />} />
             <Route path="/catalog" element={<CatalogPage />} />
+            <Route path="/tooth-colors" element={<ToothColorsPage />} />
+            <Route path="/custom/:id" element={<CustomSectionPage />} />
             <Route path="/formulas" element={<Navigate to="/catalog" replace />} />
             <Route path="/doctors" element={<DoctorsPage />} />
             <Route path="/doctors/:id" element={<DoctorDetailPage />} />

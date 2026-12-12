@@ -406,14 +406,8 @@ async function main() {
 
   // 5. Create Order Statuses
   const statusesSpec = [
-    { code: 'NEW', name: 'Новий', color: '#6366F1', isInitial: true, isFinal: false, isCancelled: false, payroll: false },
-    { code: 'ACCEPTED', name: 'Прийнятий', color: '#3B82F6', isInitial: false, isFinal: false, isCancelled: false, payroll: false },
-    { code: 'IN_PROGRESS', name: 'В роботі', color: '#0D9488', isInitial: false, isFinal: false, isCancelled: false, payroll: false },
-    { code: 'TRY_IN', name: 'На примірці', color: '#F59E0B', isInitial: false, isFinal: false, isCancelled: false, payroll: false },
-    { code: 'REWORK', name: 'На доопрацюванні', color: '#EF4444', isInitial: false, isFinal: false, isCancelled: false, payroll: false },
-    { code: 'READY', name: 'Готовий', color: '#10B981', isInitial: false, isFinal: false, isCancelled: false, payroll: true },
-    { code: 'DELIVERED', name: 'Виданий', color: '#059669', isInitial: false, isFinal: true, isCancelled: false, payroll: true },
-    { code: 'CANCELLED', name: 'Скасований', color: '#64748B', isInitial: false, isFinal: false, isCancelled: true, payroll: false },
+    { code: 'IN_PROGRESS', name: 'В роботі', color: '#0D9488', isInitial: true, isFinal: false, isCancelled: false, payroll: false },
+    { code: 'READY', name: 'Робота готова', color: '#10B981', isInitial: false, isFinal: true, isCancelled: false, payroll: true },
   ];
 
   const statusIds: Record<string, string> = {};
@@ -867,7 +861,7 @@ async function main() {
         patientName: o.patient,
         toothShade: o.shade,
         technicianId: o.tech?.memberId ?? null,
-        statusId: statusIds[o.status],
+        statusId: statusIds[o.status] || (o.status === 'DELIVERED' || o.status === 'READY' ? statusIds['READY'] : statusIds['IN_PROGRESS']),
         priority: o.priority,
         createdAt: o.created,
         issuedDate: o.created,

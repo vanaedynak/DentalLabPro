@@ -17,6 +17,8 @@ import type { AuthContext } from '../../common/auth.types';
 
 @Injectable()
 export class OrdersService {
+  private readonly simplifiedStatusLabs = new Set<string>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly formulas: FormulasService,
@@ -24,6 +26,121 @@ export class OrdersService {
     private readonly realtime: RealtimeGateway,
     private readonly notifications: NotificationsService,
   ) {}
+
+  private async ensureSimplifiedStatuses(laboratoryId: string) {
+    if (this.simplifiedStatusLabs.has(laboratoryId)) return;
+    const lab = await this.prisma.laboratory.findUnique({ where: { id: laboratoryId } });
+    if (!lab) return;
+    const cfg = (lab.settingsJson as any) || {};
+    if (cfg.statusesSimplifiedV1) {
+      this.simplifiedStatusLabs.add(laboratoryId);
+      return;
+    }
+
+    const existing = await this.prisma.orderStatus.findMany({
+      where: { laboratoryId },
+      orderBy: { sortOrder: 'asc' },
+    });
+
+    const redundantCodes = new Set(['NEW', 'ACCEPTED', 'TRY_IN', 'REWORK', 'DELIVERED', 'CANCELLED']);
+    let inProgress = existing.find((s) => s.code === 'IN_PROGRESS');
+    let ready = existing.find((s) => s.code === 'READY');
+
+    await this.prisma.$transaction(async (tx) => {
+      if (!inProgress) {
+        inProgress = await tx.orderStatus.create({
+          data: {
+            id: newId(),
+            laboratoryId,
+            code: 'IN_PROGRESS',
+            name: 'В роботі',
+            color: '#0D9488',
+            sortOrder: 0,
+            isInitial: true,
+            isFinal: false,
+            isCancelled: false,
+            triggersPayrollAccrual: false,
+          },
+        });
+      } else {
+        inProgress = await tx.orderStatus.update({
+          where: { id: inProgress.id },
+          data: {
+            name: 'В роботі',
+            color: '#0D9488',
+            sortOrder: 0,
+            isInitial: true,
+            isFinal: false,
+            isCancelled: false,
+          },
+        });
+      }
+
+      if (!ready) {
+        ready = await tx.orderStatus.create({
+          data: {
+            id: newId(),
+            laboratoryId,
+            code: 'READY',
+            name: 'Робота готова',
+            color: '#10B981',
+            sortOrder: 1,
+            isInitial: false,
+            isFinal: true,
+            isCancelled: false,
+            triggersPayrollAccrual: true,
+          },
+        });
+      } else {
+        ready = await tx.orderStatus.update({
+          where: { id: ready.id },
+          data: {
+            name: 'Робота готова',
+            color: '#10B981',
+            sortOrder: 1,
+            isInitial: false,
+            isFinal: true,
+            isCancelled: false,
+            triggersPayrollAccrual: true,
+          },
+        });
+      }
+
+      const toReadyIds = existing.filter((s) => s.code === 'DELIVERED').map((s) => s.id);
+      if (toReadyIds.length > 0) {
+        await tx.order.updateMany({
+          where: { laboratoryId, statusId: { in: toReadyIds } },
+          data: { statusId: ready.id },
+        });
+      }
+
+      const toProgressIds = existing
+        .filter((s) => redundantCodes.has(s.code) && s.code !== 'DELIVERED')
+        .map((s) => s.id);
+      if (toProgressIds.length > 0) {
+        await tx.order.updateMany({
+          where: { laboratoryId, statusId: { in: toProgressIds } },
+          data: { statusId: inProgress.id },
+        });
+      }
+
+      const deleteIds = existing.filter((s) => redundantCodes.has(s.code)).map((s) => s.id);
+      if (deleteIds.length > 0) {
+        await tx.orderStatus.deleteMany({
+          where: { laboratoryId, id: { in: deleteIds } },
+        });
+      }
+
+      await tx.laboratory.update({
+        where: { id: laboratoryId },
+        data: {
+          settingsJson: { ...cfg, statusesSimplifiedV1: true } as any,
+        },
+      });
+    });
+
+    this.simplifiedStatusLabs.add(laboratoryId);
+  }
 
   private sanitizeOrderForRole(order: any, auth: AuthContext) {
     const canSeeFinancials = auth.permissions.has(PERMISSIONS.ORDERS_VIEW_FINANCIALS);
@@ -91,6 +208,7 @@ export class OrdersService {
 
   // ---- STATUSES ----
   async listStatuses(laboratoryId: string) {
+    await this.ensureSimplifiedStatuses(laboratoryId);
     return this.prisma.orderStatus.findMany({
       where: { laboratoryId },
       include: { _count: { select: { orders: { where: { deletedAt: null } } } } },
@@ -374,6 +492,8 @@ export class OrdersService {
       lineLabProfit: 0,
       metadataJson: {
         ...meta,
+        jaw: meta.jaw ?? null,
+        dentureTeeth: Array.isArray(meta.dentureTeeth) ? meta.dentureTeeth.map(String) : undefined,
         groupName: meta.groupName || titleSnapshot,
         manualTechPay,
       },
@@ -383,12 +503,13 @@ export class OrdersService {
   }
 
   async createOrder(auth: AuthContext, body: any) {
+    await this.ensureSimplifiedStatuses(auth.laboratoryId);
     const doctorId =
       auth.roleCode === 'DOCTOR' && auth.doctorProfileId ? auth.doctorProfileId : body.doctorId;
 
     if (!doctorId) throw new BadRequestException('Необхідно вказати лікаря');
     const patient = readOrderPatientName(body);
-    if (!patient.patientName) throw new BadRequestException('Вкажіть ім’я та прізвище');
+    if (!patient.patientName) throw new BadRequestException('Вкажіть ім’я пацієнта');
 
     const lab = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
     const cfg = { ...DEFAULT_LAB_SETTINGS, ...((lab?.settingsJson as any) || {}) };
@@ -562,7 +683,7 @@ export class OrdersService {
         }
       : body;
     const patient = changesName ? readOrderPatientName(nameInput) : null;
-    if (patient && !patient.patientName) throw new BadRequestException('Вкажіть ім’я та прізвище');
+    if (patient && !patient.patientName) throw new BadRequestException('Вкажіть ім’я пацієнта');
 
     const hasItemsUpdate = Array.isArray(body.items);
     let workMap = new Map<string, any>();

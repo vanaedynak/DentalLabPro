@@ -362,7 +362,7 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <div className="space-y-2.5 pt-2">
                   <Switch checked={Boolean(cfgForm.orderNumberIncludeYear)} onChange={(v) => setCfgForm({ ...cfgForm, orderNumberIncludeYear: v })} label="Включати рік у номер наряду (напр. DL-2026-0001)" />
-                  <Switch checked={Boolean(cfgForm.allowOrderEditAfterDelivered)} onChange={(v) => setCfgForm({ ...cfgForm, allowOrderEditAfterDelivered: v })} label="Дозволяти редагування наряду після статусу «Виданий»" />
+                  <Switch checked={Boolean(cfgForm.allowOrderEditAfterDelivered)} onChange={(v) => setCfgForm({ ...cfgForm, allowOrderEditAfterDelivered: v })} label="Дозволяти редагування наряду після статусу «Робота готова»" />
                   <Switch checked={Boolean(cfgForm.allowDoctorPortal)} onChange={(v) => setCfgForm({ ...cfgForm, allowDoctorPortal: v })} label="Дозволити доступ лікарів до особистого порталу" />
                 </div>
               </Card>
@@ -442,7 +442,7 @@ export const SettingsPage: React.FC = () => {
               <Switch
                 checked={Boolean(cfgForm.autoAccruePayrollOnStatus)}
                 onChange={(v) => setCfgForm({ ...cfgForm, autoAccruePayrollOnStatus: v })}
-                label="Автоматичне нарахування зарплати при переході наряду в статус «Готовий / Виданий»"
+                label="Автоматичне нарахування зарплати при переході наряду в статус «Робота готова»"
                 description="Запобігає подвійному нарахуванню та миттєво оновлює баланс техніка"
               />
             </Card>
@@ -641,15 +641,19 @@ export const SettingsPage: React.FC = () => {
 
               {/* Sidebar Visibility & Ordering */}
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Налаштування бічної панелі (порядок і видимість розділів)
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Налаштування навігації (порядок і видимість розділів)
+                  </div>
+                  <Button size="sm" variant="outline" pill onClick={() => navigate('/personalization')}>
+                    Додати розділи та налаштувати нижню панель →
+                  </Button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {sidebarItems.map((item, idx) => (
                     <div key={item.id} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-2">
                         <button
-                          disabled={item.id === 'settings'}
                           onClick={() =>
                             updateUiPref({
                               sidebarItems: sidebarItems.map((x) =>
@@ -657,11 +661,11 @@ export const SettingsPage: React.FC = () => {
                               ),
                             })
                           }
-                          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
                         >
                           {item.visible ? <Eye className="w-4 h-4 accent-text" /> : <EyeOff className="w-4 h-4 text-slate-400" />}
                         </button>
-                        <span className="text-xs font-semibold">{t(`nav.${item.id}`)}</span>
+                        <span className="text-xs font-semibold">{item.label || t(`nav.${item.id}`)}</span>
                       </div>
                       <div className="flex items-center gap-1">
                         <button onClick={() => moveSidebar(idx, -1)} className="p-1 text-slate-400 hover:text-slate-900 cursor-pointer"><ArrowUp className="w-3.5 h-3.5" /></button>

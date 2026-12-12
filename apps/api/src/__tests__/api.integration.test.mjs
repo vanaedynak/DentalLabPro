@@ -104,9 +104,23 @@ describe('DentalLab PRO — orders, documents and access', () => {
     const missingName = await req('/orders', {
       method: 'POST',
       token: ownerToken,
-      body: { doctorId: doctor.id, patientFirstName: 'Марія' },
+      body: { doctorId: doctor.id, patientFirstName: '' },
     });
     assert.equal(missingName.status, 400);
+
+    const firstNameOnly = await req('/orders', {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        doctorId: doctor.id,
+        patientFirstName: 'Олена',
+        items: [{ titleSnapshot: 'Керамічна коронка', toothCodes: ['11'] }],
+      },
+    });
+    assert.equal(firstNameOnly.status, 201, firstNameOnly.text);
+    assert.equal(firstNameOnly.json.patientName, 'Олена');
+    assert.equal(firstNameOnly.json.patientLastName, null);
+    await req(`/orders/${firstNameOnly.json.id}`, { method: 'DELETE', token: ownerToken });
 
     const created = await req('/orders', {
       method: 'POST',
