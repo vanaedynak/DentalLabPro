@@ -12,8 +12,7 @@ import {
   roundMoney,
 } from '@dentallab/shared';
 
-// v5: clean start — no sample doctors, orders or payments.
-const DEMO_DB_KEY = 'da_lab_ghpages_db_v5';
+const DEMO_DB_KEY = 'da_lab_ghpages_db_v4';
 
 const uid = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -23,6 +22,7 @@ const uid = () =>
 function createInitialDb() {
   const now = Date.now();
   const dAgo = (n: number) => new Date(now - n * 86400000).toISOString();
+  const dAhead = (n: number) => new Date(now + n * 86400000).toISOString();
 
   const labId = 'lab-kyiv-1';
   const roles = [
@@ -107,6 +107,172 @@ function createInitialDb() {
     { id: 'r-4', name: 'Бонус формулою за Естетику (вініри)', description: 'Приклад власної формули: tech_pay + round(doctor_price * 0.05)', scope: 'ITEM_TECH_PAY', priority: 15, isActive: false, conditions: { categoryId: 'cat-vn' }, actionType: 'EXPRESSION', value: 0, formulaExpression: 'tech_pay + round(doctor_price * 0.05)' },
   ];
 
+  const orders = [
+    {
+      id: 'ord-1',
+      orderNumber: 'DA-2026-0001',
+      doctorId: 'doc-1',
+      patientName: 'Петренко Іван Васильович',
+      toothShade: 'A2',
+      technicianId: 'emp-tech1',
+      statusId: 'st-prog',
+      priority: 'normal',
+      createdAt: dAgo(3),
+      dueDate: dAhead(4),
+      completedAt: null,
+      comment: 'Два незалежні мости на верхній щелепі + вінір на 11 зуб',
+      currency: 'UAH',
+      totalDoctorPrice: 0,
+      totalTechPay: 0,
+      totalMaterialCost: 0,
+      labProfit: 0,
+      paidAmount: 0,
+      paymentStatus: 'unpaid',
+      payrollAccrued: false,
+      version: 1,
+      teeth: [
+        { toothCode: '14', dentition: 'permanent', state: 'abutment', colorHex: '#16A34A' },
+        { toothCode: '15', dentition: 'permanent', state: 'pontic', colorHex: '#16A34A' },
+        { toothCode: '16', dentition: 'permanent', state: 'abutment', colorHex: '#16A34A' },
+        { toothCode: '24', dentition: 'permanent', state: 'abutment', colorHex: '#2563EB' },
+        { toothCode: '25', dentition: 'permanent', state: 'pontic', colorHex: '#2563EB' },
+        { toothCode: '26', dentition: 'permanent', state: 'abutment', colorHex: '#2563EB' },
+        { toothCode: '11', dentition: 'permanent', state: 'present', colorHex: '#DB2777' },
+      ],
+      items: [
+        {
+          id: 'oi-1a',
+          workItemId: null,
+          titleSnapshot: 'Міст №1 (МК)',
+          unit: 'tooth',
+          quantity: 3,
+          toothCodes: ['14', '15', '16'],
+          unitDoctorPrice: 0,
+          unitTechPay: 400,
+          unitMaterialCost: 0,
+          lineDoctorTotal: 0,
+          lineTechTotal: 400,
+          manualTechPay: 400,
+          lineMaterialTotal: 0,
+          lineLabProfit: 0,
+          assignedTechnicianId: 'emp-tech1',
+          metadata: {
+            groupId: 'bridge-demo-1',
+            groupName: 'Міст №1 (МК)',
+            constructionType: 'bridge',
+            constructionTypeName: 'Мостоподібна конструкція',
+            bridgeNumber: 1,
+            color: '#16A34A',
+            manualTechPay: 400,
+            teeth: [
+              { toothCode: '14', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'abutment', roleName: 'Опорний зуб', color: '#16A34A' },
+              { toothCode: '15', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'pontic', roleName: 'Проміжний зуб (понтик)', color: '#16A34A' },
+              { toothCode: '16', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'abutment', roleName: 'Опорний зуб', color: '#16A34A' },
+            ],
+          },
+        },
+        {
+          id: 'oi-1b',
+          workItemId: null,
+          titleSnapshot: 'Міст №2 (МК)',
+          unit: 'tooth',
+          quantity: 3,
+          toothCodes: ['24', '25', '26'],
+          unitDoctorPrice: 0,
+          unitTechPay: 400,
+          unitMaterialCost: 0,
+          lineDoctorTotal: 0,
+          lineTechTotal: 400,
+          manualTechPay: 400,
+          lineMaterialTotal: 0,
+          lineLabProfit: 0,
+          assignedTechnicianId: 'emp-tech1',
+          metadata: {
+            groupId: 'bridge-demo-2',
+            groupName: 'Міст №2 (МК)',
+            constructionType: 'bridge',
+            constructionTypeName: 'Мостоподібна конструкція',
+            bridgeNumber: 2,
+            color: '#2563EB',
+            manualTechPay: 400,
+            teeth: [
+              { toothCode: '24', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'abutment', roleName: 'Опорний зуб', color: '#2563EB' },
+              { toothCode: '25', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'pontic', roleName: 'Проміжний зуб (понтик)', color: '#2563EB' },
+              { toothCode: '26', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: 'abutment', roleName: 'Опорний зуб', color: '#2563EB' },
+            ],
+          },
+        },
+        {
+          id: 'oi-1c',
+          workItemId: null,
+          titleSnapshot: 'Вінір (зуб 11)',
+          unit: 'tooth',
+          quantity: 1,
+          toothCodes: ['11'],
+          unitDoctorPrice: 0,
+          unitTechPay: 150,
+          unitMaterialCost: 0,
+          lineDoctorTotal: 0,
+          lineTechTotal: 150,
+          manualTechPay: 150,
+          lineMaterialTotal: 0,
+          lineLabProfit: 0,
+          assignedTechnicianId: 'emp-tech1',
+          metadata: {
+            groupId: 'single-demo-11',
+            groupName: 'Вінір (зуб 11)',
+            constructionType: 'single',
+            constructionTypeName: 'Одиночна коронка',
+            bridgeNumber: null,
+            color: '#DB2777',
+            manualTechPay: 150,
+            teeth: [
+              { toothCode: '11', workTypeId: 'veneer', workTypeName: 'Вінір', shortLabel: 'Вінір', role: '', roleName: '', color: '#DB2777' },
+            ],
+          },
+        },
+      ],
+      attachments: [],
+      comments: [],
+      history: [{ id: 'h-1', action: 'ORDER_CREATED', createdAt: dAgo(3), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }],
+    },
+    { id: 'ord-2', orderNumber: 'DL-2026-0002', doctorId: 'doc-2', patientName: 'Сидоренко Марія Олексіївна', toothShade: 'A1', technicianId: 'emp-tech2', statusId: 'st-rdy', priority: 'normal', createdAt: dAgo(18), dueDate: dAgo(12), completedAt: dAgo(13), comment: 'Індивідуальний прайс д-ра Поліщука', currency: 'UAH', totalDoctorPrice: 7800, totalTechPay: 2400, totalMaterialCost: 1360, labProfit: 4040, paidAmount: 7800, paymentStatus: 'paid', payrollAccrued: true, version: 1, teeth: ['12','11','21','22'].map((c) => ({ toothCode: c, dentition: 'permanent', state: 'present', colorHex: '#2563EB' })), items: [{ id: 'oi-2', workItemId: 'w-zr1', titleSnapshot: 'Коронка з діоксиду цирконію Multi-Layer', unit: 'tooth', quantity: 4, toothCodes: ['12', '11', '21', '22'], unitDoctorPrice: 1950, unitTechPay: 600, unitMaterialCost: 340, lineDoctorTotal: 7800, lineTechTotal: 2400, lineMaterialTotal: 1360, lineLabProfit: 4040 }], attachments: [], comments: [], history: [{ id: 'h-2', action: 'ORDER_CREATED', createdAt: dAgo(18), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
+    { id: 'ord-3', orderNumber: 'DL-2026-0003', doctorId: 'doc-3', patientName: 'Климчук Оксана Петрівна', toothShade: 'BL2', technicianId: 'emp-tech1', statusId: 'st-rdy', priority: 'urgent', createdAt: dAgo(15), dueDate: dAgo(11), completedAt: dAgo(11), comment: 'Закрити діастему 1мм, часткова оплата', currency: 'UAH', totalDoctorPrice: 25920, totalTechPay: 6900, totalMaterialCost: 2880, labProfit: 16140, paidAmount: 15000, paymentStatus: 'partial', payrollAccrued: true, version: 1, teeth: ['13','12','11','21','22','23'].map((c) => ({ toothCode: c, dentition: 'permanent', state: 'present', colorHex: '#DB2777' })), items: [{ id: 'oi-3', workItemId: 'w-vn1', titleSnapshot: 'Керамічний вінір E.max естетичний', unit: 'tooth', quantity: 6, toothCodes: ['13','12','11','21','22','23'], unitDoctorPrice: 3600, unitTechPay: 1000, unitMaterialCost: 480, lineDoctorTotal: 21600, lineTechTotal: 6000, lineMaterialTotal: 2880, lineLabProfit: 12720 }], attachments: [], comments: [], history: [{ id: 'h-3', action: 'ORDER_CREATED', createdAt: dAgo(15), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
+    { id: 'ord-4', orderNumber: 'DL-2026-0004', doctorId: 'doc-1', patientName: 'Мороз Дмитро Андрійович', toothShade: 'A2', technicianId: 'emp-tech2', statusId: 'st-rdy', priority: 'high', createdAt: dAgo(9), dueDate: dAgo(1), completedAt: dAgo(1), comment: 'Готово до видачі, імпланти Straumann', currency: 'UAH', totalDoctorPrice: 6800, totalTechPay: 1700, totalMaterialCost: 1300, labProfit: 3800, paidAmount: 3000, paymentStatus: 'partial', payrollAccrued: true, version: 1, teeth: [{ toothCode: '36', dentition: 'permanent', state: 'implant', colorHex: '#D97706', comment: 'Straumann RC' }, { toothCode: '37', dentition: 'permanent', state: 'implant', colorHex: '#D97706' }], items: [{ id: 'oi-4', workItemId: 'w-zr3', titleSnapshot: 'Цирконієва коронка на титановій основі (імплант)', unit: 'tooth', quantity: 2, toothCodes: ['36', '37'], unitDoctorPrice: 3400, unitTechPay: 850, unitMaterialCost: 650, lineDoctorTotal: 6800, lineTechTotal: 1700, lineMaterialTotal: 1300, lineLabProfit: 3800 }], attachments: [], comments: [], history: [{ id: 'h-4', action: 'ORDER_CREATED', createdAt: dAgo(9), actor: { fullName: 'Ірина Мельник' }, changesJson: {} }] },
+    { id: 'ord-5', orderNumber: 'DL-2026-0005', doctorId: 'doc-5', patientName: 'Захарченко Людмила Іванівна', toothShade: 'A3.5', technicianId: 'emp-tech3', statusId: 'st-prog', priority: 'normal', createdAt: dAgo(7), dueDate: dAgo(1), completedAt: null, comment: 'ПРОСТРОЧЕНО — узгоджуємо лиття каркасу', currency: 'UAH', totalDoctorPrice: 6200, totalTechPay: 2200, totalMaterialCost: 980, labProfit: 3020, paidAmount: 2000, paymentStatus: 'partial', payrollAccrued: false, version: 1, teeth: [{ toothCode: '33', dentition: 'permanent', state: 'abutment', colorHex: '#2563EB' }, { toothCode: '43', dentition: 'permanent', state: 'abutment', colorHex: '#2563EB' }, { toothCode: '36', dentition: 'permanent', state: 'missing' }, { toothCode: '46', dentition: 'permanent', state: 'missing' }], items: [{ id: 'oi-5', workItemId: 'w-bg1', titleSnapshot: 'Бюгельний протез з опорно-утримуючими кламерами', unit: 'jaw', quantity: 1, toothCodes: ['34','35','36','37','44','45','46','47'], unitDoctorPrice: 6200, unitTechPay: 2200, unitMaterialCost: 980, lineDoctorTotal: 6200, lineTechTotal: 2200, lineMaterialTotal: 980, lineLabProfit: 3020 }], attachments: [], comments: [], history: [{ id: 'h-5', action: 'ORDER_CREATED', createdAt: dAgo(7), actor: { fullName: 'Ірина Мельник' }, changesJson: {} }] },
+    { id: 'ord-6', orderNumber: 'DL-2026-0006', doctorId: 'doc-2', patientName: 'Романенко Тарас Вікторович', toothShade: 'B1', technicianId: 'emp-tech1', statusId: 'st-prog', priority: 'high', createdAt: dAgo(5), dueDate: dAhead(2), completedAt: null, comment: 'Передано на примірку каркасів', currency: 'UAH', totalDoctorPrice: 14000, totalTechPay: 4200, totalMaterialCost: 2080, labProfit: 7720, paidAmount: 5000, paymentStatus: 'partial', payrollAccrued: false, version: 1, teeth: ['11','12','21','22'].map((c) => ({ toothCode: c, dentition: 'permanent', state: 'present', colorHex: '#7C3AED' })), items: [{ id: 'oi-6', workItemId: 'w-em2', titleSnapshot: 'Коронка E.max Cut-Back з індивідуальним нашаруванням', unit: 'tooth', quantity: 4, toothCodes: ['11','12','21','22'], unitDoctorPrice: 3500, unitTechPay: 1050, unitMaterialCost: 520, lineDoctorTotal: 14000, lineTechTotal: 4200, lineMaterialTotal: 2080, lineLabProfit: 7720 }], attachments: [], comments: [], history: [{ id: 'h-6', action: 'ORDER_CREATED', createdAt: dAgo(5), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
+    { id: 'ord-7', orderNumber: 'DL-2026-0007', doctorId: 'doc-3', patientName: 'Ковальчук Анна Сергіївна', toothShade: 'A1', technicianId: 'emp-tech2', statusId: 'st-prog', priority: 'urgent', createdAt: dAgo(2), dueDate: dAhead(1), completedAt: null, comment: 'ТЕРМІНОВО! Пацієнт вилітає у четвер', currency: 'UAH', totalDoctorPrice: 6720, totalTechPay: 1725, totalMaterialCost: 820, labProfit: 4175, paidAmount: 0, paymentStatus: 'unpaid', payrollAccrued: false, version: 1, teeth: [{ toothCode: '24', dentition: 'permanent', state: 'present', colorHex: '#2563EB' }, { toothCode: '25', dentition: 'permanent', state: 'present', colorHex: '#2563EB' }], items: [{ id: 'oi-7', workItemId: 'w-zr2', titleSnapshot: 'Цирконієва коронка з пошаровим нанесенням', unit: 'tooth', quantity: 2, toothCodes: ['24', '25'], unitDoctorPrice: 2800, unitTechPay: 750, unitMaterialCost: 410, lineDoctorTotal: 5600, lineTechTotal: 1500, lineMaterialTotal: 820, lineLabProfit: 3280 }], attachments: [], comments: [], history: [{ id: 'h-7', action: 'ORDER_CREATED', createdAt: dAgo(2), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
+    { id: 'ord-8', orderNumber: 'DL-2026-0008', doctorId: 'doc-4', patientName: 'Демченко Світлана Павлівна', toothShade: 'A3', technicianId: null, statusId: 'st-prog', priority: 'normal', createdAt: dAgo(0), dueDate: dAhead(6), completedAt: null, comment: 'Новий наряд — призначити техніка', currency: 'UAH', totalDoctorPrice: 5000, totalTechPay: 2250, totalMaterialCost: 750, labProfit: 2000, paidAmount: 0, paymentStatus: 'unpaid', payrollAccrued: false, version: 1, teeth: [{ toothCode: '44', dentition: 'permanent', state: 'abutment', colorHex: '#0D9488' }, { toothCode: '45', dentition: 'permanent', state: 'pontic', colorHex: '#7C3AED' }, { toothCode: '46', dentition: 'permanent', state: 'pontic', colorHex: '#7C3AED' }, { toothCode: '47', dentition: 'permanent', state: 'abutment', colorHex: '#0D9488' }, { toothCode: '48', dentition: 'permanent', state: 'present', colorHex: '#0D9488' }], items: [{ id: 'oi-8', workItemId: 'w-mk1', titleSnapshot: 'Металокерамічна коронка стандарт', unit: 'tooth', quantity: 5, toothCodes: ['44','45','46','47','48'], unitDoctorPrice: 1000, unitTechPay: 450, unitMaterialCost: 150, lineDoctorTotal: 5000, lineTechTotal: 2250, lineMaterialTotal: 750, lineLabProfit: 2000 }], attachments: [], comments: [], history: [{ id: 'h-8', action: 'ORDER_CREATED', createdAt: dAgo(0), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
+  ];
+
+  const payments = [
+    { id: 'pay-1', doctorId: 'doc-1', orderId: 'ord-1', amount: 3000, currency: 'UAH', paymentMethod: 'cash', kind: 'payment', paidAt: dAgo(17), comment: 'Оплата по наряду DL-2026-0001' },
+    { id: 'pay-2', doctorId: 'doc-2', orderId: 'ord-2', amount: 7800, currency: 'UAH', paymentMethod: 'bank_transfer', kind: 'payment', paidAt: dAgo(13), comment: 'Оплата по наряду DL-2026-0002' },
+    { id: 'pay-3', doctorId: 'doc-3', orderId: 'ord-3', amount: 15000, currency: 'UAH', paymentMethod: 'bank_transfer', kind: 'prepayment', paidAt: dAgo(11), comment: 'Часткова оплата по DL-2026-0003' },
+    { id: 'pay-4', doctorId: 'doc-1', orderId: 'ord-4', amount: 3000, currency: 'UAH', paymentMethod: 'card', kind: 'prepayment', paidAt: dAgo(4), comment: 'Аванс DL-2026-0004' },
+    { id: 'pay-5', doctorId: 'doc-5', orderId: 'ord-5', amount: 2000, currency: 'UAH', paymentMethod: 'cash', kind: 'prepayment', paidAt: dAgo(6), comment: 'Аванс DL-2026-0005' },
+    { id: 'pay-6', doctorId: 'doc-2', orderId: 'ord-6', amount: 5000, currency: 'UAH', paymentMethod: 'bank_transfer', kind: 'prepayment', paidAt: dAgo(3), comment: 'Аванс DL-2026-0006' },
+  ];
+
+  const expenses = [
+    { id: 'exp-1', category: 'rent', title: 'Оренда приміщення лабораторії', amount: 18500, currency: 'UAH', paymentMethod: 'bank_transfer', expenseDate: dAgo(18), supplier: 'БЦ «Олімпійський»', comment: '' },
+    { id: 'exp-2', category: 'materials', title: 'Закупівля дисків Aidite Zr + кераміка Noritake', amount: 14200, currency: 'UAH', paymentMethod: 'bank_transfer', expenseDate: dAgo(10), supplier: 'ТОВ «Дентал Імпорт»', comment: '' },
+    { id: 'exp-3', category: 'utilities', title: 'Електроенергія (фрезер, печі)', amount: 4650, currency: 'UAH', paymentMethod: 'bank_transfer', expenseDate: dAgo(6), supplier: 'YASNO', comment: '' },
+    { id: 'exp-4', category: 'logistics', title: 'Кур’єрська доставка по клініках', amount: 2400, currency: 'UAH', paymentMethod: 'cash', expenseDate: dAgo(2), supplier: 'Нова Пошта', comment: '' },
+  ];
+
+  const salaryAccruals = [
+    { id: 'sa-1', memberId: 'emp-tech1', orderId: 'ord-1', kind: 'piecework', amount: 1050, periodKey: '2026-12', description: 'Нарахування за DL-2026-0001 (Петренко І.В.)', createdAt: dAgo(17) },
+    { id: 'sa-2', memberId: 'emp-tech2', orderId: 'ord-2', kind: 'piecework', amount: 2400, periodKey: '2026-12', description: 'Нарахування за DL-2026-0002 (Сидоренко М.О.)', createdAt: dAgo(13) },
+    { id: 'sa-3', memberId: 'emp-tech1', orderId: 'ord-3', kind: 'piecework', amount: 6900, periodKey: '2026-12', description: 'Нарахування за DL-2026-0003 (Климчук О.П.)', createdAt: dAgo(11) },
+    { id: 'sa-4', memberId: 'emp-tech2', orderId: 'ord-4', kind: 'piecework', amount: 1700, periodKey: '2026-12', description: 'Нарахування за DL-2026-0004 (Мороз Д.А.)', createdAt: dAgo(1) },
+  ];
+
+  const salaryPayouts = [
+    { id: 'sp-1', memberId: 'emp-tech1', amount: 5000, currency: 'UAH', kind: 'advance', paymentMethod: 'card', paidAt: dAgo(5), comment: 'Аванс за першу половину місяця' },
+    { id: 'sp-2', memberId: 'emp-tech2', amount: 2500, currency: 'UAH', kind: 'advance', paymentMethod: 'cash', paidAt: dAgo(4), comment: 'Аванс CAD/CAM' },
+  ];
+
   const materialCategories = [
     { id: 'mc-1', name: 'Цирконій та CAD/CAM' },
     { id: 'mc-2', name: 'Керамічні маси' },
@@ -141,17 +307,15 @@ function createInitialDb() {
         bank: 'АТ КБ «ПриватБанк»',
       },
     },
-    config: { ...DEFAULT_LAB_SETTINGS, nextOrderSequence: 1, statusesSimplifiedV1: true },
+    config: { ...DEFAULT_LAB_SETTINGS, nextOrderSequence: 9 },
     preferences: { ...DEFAULT_USER_PREFERENCES },
     roles,
-    // Only the accounts behind the demo login buttons are kept.
-    employees: employees.filter((e) => ['emp-owner', 'emp-admin', 'emp-tech1', 'emp-doc1'].includes(e.id)),
-    // The doctor demo login needs its own doctor card; all other doctors are gone.
-    doctors: doctors.filter((d) => d.userId === 'usr-doc1'),
+    employees,
+    doctors,
     mediaAttachments: [],
     categories,
     works,
-    doctorPrices: [],
+    doctorPrices: [{ id: 'dp-1', doctorId: 'doc-2', workItemId: 'w-zr1', customPrice: 1950, discountPct: null }],
     techRates: [],
     priceHistory: [],
     statuses,
@@ -164,18 +328,24 @@ function createInitialDb() {
       { id: 'dt-2', type: 'tech_payslip', name: 'Розрахунковий лист зубного техніка', isDefault: true, configJson: { showLogo: true, showSignatures: true } },
     ],
     rules,
-    orders: [],
-    payments: [],
-    expenses: [],
-    salaryAccruals: [],
-    salaryPayouts: [],
+    orders,
+    payments,
+    expenses,
+    salaryAccruals,
+    salaryPayouts,
     materialCategories,
     materials,
-    materialMovements: [],
-    notifications: [],
+    materialMovements: [
+      { id: 'mv-1', materialId: 'm-1', type: 'receipt', quantityDelta: 14, unitCost: 3200, totalCost: 44800, note: 'Початковий залишок', createdAt: dAgo(20) },
+    ],
+    notifications: [
+      { id: 'n-1', eventType: 'overdue_order', title: 'Прострочений наряд DL-2026-0005', body: 'Захарченко Л.І. (Бюгельний протез) — термін минув вчора', isRead: false, createdAt: dAgo(0) },
+    ],
     savedFilters: [],
     backups: [],
-    auditLogs: [],
+    auditLogs: [
+      { id: 'au-1', module: 'system', action: 'DEMO_READY', entityType: 'laboratory', afterJson: { mode: 'GitHub Pages Interactive Preview' }, actor: { fullName: 'Олександр Коваленко' }, createdAt: dAgo(0) },
+    ],
     currentUserLogin: 'owner',
   };
 }
