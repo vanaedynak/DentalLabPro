@@ -873,7 +873,7 @@ export const OrdersPage: React.FC = () => {
                   <div
                     key={o.id}
                     onClick={() => setOpenOrderId(o.id)}
-                    className="p-4 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition cursor-pointer grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_240px_auto] gap-3.5 items-center"
+                    className="p-4 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition cursor-pointer grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_240px_9rem] gap-3.5 items-center"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

@@ -23,7 +23,7 @@ import {
 } from '@dentallab/shared';
 import { cn } from '@/lib/format';
 import { useAuthStore } from '@/store/auth';
-import { Button } from '@/components/ui/Primitives';
+import { Button, OverlayPortal } from '@/components/ui/Primitives';
 
 export interface ToothWorkModalSavePayload {
   toothCode: string;
@@ -238,8 +238,9 @@ export const ToothWorkModal: React.FC<{
   };
 
   return (
+    <OverlayPortal>
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-md animate-fadeIn"
       onClick={onClose}
     >
       <div
@@ -582,5 +583,6 @@ export const ToothWorkModal: React.FC<{
         </div>
       </div>
     </div>
+    </OverlayPortal>
   );
 };

@@ -397,7 +397,7 @@ html.dark[data-liquid-glass="true"] body {
 }
 
 .animate-pageIn {
-  animation: pageIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -482,6 +482,8 @@ html.dark[data-liquid-glass="true"] body {
 
 .order-tooth-summary {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: .42rem;
   border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
   border-radius: .65rem;
@@ -489,6 +491,31 @@ html.dark[data-liquid-glass="true"] body {
 }
 
 .order-tooth-jaws { display: grid; gap: 3px; }
+
+/* Mini thumbnail used inside order lists (doctor page, tables): never wider than its column */
+.order-tooth-summary.is-mini {
+  width: 100%;
+  max-width: 15.5rem;
+  min-width: 0;
+  padding: .28rem;
+  border-radius: .5rem;
+  overflow: hidden;
+}
+.order-tooth-summary.is-mini .order-tooth-jaws { gap: 1.5px; }
+.order-tooth-summary.is-mini .order-tooth-row { gap: 1px; }
+.order-tooth-summary.is-mini .order-tooth-cell {
+  height: .72rem;
+  border-radius: 2px;
+  font-size: .4rem;
+}
+.order-tooth-summary.is-mini .order-tooth-cell[data-midline] { margin-inline-start: 2px; }
+.order-tooth-summary.is-mini .order-tooth-legend {
+  margin-top: .25rem;
+  font-size: .6rem;
+  line-height: 1.25;
+  gap: 1px;
+}
+.order-tooth-more { font-size: .58rem; opacity: .65; font-weight: 600; }
 .order-tooth-jaws + .order-tooth-jaws { margin-top: 4px; }
 .order-tooth-row { display: flex; justify-content: center; gap: 1.5px; }
 .order-tooth-cell {
@@ -514,6 +541,8 @@ html.dark[data-liquid-glass="true"] body {
 
 .order-tooth-legend {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: .18rem;
   margin-top: .36rem;
   font-size: .67rem;
@@ -521,7 +550,7 @@ html.dark[data-liquid-glass="true"] body {
   overflow-wrap: anywhere;
 }
 
-.order-tooth-work { display: flex; align-items: baseline; gap: .3rem; }
+.order-tooth-work { display: flex; align-items: baseline; gap: .3rem; min-width: 0; overflow: hidden; }
 .order-tooth-swatch { width: .42rem; height: .42rem; border-radius: 2px; flex: none; outline: 1px solid #94a3b8; }
 
 .app-canvas:not([data-layout="workspace"]) {
@@ -530,6 +559,19 @@ html.dark[data-liquid-glass="true"] body {
 }
 
 /* Stream */
+.stream-nav-label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-align: center;
+  overflow-wrap: break-word;
+}
 [data-layout="messenger"] .messenger-navigation { background: var(--sidebar-bg); }
 [data-layout="messenger"] .shell-header {
   position: relative;
@@ -801,4 +843,125 @@ html.dark[data-liquid-glass="true"] body {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* ================================================================ */
+/* App backdrop: gradients, nature scenes, custom photo (all shells) */
+/* ================================================================ */
+.app-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.app-backdrop-base,
+.app-backdrop-veil,
+.app-backdrop-particles {
+  position: absolute;
+  inset: 0;
+}
+.app-backdrop-base {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.app-backdrop-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.app-backdrop-veil { transition: opacity .25s ease, background-color .25s ease; }
+
+/* With a backdrop, shells must not paint their own opaque canvas over it */
+html[data-backdrop] body { background-image: none; }
+html[data-backdrop] .app-canvas { background: transparent !important; }
+
+/* Panels get a touch more opacity so text stays crisp over busy pictures */
+html[data-backdrop] .surface-card { background: color-mix(in srgb, var(--card-bg) 84%, transparent); }
+html[data-backdrop] .surface-sidebar { background: color-mix(in srgb, var(--sidebar-bg) 82%, transparent); }
+
+/* Text that sits directly on the picture (page titles, section captions) gets a soft backing */
+html[data-backdrop] .grouped-section-title {
+  display: inline-block;
+  padding: .2rem .6rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card-bg) 82%, transparent);
+  color: color-mix(in srgb, currentColor 100%, transparent);
+}
+html[data-backdrop] main h1 { text-shadow: 0 1px 12px color-mix(in srgb, var(--app-bg) 85%, transparent); }
+
+/* --- motion (transform/opacity only) --- */
+.bd-sway {
+  transform-box: fill-box;
+  animation: bdSway 9s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.bd-sway-alt { animation-duration: 11s; animation-delay: -4s; }
+@keyframes bdSway {
+  from { transform: rotate(-1.6deg); }
+  to { transform: rotate(1.8deg); }
+}
+
+.bd-drift { animation: bdDrift 60s ease-in-out infinite alternate; will-change: transform; }
+@keyframes bdDrift {
+  from { transform: translateX(-60px); }
+  to { transform: translateX(80px); }
+}
+
+.bd-wave { animation: bdWave 14s linear infinite; will-change: transform; }
+.bd-wave-slow { animation-duration: 22s; animation-direction: reverse; }
+@keyframes bdWave {
+  from { transform: translateX(0); }
+  to { transform: translateX(-200px); }
+}
+
+.bd-twinkle { animation: bdTwinkle 4.5s ease-in-out infinite; }
+@keyframes bdTwinkle {
+  0%, 100% { opacity: .9; }
+  50% { opacity: .25; }
+}
+
+.bd-particle {
+  position: absolute;
+  top: -40px;
+  display: block;
+  animation: bdFall var(--bd-duration, 18s) linear var(--bd-delay, 0s) infinite;
+  will-change: transform;
+}
+@keyframes bdFall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  8% { opacity: .95; }
+  50% { transform: translate3d(calc(var(--bd-drift, 40px) * -1), 55vh, 0) rotate(220deg); }
+  92% { opacity: .9; }
+  100% { transform: translate3d(var(--bd-drift, 40px), 110vh, 0) rotate(480deg); opacity: 0; }
+}
+.app-backdrop-particles[data-kind="firefly"] .bd-particle {
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 10px 3px currentColor;
+  animation-name: bdFloat;
+}
+@keyframes bdFloat {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: .15; }
+  25% { opacity: .95; }
+  50% { transform: translate3d(var(--bd-drift, 30px), -40px, 0); opacity: .4; }
+  75% { opacity: 1; }
+}
+
+/* Weak devices and phones: half the particles, and cards stop re-blurring a moving picture */
+html[data-low-power] .bd-particle:nth-child(2n) { display: none; }
+@media (max-width: 767px) {
+  .bd-particle:nth-child(n + 7) { display: none; }
+  html[data-backdrop-motion="on"] .surface-card,
+  html[data-backdrop-motion="on"] .surface-sidebar {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: color-mix(in srgb, var(--card-bg) 93%, transparent);
+  }
+}
+
+html[data-backdrop-motion="off"] .app-backdrop *,
+html[data-backdrop-motion="off"] .app-backdrop-particles { animation: none !important; }
+html[data-backdrop-motion="off"] .app-backdrop-particles { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .app-backdrop * { animation: none !important; }
+  .app-backdrop-particles { display: none; }
 }

@@ -14,6 +14,10 @@ import {
   ArrowDown,
   Clock,
   Sparkles,
+  ImagePlus,
+  Image as ImageIcon,
+  Leaf,
+  Wind,
 } from 'lucide-react';
 import {
   BUILTIN_THEME_PRESETS,
@@ -42,6 +46,16 @@ import {
   Switch,
 } from '@/components/ui/Primitives';
 import { toast } from 'sonner';
+import {
+  GRADIENT_THEMES,
+  NATURE_THEMES,
+  clearCustomBackdrop,
+  findBackdropTheme,
+  saveCustomBackdrop,
+  useCustomBackdrop,
+  type BackdropTheme,
+} from '@/lib/backdrops';
+import { NatureScene } from '@/components/layout/AppBackdrop';
 
 const HIDEABLE_BLOCKS = [
   { id: 'top_search', label: 'Пошук у верхній панелі', desc: 'Приховати рядок швидкого пошуку зверху' },
@@ -94,6 +108,93 @@ const ColorField: React.FC<{
   );
 };
 
+const BackdropThemeCard: React.FC<{ theme: BackdropTheme; active: boolean; onClick: () => void; tall?: boolean }> = ({
+  theme,
+  active,
+  onClick,
+  tall,
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={cn(
+      'relative overflow-hidden radius-control border text-left transition cursor-pointer group',
+      tall ? 'h-28' : 'h-20',
+      active
+        ? 'border-[var(--accent)] ring-2 ring-[var(--accent-soft)]'
+        : 'border-slate-200/80 dark:border-white/10 hover:border-[var(--accent)]',
+    )}
+    style={{ background: theme.background }}
+  >
+    {theme.kind === 'nature' && <NatureScene id={theme.id} />}
+    <span className="absolute left-2 bottom-2 right-2 flex items-center gap-1.5">
+      <span
+        className={cn(
+          'px-2 py-1 rounded-full text-[11px] font-bold truncate backdrop-blur-sm',
+          theme.theme === 'dark' ? 'bg-black/35 text-white' : 'bg-white/75 text-slate-900',
+        )}
+      >
+        {theme.kind === 'nature' && <Leaf className="inline w-3 h-3 mr-1 -mt-0.5" />}
+        {theme.name}
+      </span>
+      <span className="w-3.5 h-3.5 rounded-full border-2 border-white shrink-0 ml-auto" style={{ backgroundColor: theme.buttonColor }} />
+    </span>
+    {active && (
+      <span className="absolute top-2 right-2 w-5 h-5 rounded-full accent-bg flex items-center justify-center">
+        <Check className="w-3 h-3" />
+      </span>
+    )}
+  </button>
+);
+
+const RangeField: React.FC<{
+  label: string;
+  hint?: string;
+  value: number;
+  min: number;
+  max: number;
+  /** Instant local preview while dragging. */
+  onPreview: (v: number) => void;
+  /** Persist (called once on release). */
+  onChange: (v: number) => void;
+}> = ({ label, hint, value, min, max, onPreview, onChange }) => {
+  // Local value while dragging; persisted on release so we don't spam the API.
+  const [local, setLocal] = useState(value);
+  const committed = React.useRef(value);
+  React.useEffect(() => setLocal(value), [value]);
+  // `value` already follows the live preview, so compare with the last saved value instead.
+  const commit = () => {
+    if (local === committed.current) return;
+    committed.current = local;
+    onChange(local);
+  };
+  return (
+    <label className="block">
+      <span className="flex items-center justify-between text-xs font-semibold">
+        <span>{label}</span>
+        <span className="tabular-nums text-slate-500">{local}%</span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={local}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          setLocal(v);
+          onPreview(v);
+        }}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+        className="w-full mt-1.5 accent-[var(--accent)] cursor-pointer"
+      />
+      {hint && <span className="block text-[11px] text-slate-500">{hint}</span>}
+    </label>
+  );
+};
+
 export const PersonalizationPage: React.FC = () => {
   const { t } = useTranslation();
   const { preferences, setPreferences } = useAuthStore();
@@ -112,8 +213,55 @@ export const PersonalizationPage: React.FC = () => {
     apiRequest('/settings/preferences', { method: 'PATCH', body: patch }).catch(() => {});
   };
 
+  const customBackdrop = useCustomBackdrop();
+  const [uploadingBackdrop, setUploadingBackdrop] = useState(false);
+  const backdropFileRef = React.useRef<HTMLInputElement>(null);
+  const activeBackdrop = findBackdropTheme(preferences.backdropId);
+  const backdropActive = !!activeBackdrop || (preferences.backdropId === 'custom' && !!customBackdrop);
+
+  const applyBackdropTheme = (theme: BackdropTheme) => {
+    updatePref({
+      theme: theme.theme,
+      primaryColor: theme.primaryColor,
+      accentColor: theme.accentColor,
+      buttonColor: theme.buttonColor,
+      backgroundColor: theme.backgroundColor,
+      cardColor: theme.cardColor,
+      sidebarColor: theme.sidebarColor,
+      borderRadius: theme.borderRadius,
+      activePresetId: theme.id,
+      backdropId: theme.id,
+      backdropDim: theme.dim,
+      backdropOpacity: 100,
+    });
+    toast.success(`Застосовано тему «${theme.name}»`);
+  };
+
+  const handleBackdropFile = async (file?: File | null) => {
+    if (!file) return;
+    setUploadingBackdrop(true);
+    try {
+      await saveCustomBackdrop(file);
+      updatePref({ backdropId: 'custom', backdropDim: preferences.backdropDim ?? 25, backdropOpacity: 100 });
+      toast.success('Фон встановлено');
+    } catch (err: any) {
+      toast.error(err?.message || 'Не вдалося встановити фон');
+    } finally {
+      setUploadingBackdrop(false);
+      if (backdropFileRef.current) backdropFileRef.current.value = '';
+    }
+  };
+
+  const resetBackdrop = () => {
+    clearCustomBackdrop();
+    updatePref({ backdropId: '', backdropDim: 20, backdropOpacity: 100 });
+    toast.success('Повернено стандартний фон');
+  };
+
   const applyPreset = (preset: CustomThemePreset) => {
     updatePref({
+      // Plain colour schemes replace a themed background, but keep the user's own photo.
+      ...(preferences.backdropId && preferences.backdropId !== 'custom' ? { backdropId: '' } : {}),
       theme: preset.theme,
       primaryColor: preset.primaryColor,
       accentColor: preset.accentColor,
@@ -423,6 +571,128 @@ export const PersonalizationPage: React.FC = () => {
                   </button>
                 );
               })}
+            </div>
+          </GroupedSection>
+
+          {/* 2b. Gradient themes */}
+          <GroupedSection title={`Градієнтні теми (${GRADIENT_THEMES.length})`}>
+            <div className="p-4 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+              {GRADIENT_THEMES.map((theme) => (
+                <BackdropThemeCard
+                  key={theme.id}
+                  theme={theme}
+                  active={preferences.backdropId === theme.id}
+                  onClick={() => applyBackdropTheme(theme)}
+                />
+              ))}
+            </div>
+          </GroupedSection>
+
+          {/* 2c. Nature themes */}
+          <GroupedSection title="Природні теми">
+            <div className="p-4 grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {NATURE_THEMES.map((theme) => (
+                <BackdropThemeCard
+                  key={theme.id}
+                  theme={theme}
+                  active={preferences.backdropId === theme.id}
+                  onClick={() => applyBackdropTheme(theme)}
+                  tall
+                />
+              ))}
+            </div>
+          </GroupedSection>
+
+          {/* 2d. Background settings & own photo */}
+          <GroupedSection title="Фон програми">
+            <div className="p-4 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <div
+                  className="w-full sm:w-36 h-20 radius-control border border-slate-200 dark:border-white/10 overflow-hidden relative shrink-0 bg-slate-100 dark:bg-slate-900"
+                  style={
+                    preferences.backdropId === 'custom' && customBackdrop
+                      ? { backgroundImage: `url("${customBackdrop}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+                      : activeBackdrop
+                        ? { background: activeBackdrop.background }
+                        : undefined
+                  }
+                >
+                  {activeBackdrop?.kind === 'nature' && <NatureScene id={activeBackdrop.id} />}
+                  {!backdropActive && (
+                    <span className="absolute inset-0 grid place-items-center text-[11px] text-slate-400">Стандартний</span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="text-sm font-bold">
+                    {preferences.backdropId === 'custom' && customBackdrop
+                      ? 'Ваше зображення'
+                      : activeBackdrop
+                        ? activeBackdrop.name
+                        : 'Стандартний фон'}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      ref={backdropFileRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleBackdropFile(e.target.files?.[0])}
+                    />
+                    <Button size="sm" pill onClick={() => backdropFileRef.current?.click()} disabled={uploadingBackdrop}>
+                      <ImagePlus className="w-3.5 h-3.5" /> {uploadingBackdrop ? 'Обробка…' : 'Завантажити своє фото'}
+                    </Button>
+                    {customBackdrop && preferences.backdropId !== 'custom' && (
+                      <Button size="sm" pill variant="outline" onClick={() => updatePref({ backdropId: 'custom' })}>
+                        <ImageIcon className="w-3.5 h-3.5" /> Моє фото
+                      </Button>
+                    )}
+                    {(backdropActive || customBackdrop) && (
+                      <Button size="sm" pill variant="outline" onClick={resetBackdrop}>
+                        <RotateCcw className="w-3.5 h-3.5" /> Стандартний фон
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Фото автоматично стискається (до 1920 px) і зберігається на цьому пристрої.
+                  </p>
+                </div>
+              </div>
+
+              <div className={cn('grid grid-cols-1 sm:grid-cols-2 gap-4', !backdropActive && 'opacity-50 pointer-events-none')}>
+                <RangeField
+                  label="Затемнення фону"
+                  hint="У світлій темі — світла вуаль"
+                  value={preferences.backdropDim ?? 20}
+                  min={0}
+                  max={80}
+                  onPreview={(v) => setPreferences({ ...preferences, backdropDim: v })}
+                  onChange={(v) => updatePref({ backdropDim: v })}
+                />
+                <RangeField
+                  label="Прозорість фонового шару"
+                  hint="Наскільки помітне зображення"
+                  value={preferences.backdropOpacity ?? 100}
+                  min={10}
+                  max={100}
+                  onPreview={(v) => setPreferences({ ...preferences, backdropOpacity: v })}
+                  onChange={(v) => updatePref({ backdropOpacity: v })}
+                />
+              </div>
+
+              <div className={cn('flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-white/10', !backdropActive && 'opacity-50 pointer-events-none')}>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold flex items-center gap-1.5">
+                    <Wind className="w-4 h-4 text-slate-400" /> Живий фон
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Легкий рух листя, пелюсток, хвиль і зірок у природних темах. Вимикається автоматично, якщо в системі ввімкнено «зменшити рух».
+                  </div>
+                </div>
+                <Switch
+                  checked={preferences.backdropMotion !== false}
+                  onChange={(v: boolean) => updatePref({ backdropMotion: v })}
+                />
+              </div>
             </div>
           </GroupedSection>
 

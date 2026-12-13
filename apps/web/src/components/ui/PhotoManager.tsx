@@ -13,6 +13,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { cn } from '@/lib/format';
+import { OverlayPortal } from '@/components/ui/Primitives';
 import { apiRequest } from '@/lib/api';
 import { toast } from 'sonner';
 
@@ -341,6 +342,7 @@ export const PhotoManager: React.FC<{
 
       {/* Full-Screen Photo Lightbox */}
       {activeLightbox && lightboxIdx !== null && (
+        <OverlayPortal>
         <div
           className="fixed inset-0 z-[70] bg-slate-950/92 backdrop-blur-md flex flex-col animate-fadeIn"
           onClick={() => setLightboxIdx(null)}
@@ -432,6 +434,7 @@ export const PhotoManager: React.FC<{
             )}
           </div>
         </div>
+        </OverlayPortal>
       )}
     </div>
   );

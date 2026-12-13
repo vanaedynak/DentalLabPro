@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, AlertTriangle, ChevronDown, Search, Plus, Check } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/format';
+
+/** Renders overlays at <body> level so no ancestor transform/filter can clip them under the shell. */
+export function OverlayPortal({ children }: { children: React.ReactNode }) {
+  if (typeof document === 'undefined') return <>{children}</>;
+  return createPortal(children, document.body);
+}
 
 export const Button: React.FC<
   React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -89,7 +96,7 @@ export const GroupedSection: React.FC<{
     {(title || action) && (
       <div className="flex items-center justify-between px-1.5">
         {title && (
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          <span className="grouped-section-title text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             {title}
           </span>
         )}
@@ -549,8 +556,9 @@ export const Modal: React.FC<{
   };
 
   return (
+    <OverlayPortal>
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5 bg-slate-950/50 backdrop-blur-[3px] animate-fadeIn"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-5 bg-slate-950/50 backdrop-blur-[3px] animate-fadeIn"
       onClick={onClose}
     >
       <div
@@ -589,6 +597,7 @@ export const Modal: React.FC<{
         )}
       </div>
     </div>
+    </OverlayPortal>
   );
 };
 
@@ -615,7 +624,8 @@ export const Drawer: React.FC<{
   const widths = { md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl' };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[3px] animate-fadeIn">
+    <OverlayPortal>
+    <div className="fixed inset-0 z-[55] flex justify-end bg-slate-950/45 backdrop-blur-[3px] animate-fadeIn">
       <div className="flex-1" onClick={onClose} />
       <div
         className={cn(
@@ -646,6 +656,7 @@ export const Drawer: React.FC<{
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
       </div>
     </div>
+    </OverlayPortal>
   );
 };
 

@@ -6,6 +6,7 @@ import { useAuthStore } from './store/auth';
 import { apiRequest, flushOfflineQueue } from './lib/api';
 import { connectRealtime, disconnectRealtime } from './lib/realtime';
 import { AppShell } from './components/layout/AppShell';
+import { AppBackdrop } from './components/layout/AppBackdrop';
 import { LoginPage } from './features/auth/LoginPage';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { OrderEditorPage } from './features/orders/OrderEditorPage';
@@ -84,6 +85,7 @@ export function App() {
   const Router = import.meta.env.VITE_DEMO_MODE === 'true' ? HashRouter : BrowserRouter;
   return (
     <QueryClientProvider client={queryClient}>
+      <AppBackdrop />
       <Router>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

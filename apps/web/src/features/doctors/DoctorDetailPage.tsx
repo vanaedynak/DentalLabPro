@@ -21,7 +21,7 @@ import {
   Camera,
   Tag,
 } from 'lucide-react';
-import { PERMISSIONS, formatToothRanges } from '@dentallab/shared';
+import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { cn, formatDate, formatMoney, localizeDentalLabel } from '@/lib/format';
@@ -40,6 +40,24 @@ import {
 import { PhotoManager, uploadEntityMedia, type MediaItem } from '@/components/ui/PhotoManager';
 import { DoctorFormModal } from '@/components/forms/DoctorFormModal';
 import { OrderDetailDrawer } from '@/features/orders/OrderDetailDrawer';
+import { OrderToothSummary } from '@/features/tooth-chart/OrderToothSummary';
+
+/** One compact line under the mini formula: "Коронка ×3 · Вінір ×2 · +1". */
+function OrderWorksLine({ items = [] }: { items?: any[] }) {
+  if (!items.length) return null;
+  const shown = items.slice(0, 2);
+  return (
+    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate" title={items.map((it) => `${localizeDentalLabel(it.titleSnapshot || '')} ×${it.quantity}`).join(' · ')}>
+      {shown.map((it, idx) => (
+        <span key={it.id || idx}>
+          {idx > 0 && ' · '}
+          <span className="font-medium text-slate-700 dark:text-slate-200">{localizeDentalLabel(it.titleSnapshot || '')}</span> ×{it.quantity}
+        </span>
+      ))}
+      {items.length > 2 && <span> · +{items.length - 2}</span>}
+    </div>
+  );
+}
 import { toast } from 'sonner';
 
 type SortField = 'issuedDate' | 'dueDate' | 'totalDoctorPrice' | 'patientName' | 'orderNumber';
@@ -517,30 +535,10 @@ export const DoctorDetailPage: React.FC = () => {
                                 {formatDate(o.dueDate)}
                               </span>
                             </td>
-                            <td className="table-cell-density max-w-[260px]">
-                              <div className="space-y-1">
-                                {(o.items || []).slice(0, 3).map((it: any, idx: number) => (
-                                  <div key={it.id || idx} className="text-xs flex items-center gap-1.5 truncate">
-                                    <span
-                                      className="w-2 h-2 rounded-full shrink-0"
-                                      style={{ backgroundColor: it.workItem?.defaultColor || '#3B82F6' }}
-                                    />
-                                    <span className="truncate font-medium text-slate-800 dark:text-slate-200">
-                                      {localizeDentalLabel(it.titleSnapshot || '')}
-                                    </span>
-                                    <span className="text-slate-400 shrink-0 tabular-nums">×{it.quantity}</span>
-                                    {it.toothCodes?.length > 0 && (
-                                      <span className="font-mono-num text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 shrink-0">
-                                        {formatToothRanges(it.toothCodes)}
-                                      </span>
-                                    )}
-                                  </div>
-                                ))}
-                                {(o.items?.length || 0) > 3 && (
-                                  <div className="text-[11px] text-slate-400">
-                                    + ще {o.items.length - 3} робіт
-                                  </div>
-                                )}
+                            <td className="table-cell-density w-[16.5rem] max-w-[16.5rem]">
+                              <div className="space-y-1 min-w-0">
+                                <OrderToothSummary items={o.items} teeth={o.teeth} variant="mini" />
+                                <OrderWorksLine items={o.items} />
                               </div>
                             </td>
                             <td className="table-cell-density text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -608,19 +606,9 @@ export const DoctorDetailPage: React.FC = () => {
                         <Badge color={o.status?.color}>{o.status?.name}</Badge>
                       </div>
 
-                      <div className="space-y-1">
-                        {(o.items || []).map((it: any, idx: number) => (
-                          <div key={it.id || idx} className="text-xs flex items-center justify-between gap-2">
-                            <span className="truncate font-medium text-slate-700 dark:text-slate-200">
-                              • {localizeDentalLabel(it.titleSnapshot || '')} ×{it.quantity}
-                            </span>
-                            {it.toothCodes?.length > 0 && (
-                              <span className="font-mono-num text-[10px] text-slate-500 shrink-0">
-                                {formatToothRanges(it.toothCodes)}
-                              </span>
-                            )}
-                          </div>
-                        ))}
+                      <div className="space-y-1.5 min-w-0">
+                        <OrderToothSummary items={o.items} teeth={o.teeth} variant="mini" />
+                        <OrderWorksLine items={o.items} />
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">

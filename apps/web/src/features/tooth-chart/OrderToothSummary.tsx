@@ -37,9 +37,14 @@ interface OrderToothSummaryProps {
     workItem?: { defaultColor?: string } | null;
   }>;
   teeth?: Array<{ toothCode: string; colorHex?: string }>;
+  /** `mini` = small thumbnail for lists/tables (tiny cells, at most 2 legend lines). */
+  variant?: 'default' | 'mini';
 }
 
-export function OrderToothSummary({ items = [], teeth = [] }: OrderToothSummaryProps) {
+const MINI_LEGEND_LIMIT = 2;
+
+export function OrderToothSummary({ items = [], teeth = [], variant = 'default' }: OrderToothSummaryProps) {
+  const isMini = variant === 'mini';
   const numbering = useAuthStore((state) => state.preferences.toothNumbering);
   const orderColors = new Map(teeth.map((tooth) => [tooth.toothCode, tooth.colorHex]));
   const legend = new Map<string, { label: string; color: string; codes: Set<string> }>();
@@ -105,7 +110,7 @@ export function OrderToothSummary({ items = [], teeth = [] }: OrderToothSummaryP
   }
 
   return (
-    <figure aria-label="Зубна формула наряду" className="order-tooth-summary">
+    <figure aria-label="Зубна формула наряду" className={isMini ? 'order-tooth-summary is-mini' : 'order-tooth-summary'}>
       {dentitions
         .filter(({ dentition }) => assignedDentitions.has(dentition) || (!assignments.size && dentition === 'permanent'))
         .map(({ dentition, rows }) => (
@@ -174,7 +179,9 @@ export function OrderToothSummary({ items = [], teeth = [] }: OrderToothSummaryP
         ))}
       <figcaption className="order-tooth-legend">
         {legend.size > 0
-          ? Array.from(legend, ([key, { label, color, codes }]) => (
+          ? Array.from(legend)
+              .slice(0, isMini ? MINI_LEGEND_LIMIT : undefined)
+              .map(([key, { label, color, codes }]) => (
               <span key={key} className="order-tooth-work" title={`${label} · ${Array.from(codes).join(', ')}`}>
                 <span className="order-tooth-swatch" style={{ backgroundColor: color }} />
                 <span className="min-w-0 truncate">
@@ -183,6 +190,9 @@ export function OrderToothSummary({ items = [], teeth = [] }: OrderToothSummaryP
               </span>
             ))
           : 'Без призначених зубів'}
+        {isMini && legend.size > MINI_LEGEND_LIMIT && (
+          <span className="order-tooth-more">+ ще {legend.size - MINI_LEGEND_LIMIT}</span>
+        )}
       </figcaption>
     </figure>
   );

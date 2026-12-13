@@ -234,8 +234,15 @@ export const AppShell: React.FC = () => {
     }).catch(() => {});
   };
 
+  // Resolve "system" to the real mode so the toggle always flips what the user sees.
+  const isDarkNow =
+    preferences.theme === 'dark' ||
+    (preferences.theme === 'system' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches);
+
   const toggleTheme = () => {
-    const nextTheme = preferences.theme === 'dark' ? 'light' : 'dark';
+    const nextTheme = isDarkNow ? 'light' : 'dark';
     const next = { ...preferences, theme: nextTheme as 'light' | 'dark' };
     setPreferences(next);
     apiRequest('/settings/preferences', { method: 'PATCH', body: { theme: nextTheme } }).catch(() => {});
@@ -640,7 +647,7 @@ export const AppShell: React.FC = () => {
       {/* SHELL 2: STREAM PRO (messenger) — Slim Icon Rail                  */}
       {/* ================================================================= */}
       {isStreamShell && (
-        <aside className="messenger-navigation hidden lg:flex sticky top-0 h-screen w-[76px] shrink-0 flex-col items-center py-3 border-r border-slate-200/80 dark:border-white/10 z-30">
+        <aside className="messenger-navigation hidden lg:flex sticky top-0 h-screen w-[84px] shrink-0 flex-col items-center py-3 border-r border-slate-200/80 dark:border-white/10 z-30">
           <button
             type="button"
             className="w-11 h-11 rounded-2xl primary-bg grid place-items-center text-xs font-extrabold shadow-sm cursor-pointer mb-3"
@@ -675,7 +682,7 @@ export const AppShell: React.FC = () => {
                     className="w-12 h-11 rounded-2xl flex flex-col items-center justify-center gap-0.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 transition"
                   >
                     <Icon className="w-4.5 h-4.5" />
-                    <span className="text-[9px] font-semibold truncate max-w-[50px]">{titleText}</span>
+                    <span className="stream-nav-label">{titleText}</span>
                   </a>
                 );
               }
@@ -686,7 +693,7 @@ export const AppShell: React.FC = () => {
                   title={titleText}
                   className={({ isActive }) =>
                     cn(
-                      'w-14 py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all',
+                      'w-[4.25rem] py-1.5 px-0.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all',
                       isActive
                         ? 'accent-soft-bg accent-text font-bold'
                         : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10',
@@ -694,7 +701,7 @@ export const AppShell: React.FC = () => {
                   }
                 >
                   <Icon className="w-4.5 h-4.5" />
-                  <span className="text-[9px] font-semibold truncate max-w-[52px]">{titleText}</span>
+                  <span className="stream-nav-label">{titleText}</span>
                 </NavLink>
               );
             })}
@@ -741,7 +748,7 @@ export const AppShell: React.FC = () => {
               )}
               {notificationsPopover}
               <IconCircleButton size="sm" onClick={toggleTheme} title="Змінити тему">
-                {preferences.theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+                {isDarkNow ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
               </IconCircleButton>
               {moreDropdown}
             </div>
@@ -768,7 +775,7 @@ export const AppShell: React.FC = () => {
               )}
               {notificationsPopover}
               <IconCircleButton size="sm" onClick={toggleTheme} title="Тема">
-                {preferences.theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+                {isDarkNow ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
               </IconCircleButton>
               <button
                 type="button"
@@ -904,7 +911,7 @@ export const AppShell: React.FC = () => {
               )}
 
               <IconCircleButton size="sm" onClick={toggleTheme} title="Змінити тему">
-                {preferences.theme === 'dark' ? (
+                {isDarkNow ? (
                   <Sun className="w-4 h-4 text-amber-400" />
                 ) : (
                   <Moon className="w-4 h-4" />

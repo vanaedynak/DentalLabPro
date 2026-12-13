@@ -370,6 +370,14 @@ export interface UserPreferencesPayload {
   toothNumbering: 'FDI' | 'UNIVERSAL' | 'PALMER';
   dentalChartVariant?: DentalChartVariant;
   liquidGlass?: boolean;
+  /** Background scene: '' = plain colour, 'g-*' gradient, 'n-*' nature scene, 'custom' = user image (kept on the device). */
+  backdropId?: string;
+  /** 0–80: darkening (dark mode) or light veil (light mode) over the background, in %. */
+  backdropDim?: number;
+  /** 10–100: visibility of the background layer, in %. */
+  backdropOpacity?: number;
+  /** Gentle background animation (leaves, petals, stars). Always off with prefers-reduced-motion. */
+  backdropMotion?: boolean;
   hotkeys: HotkeyMap;
 }
 
@@ -551,6 +559,10 @@ export const DEFAULT_USER_PREFERENCES: UserPreferencesPayload = {
   toothNumbering: 'FDI',
   dentalChartVariant: 'arch',
   liquidGlass: true,
+  backdropId: '',
+  backdropDim: 20,
+  backdropOpacity: 100,
+  backdropMotion: true,
   hotkeys: { ...DEFAULT_HOTKEYS },
 };
 
