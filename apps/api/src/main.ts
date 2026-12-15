@@ -27,9 +27,11 @@ async function bootstrap() {
   fs.mkdirSync(uploadsPath, { recursive: true });
   app.useStaticAssets(uploadsPath, { prefix: '/uploads/' });
 
+  app.getHttpAdapter().get('/api/health', (_req: any, res: any) => res.json({ ok: true }));
   app.setGlobalPrefix('api');
 
-  const port = Number(process.env.API_PORT || 4000);
+  // Render and similar hosts pass the port in PORT.
+  const port = Number(process.env.PORT || process.env.API_PORT || 4000);
   await app.listen(port, '0.0.0.0');
   console.log(`🚀 DentalLab PRO API running on http://localhost:${port}/api`);
 }

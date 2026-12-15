@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Patch, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
+import { publishUpload } from '../../common/storage';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { PERMISSIONS } from '@dentallab/shared';
@@ -38,8 +39,8 @@ export class SettingsController {
   @Post('lab/logo')
   @RequirePermissions(PERMISSIONS.SETTINGS_MANAGE_LAB)
   @UseInterceptors(FileInterceptor('file', { storage: logoStorage, limits: { fileSize: 5 * 1024 * 1024 } }))
-  uploadLogo(@CurrentAuth() auth: AuthContext, @UploadedFile() file: Express.Multer.File) {
-    return this.service.updateLogo(auth, `/uploads/logos/${file.filename}`);
+  async uploadLogo(@CurrentAuth() auth: AuthContext, @UploadedFile() file: Express.Multer.File) {
+    return this.service.updateLogo(auth, await publishUpload(file, 'logos'));
   }
 
   @Patch('config')

@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { publishUpload, removeUpload } from '../../common/storage';
 import { PrismaService } from '../../prisma/prisma.service';
 import { newId } from '../../common/crypto';
 import type { AuthContext } from '../../common/auth.types';
@@ -60,7 +59,7 @@ export class MediaService {
           ? 'photo'
           : 'document');
 
-    const storagePath = `/uploads/media/${file.filename}`;
+    const storagePath = await publishUpload(file, 'media');
 
     const created = await this.prisma.mediaAttachment.create({
       data: {
@@ -117,9 +116,9 @@ export class MediaService {
 
     let nextStoragePath = existing.storagePath;
     if (file) {
-      nextStoragePath = `/uploads/media/${file.filename}`;
+      nextStoragePath = await publishUpload(file, 'media');
       // Remove old file safely
-      this.tryRemoveDiskFile(existing.storagePath);
+      await removeUpload(existing.storagePath);
     }
 
     const updated = await this.prisma.mediaAttachment.update({
@@ -161,7 +160,7 @@ export class MediaService {
     if (!existing) throw new NotFoundException('Вкладення не знайдено');
 
     await this.prisma.mediaAttachment.delete({ where: { id } });
-    this.tryRemoveDiskFile(existing.storagePath);
+    await removeUpload(existing.storagePath);
 
     if (existing.entityType === 'doctor') {
       await this.prisma.doctor.updateMany({
@@ -171,14 +170,5 @@ export class MediaService {
     }
 
     return { ok: true };
-  }
-
-  private tryRemoveDiskFile(storagePath?: string | null) {
-    if (!storagePath || !storagePath.startsWith('/uploads/')) return;
-    try {
-      const rel = storagePath.replace(/^\/uploads\//, '');
-      const abs = path.resolve(process.cwd(), 'uploads', rel);
-      if (fs.existsSync(abs)) fs.unlinkSync(abs);
-    } catch {}
   }
 }

@@ -16,7 +16,9 @@ export function connectRealtime(queryClient: QueryClient) {
 
   disconnectRealtime();
 
-  const wsUrl = import.meta.env.VITE_WS_URL || window.location.origin;
+  const apiUrl = import.meta.env.VITE_API_URL || '';
+  const wsUrl =
+    import.meta.env.VITE_WS_URL || (/^https?:\/\//.test(apiUrl) ? new URL(apiUrl).origin : window.location.origin);
   socket = io(wsUrl, {
     auth: {
       token: accessToken,

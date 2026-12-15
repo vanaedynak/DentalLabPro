@@ -82,7 +82,9 @@ function OrderEditorRoute() {
 }
 
 export function App() {
-  const Router = import.meta.env.VITE_DEMO_MODE === 'true' ? HashRouter : BrowserRouter;
+  // GitHub Pages cannot serve deep links, so static hosting builds use hash URLs.
+  const Router =
+    import.meta.env.VITE_DEMO_MODE === 'true' || import.meta.env.VITE_HASH_ROUTER === 'true' ? HashRouter : BrowserRouter;
   return (
     <QueryClientProvider client={queryClient}>
       <AppBackdrop />

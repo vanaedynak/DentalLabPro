@@ -12,6 +12,7 @@ import { AuditService } from '../audit/audit.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
 import { newId } from '../../common/crypto';
+import { publishUpload } from '../../common/storage';
 import { round2, toNum } from '../../common/decimal';
 import type { AuthContext } from '../../common/auth.types';
 
@@ -1011,7 +1012,7 @@ export class OrdersService {
         fileName: file.originalname,
         mimeType: file.mimetype || 'application/octet-stream',
         fileSize: file.size,
-        storagePath: `/uploads/orders/${file.filename}`,
+        storagePath: await publishUpload(file, 'orders'),
         kind,
       },
       include: { uploadedBy: { select: { id: true, fullName: true } } },
@@ -1050,7 +1051,7 @@ export class OrdersService {
               fileName: file.originalname,
               mimeType: file.mimetype || existing.mimeType,
               fileSize: file.size,
-              storagePath: `/uploads/orders/${file.filename}`,
+              storagePath: await publishUpload(file, 'orders'),
             }
           : {}),
         ...(body?.caption !== undefined ? { caption: body.caption?.trim() || null } : {}),

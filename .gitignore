@@ -12,3 +12,6 @@ apps/api/backups/
 Thumbs.db
 old/
 .serena/
+
+# Local secrets for the Supabase/Render setup
+supabase.local.env

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Post } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Patch, Post } from '@nestjs/common';
 import { CurrentAuth, Public } from '../../common/decorators';
 import type { AuthContext } from '../../common/auth.types';
 import { AuthService } from './auth.service';
@@ -24,6 +24,9 @@ export class AuthController {
   @Public()
   @Post('register')
   register(@Body() body: any) {
+    if (process.env.ALLOW_REGISTRATION === 'false') {
+      throw new ForbiddenException('Реєстрація нових лабораторій вимкнена. Зверніться до власника.');
+    }
     return this.authService.registerLaboratory(body);
   }
 

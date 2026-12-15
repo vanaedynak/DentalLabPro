@@ -33,9 +33,13 @@ jobs:
       - name: Build shared package
         run: npm run build:shared
 
-      - name: Build Web for GitHub Pages (Interactive Demo Mode)
+      # With the repository variable API_URL set (e.g. https://dalab-api.onrender.com/api)
+      # the site talks to the real server; without it, it falls back to the in-browser demo.
+      - name: Build Web for GitHub Pages
         env:
-          VITE_DEMO_MODE: "true"
+          VITE_DEMO_MODE: ${{ vars.API_URL == '' && 'true' || 'false' }}
+          VITE_API_URL: ${{ vars.API_URL }}
+          VITE_HASH_ROUTER: "true"
           VITE_BASE_PATH: "/DentalLabPro/"
         run: npm run build:web
 
