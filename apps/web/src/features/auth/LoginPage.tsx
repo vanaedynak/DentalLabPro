@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ShieldCheck, Sparkles, Activity, Layers, ArrowRight } from 'lucide-react';
-import { apiRequest } from '@/lib/api';
+import { apiRequest, IS_DEMO_MODE } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { Button, Input } from '@/components/ui/Primitives';
 import { toast } from 'sonner';
@@ -22,8 +22,8 @@ export const LoginPage: React.FC = () => {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [loading, setLoading] = useState(false);
 
-  const [identifier, setIdentifier] = useState('owner');
-  const [password, setPassword] = useState('Owner123!');
+  const [identifier, setIdentifier] = useState(IS_DEMO_MODE ? 'owner' : '');
+  const [password, setPassword] = useState(IS_DEMO_MODE ? 'Owner123!' : '');
 
   const [reg, setReg] = useState({
     labName: '',
@@ -161,6 +161,8 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-7 shadow-xl shadow-slate-900/5">
+            {/* Demo-only: the real server has no sample accounts and open signup is disabled. */}
+            {IS_DEMO_MODE && (
             <div className="flex p-1 bg-slate-100 dark:bg-slate-950 rounded-xl mb-6">
               <button
                 onClick={() => setTab('login')}
@@ -183,6 +185,7 @@ export const LoginPage: React.FC = () => {
                 {t('auth.registerTab')}
               </button>
             </div>
+            )}
 
             {tab === 'login' ? (
               <form onSubmit={handleLogin} className="space-y-4">
@@ -214,6 +217,7 @@ export const LoginPage: React.FC = () => {
                   <ArrowRight className="w-4 h-4" />
                 </Button>
 
+                {IS_DEMO_MODE && (
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">
                     {t('auth.demoAccounts')}
@@ -238,6 +242,7 @@ export const LoginPage: React.FC = () => {
                     ))}
                   </div>
                 </div>
+                )}
               </form>
             ) : (
               <form onSubmit={handleRegister} className="space-y-3.5">
