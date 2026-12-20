@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { releaseUserIfOrphaned } from '../../common/release-user';
 import { DEFAULT_USER_PREFERENCES, PERMISSIONS, REALTIME_EVENTS } from '@dentallab/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -396,12 +397,25 @@ export class EmployeesService {
     }
     const member = await this.prisma.laboratoryMember.findFirst({
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
+      include: { role: true },
     });
     if (!member) throw new NotFoundException('Працівника не знайдено');
-    await this.prisma.laboratoryMember.update({
-      where: { id },
-      data: { deletedAt: new Date(), status: 'inactive' },
-    });
+    if (member.role?.code === 'OWNER') {
+      throw new BadRequestException('Власника лабораторії видалити не можна');
+    }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.laboratoryMember.update({
+        where: { id },
+        data: { deletedAt: now, status: 'inactive' },
+      }),
+      // A doctor's portal account and their doctor card go together.
+      this.prisma.doctor.updateMany({
+        where: { laboratoryId: auth.laboratoryId, userId: member.userId, deletedAt: null },
+        data: { deletedAt: now, isActive: false },
+      }),
+    ]);
+    await releaseUserIfOrphaned(this.prisma, member.userId);
     await this.audit.log({
       laboratoryId: auth.laboratoryId,
       actorId: auth.userId,

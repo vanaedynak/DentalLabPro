@@ -143,15 +143,68 @@ export class OrdersService {
     this.simplifiedStatusLabs.add(laboratoryId);
   }
 
+  /** Technicians assigned to the order: main, extra or per-work. */
+  private isTechnicianOnOrder(order: any, memberId?: string | null) {
+    if (!memberId) return false;
+    return (
+      order.technicianId === memberId ||
+      (Array.isArray(order.technicianIds) && order.technicianIds.includes(memberId)) ||
+      (order.items || []).some((it: any) => it.assignedTechnicianId === memberId)
+    );
+  }
+
+  private technicianScope(memberId: string) {
+    return {
+      OR: [
+        { technicianId: memberId },
+        { technicianIds: { has: memberId } },
+        { items: { some: { assignedTechnicianId: memberId } } },
+      ],
+    };
+  }
+
+  /** Normalises technicianIds/technicianId from a request body; undefined = not sent. */
+  private async readTechnicianIds(auth: AuthContext, body: any): Promise<string[] | undefined> {
+    let ids: string[] | undefined;
+    if (Array.isArray(body.technicianIds)) ids = body.technicianIds.map(String);
+    else if (body.technicianId !== undefined) ids = body.technicianId ? [String(body.technicianId)] : [];
+    if (!ids) return undefined;
+    ids = Array.from(new Set(ids.filter(Boolean)));
+    if (ids.length === 0) return [];
+    const found = await this.prisma.laboratoryMember.findMany({
+      where: { laboratoryId: auth.laboratoryId, id: { in: ids }, deletedAt: null },
+      select: { id: true },
+    });
+    const valid = new Set(found.map((m) => m.id));
+    return ids.filter((id) => valid.has(id));
+  }
+
+  /** Adds `technicians` (id + name) for every order, keeping the chosen order. */
+  private async attachTechnicians<T extends { technicianId?: string | null; technicianIds?: string[] }>(orders: T[]) {
+    const allIds = new Set<string>();
+    for (const o of orders) {
+      for (const id of o.technicianIds?.length ? o.technicianIds : o.technicianId ? [o.technicianId] : []) allIds.add(id);
+    }
+    const members = allIds.size
+      ? await this.prisma.laboratoryMember.findMany({
+          where: { id: { in: Array.from(allIds) } },
+          select: { id: true, position: true, user: { select: { id: true, fullName: true } } },
+        })
+      : [];
+    const byId = new Map(members.map((m) => [m.id, m]));
+    return orders.map((o) => {
+      const ids = o.technicianIds?.length ? o.technicianIds : o.technicianId ? [o.technicianId] : [];
+      return { ...o, technicianIds: ids, technicians: ids.map((id) => byId.get(id)).filter(Boolean) };
+    });
+  }
+
   private sanitizeOrderForRole(order: any, auth: AuthContext) {
     const canSeeFinancials = auth.permissions.has(PERMISSIONS.ORDERS_VIEW_FINANCIALS);
     const isDoctor = auth.roleCode === 'DOCTOR';
     const canSeeAllSalaries = auth.permissions.has(PERMISSIONS.SALARIES_VIEW_ALL);
     const canSeeOwnSalary =
       canSeeAllSalaries ||
-      (auth.permissions.has(PERMISSIONS.SALARIES_VIEW_OWN) &&
-        (order.technicianId === auth.memberId ||
-          (order.items || []).some((it: any) => it.assignedTechnicianId === auth.memberId)));
+      (auth.permissions.has(PERMISSIONS.SALARIES_VIEW_OWN) && this.isTechnicianOnOrder(order, auth.memberId));
 
     return {
       ...order,
@@ -322,13 +375,15 @@ export class OrdersService {
       if (auth.roleCode === 'DOCTOR' && auth.doctorProfileId) {
         where.doctorId = auth.doctorProfileId;
       } else {
-        where.technicianId = auth.memberId;
+        where.AND = [...(where.AND || []), this.technicianScope(auth.memberId)];
       }
     }
 
     if (query.statusId && query.statusId !== 'all') where.statusId = query.statusId;
     if (query.doctorId && query.doctorId !== 'all') where.doctorId = query.doctorId;
-    if (query.technicianId && query.technicianId !== 'all') where.technicianId = query.technicianId;
+    if (query.technicianId && query.technicianId !== 'all') {
+      where.AND = [...(where.AND || []), this.technicianScope(String(query.technicianId))];
+    }
     if (query.priority && query.priority !== 'all') where.priority = query.priority;
     if (query.paymentStatus && query.paymentStatus !== 'all') where.paymentStatus = query.paymentStatus;
     if (query.overdue === 'true') {
@@ -381,7 +436,7 @@ export class OrdersService {
       take: Math.min(200, Number(query.limit) || 100),
     });
 
-    return orders.map((o) => this.sanitizeOrderForRole(o, auth));
+    return (await this.attachTechnicians(orders)).map((o) => this.sanitizeOrderForRole(o, auth));
   }
 
   async getById(auth: AuthContext, id: string) {
@@ -422,12 +477,13 @@ export class OrdersService {
       if (auth.roleCode === 'DOCTOR' && order.doctorId !== auth.doctorProfileId) {
         throw new ForbiddenException('Немає доступу до цього наряду');
       }
-      if (auth.roleCode === 'TECHNICIAN' && order.technicianId !== auth.memberId) {
+      if (auth.roleCode === 'TECHNICIAN' && !this.isTechnicianOnOrder(order, auth.memberId)) {
         throw new ForbiddenException('Немає доступу до цього наряду');
       }
     }
 
-    return this.sanitizeOrderForRole(order, auth);
+    const [withTechs] = await this.attachTechnicians([order]);
+    return this.sanitizeOrderForRole(withTechs, auth);
   }
 
   private async generateOrderNumber(laboratoryId: string): Promise<string> {
@@ -542,6 +598,7 @@ export class OrdersService {
 
     const orderId = newId();
     const teethInput: any[] = Array.isArray(body.teeth) ? body.teeth : [];
+    const technicianIds = (await this.readTechnicianIds(auth, body)) || [];
 
     await this.prisma.$transaction(async (tx) => {
       await tx.order.create({
@@ -554,7 +611,8 @@ export class OrdersService {
           patientAge: body.patientAge ? Number(body.patientAge) : null,
           patientGender: body.patientGender || null,
           toothShade: body.toothShade || null,
-          technicianId: body.technicianId || null,
+          technicianId: technicianIds[0] || null,
+          technicianIds,
           statusId,
           priority: body.priority || 'normal',
           issuedDate,
@@ -582,7 +640,7 @@ export class OrdersService {
 
       for (const raw of rawItems) {
         const work = raw.workItemId ? workMap.get(raw.workItemId) : null;
-        const normalized = this.normalizeManualWorkItem(raw, work, body.technicianId || null);
+        const normalized = this.normalizeManualWorkItem(raw, work, technicianIds[0] || null);
         await tx.orderItem.create({
           data: {
             id: newId(),
@@ -674,7 +732,8 @@ export class OrdersService {
     }
 
     const doctorId = body.doctorId || existing.doctorId;
-    const technicianId = body.technicianId !== undefined ? body.technicianId : existing.technicianId;
+    const sentTechIds = await this.readTechnicianIds(auth, body);
+    const technicianId = sentTechIds !== undefined ? sentTechIds[0] || null : existing.technicianId;
     const priority = body.priority || existing.priority;
     const changesName = ['patientName', 'patientFirstName', 'patientLastName'].some((key) => body[key] !== undefined);
     const nameInput = body.patientFirstName !== undefined || body.patientLastName !== undefined
@@ -709,6 +768,7 @@ export class OrdersService {
           ...(body.patientGender !== undefined ? { patientGender: body.patientGender } : {}),
           ...(body.toothShade !== undefined ? { toothShade: body.toothShade } : {}),
           technicianId: technicianId || null,
+          ...(sentTechIds !== undefined ? { technicianIds: sentTechIds } : {}),
           ...(body.statusId ? { statusId: body.statusId } : {}),
           priority,
           ...(body.issuedDate ? { issuedDate: new Date(body.issuedDate) } : {}),
@@ -804,12 +864,12 @@ export class OrdersService {
   async changeStatus(auth: AuthContext, id: string, statusId: string) {
     const order = await this.prisma.order.findFirst({
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
-      include: { status: true },
+      include: { status: true, items: { select: { assignedTechnicianId: true } } },
     });
     if (!order) throw new NotFoundException('Наряд не знайдено');
 
     if (!auth.permissions.has(PERMISSIONS.ORDERS_VIEW_ALL) && auth.roleCode === 'TECHNICIAN') {
-      if (order.technicianId !== auth.memberId) {
+      if (!this.isTechnicianOnOrder(order, auth.memberId)) {
         throw new ForbiddenException('Ви можете змінювати статус лише власних нарядів');
       }
     }

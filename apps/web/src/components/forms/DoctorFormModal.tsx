@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Trash2 } from 'lucide-react';
+import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
-import { Button, CollapsibleSection, Input, Modal, Textarea } from '@/components/ui/Primitives';
+import { Button, CollapsibleSection, ConfirmDialog, Input, Modal, Textarea } from '@/components/ui/Primitives';
 import { PhotoManager, uploadEntityMedia, type MediaItem } from '@/components/ui/PhotoManager';
 import { toast } from 'sonner';
 
@@ -13,9 +14,32 @@ export const DoctorFormModal: React.FC<{
   editing?: any | null;
   initialName?: string;
   onSaved?: (doctor: any) => void;
+  /** Called after the doctor was deleted (e.g. to leave the doctor's page). */
+  onDeleted?: () => void;
   onPickExisting?: (doctor: any) => void;
-}> = ({ open, onClose, editing, initialName = '', onSaved, onPickExisting }) => {
+}> = ({ open, onClose, editing, initialName = '', onSaved, onPickExisting, onDeleted }) => {
   const queryClient = useQueryClient();
+  const canManageDoctors = useAuthStore((st) => st.can(PERMISSIONS.DOCTORS_MANAGE));
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    if (!editing?.id) return;
+    setDeleting(true);
+    try {
+      await apiRequest(`/doctors/${editing.id}`, { method: 'DELETE' });
+      toast.success(`${editing.fullName || 'Лікаря'} видалено`);
+      queryClient.invalidateQueries({ queryKey: ['doctors'] });
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
+      setConfirmDelete(false);
+      onClose();
+      onDeleted?.();
+    } catch (err: any) {
+      toast.error(err?.message || 'Не вдалося видалити лікаря');
+    } finally {
+      setDeleting(false);
+    }
+  };
   const currency = useAuthStore((s) => s.activeLaboratory?.defaultCurrency || 'UAH');
 
   const { data: existingDoctors = [] } = useQuery({
@@ -209,6 +233,17 @@ export const DoctorFormModal: React.FC<{
       size="lg"
       footer={
         <>
+          {editing?.id && canManageDoctors && (
+            <Button
+              variant="ghost"
+              pill
+              className="mr-auto text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15"
+              onClick={() => setConfirmDelete(true)}
+              disabled={saving}
+            >
+              <Trash2 className="w-4 h-4" /> Видалити
+            </Button>
+          )}
           <Button variant="outline" onClick={onClose} disabled={saving} pill>
             Скасувати
           </Button>
@@ -346,6 +381,15 @@ export const DoctorFormModal: React.FC<{
           </CollapsibleSection>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        onClose={() => !deleting && setConfirmDelete(false)}
+        onConfirm={handleDelete}
+        loading={deleting}
+        title={`Видалити ${editing?.fullName || 'лікаря'}?`}
+        description="Лікар зникне зі списку лікарів і з персоналу, вхід у портал буде закрито. Вже створені наряди залишаться в історії."
+        confirmLabel="Видалити"
+      />
     </Modal>
   );
 };

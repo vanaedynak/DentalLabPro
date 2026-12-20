@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Put, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { publishUpload } from '../../common/storage';
@@ -41,6 +41,12 @@ export class SettingsController {
   @UseInterceptors(FileInterceptor('file', { storage: logoStorage, limits: { fileSize: 5 * 1024 * 1024 } }))
   async uploadLogo(@CurrentAuth() auth: AuthContext, @UploadedFile() file: Express.Multer.File) {
     return this.service.updateLogo(auth, await publishUpload(file, 'logos'));
+  }
+
+  @Put('custom-shades')
+  @RequirePermissions(PERMISSIONS.ORDERS_CREATE)
+  updateCustomShades(@CurrentAuth() auth: AuthContext, @Body() body: any) {
+    return this.service.updateCustomShades(auth, body?.shades);
   }
 
   @Patch('config')

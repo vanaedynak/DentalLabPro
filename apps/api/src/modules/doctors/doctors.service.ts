@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { releaseUserIfOrphaned } from '../../common/release-user';
 import { DEFAULT_USER_PREFERENCES } from '@dentallab/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -237,10 +238,23 @@ export class DoctorsService {
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
     });
     if (!existing) throw new NotFoundException('Лікаря не знайдено');
-    await this.prisma.doctor.update({
-      where: { id },
-      data: { deletedAt: new Date(), isActive: false },
-    });
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.doctor.update({
+        where: { id },
+        data: { deletedAt: now, isActive: false },
+      }),
+      // Close the doctor's portal access too, if they had one.
+      ...(existing.userId
+        ? [
+            this.prisma.laboratoryMember.updateMany({
+              where: { laboratoryId: auth.laboratoryId, userId: existing.userId, deletedAt: null },
+              data: { deletedAt: now, status: 'inactive' },
+            }),
+          ]
+        : []),
+    ]);
+    await releaseUserIfOrphaned(this.prisma, existing.userId);
     return { ok: true };
   }
 

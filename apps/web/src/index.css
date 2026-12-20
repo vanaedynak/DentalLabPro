@@ -965,3 +965,16 @@ html[data-backdrop-motion="off"] .app-backdrop-particles { display: none; }
   .app-backdrop * { animation: none !important; }
   .app-backdrop-particles { display: none; }
 }
+
+/* Tooth shade chip (VITA or custom) in order lists */
+.shade-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  padding: .08rem .4rem;
+  border-radius: .35rem;
+  font: 800 .66rem/1.25 var(--font-sans, ui-sans-serif, system-ui);
+  letter-spacing: .01em;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22), 0 1px 2px rgba(0, 0, 0, .18);
+}

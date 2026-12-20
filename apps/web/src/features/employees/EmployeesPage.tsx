@@ -9,6 +9,7 @@ import {
   Shield,
   LayoutGrid,
   Table as TableIcon,
+  Trash2,
 } from 'lucide-react';
 import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest, buildDownloadUrl } from '@/lib/api';
@@ -18,6 +19,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   Drawer,
   GroupedSection,
   Input,
@@ -41,6 +43,28 @@ export const EmployeesPage: React.FC = () => {
     open: false,
     editing: null,
   });
+
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const currentMember = useAuthStore((st) => st.activeMembership);
+  const canDelete = (e: any) => canManage && e.role?.code !== 'OWNER' && e.id !== currentMember?.id;
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await apiRequest(`/employees/${deleteTarget.id}`, { method: 'DELETE' });
+      toast.success(`${deleteTarget.user?.fullName || 'Співробітника'} видалено`);
+      if (selectedId === deleteTarget.id) setSelectedId(null);
+      setDeleteTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
+      queryClient.invalidateQueries({ queryKey: ['doctors'] });
+    } catch (err: any) {
+      toast.error(err?.message || 'Не вдалося видалити');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const [accrualModal, setAccrualModal] = useState(false);
   const [accrualForm, setAccrualForm] = useState({ kind: 'bonus', amount: '', description: '' });
@@ -188,6 +212,19 @@ export const EmployeesPage: React.FC = () => {
                     <Edit3 className="w-3.5 h-3.5" />
                   </button>
                 )}
+                {canDelete(e) && (
+                  <button
+                    type="button"
+                    title="Видалити"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setDeleteTarget(e);
+                    }}
+                    className="w-8 h-8 -ml-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-500/15 text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer shrink-0 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
@@ -248,7 +285,7 @@ export const EmployeesPage: React.FC = () => {
                   <th className="table-cell-density text-right">Виплачено</th>
                   <th className="table-cell-density text-right">До виплати</th>
                   <th className="table-cell-density text-center">Статус</th>
-                  {canManage && <th className="table-cell-density w-10" />}
+                  {canManage && <th className="table-cell-density w-20" />}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -309,6 +346,15 @@ export const EmployeesPage: React.FC = () => {
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
+                        {canDelete(e) && (
+                          <button
+                            onClick={() => setDeleteTarget(e)}
+                            title="Видалити"
+                            className="p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -371,6 +417,11 @@ export const EmployeesPage: React.FC = () => {
                   onClick={() => setEmpModal({ open: true, editing: detail })}
                 >
                   <Edit3 className="w-3.5 h-3.5" />
+                </Button>
+              )}
+              {canDelete(detail) && (
+                <Button size="sm" variant="ghost" pill title="Видалити" onClick={() => setDeleteTarget(detail)}>
+                  <Trash2 className="w-3.5 h-3.5 text-rose-500" />
                 </Button>
               )}
             </div>
@@ -597,6 +648,19 @@ export const EmployeesPage: React.FC = () => {
           />
         </div>
       </Modal>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        loading={deleting}
+        title={`Видалити ${deleteTarget?.user?.fullName || 'співробітника'}?`}
+        description={
+          deleteTarget?.role?.code === 'DOCTOR'
+            ? 'Лікар зникне з персоналу та зі списку лікарів, а його вхід у портал буде закрито. Вже створені наряди залишаться в історії.'
+            : 'Співробітник зникне з персоналу і більше не зможе увійти. Вже створені наряди та історія зарплати залишаться.'
+        }
+        confirmLabel="Видалити"
+      />
     </div>
   );
 };

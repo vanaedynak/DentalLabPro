@@ -442,6 +442,8 @@ model Order {
   patientGender     String?   @map("patient_gender")
   toothShade        String?   @map("tooth_shade")
   technicianId      String?   @map("technician_id") @db.Uuid
+  /// All technicians on the order; technicianId is the first (main) one.
+  technicianIds     String[]  @default([]) @map("technician_ids") @db.Uuid
   statusId          String    @map("status_id") @db.Uuid
   priority              String    @default("normal") // low | normal | high | urgent
   issuedDate            DateTime  @default(now()) @map("issued_date") @db.Timestamptz(3)

@@ -432,6 +432,9 @@ function enrichOrder(db: any, o: any, roleCode: string, empId: string) {
     priceAdjustmentReason: null,
     doctor,
     technician: tech,
+    technicians: (o.technicianIds?.length ? o.technicianIds : o.technicianId ? [o.technicianId] : [])
+      .map((id: string) => db.employees.find((e: any) => e.id === id))
+      .filter(Boolean),
     status,
     totalDoctorPrice: null,
     totalTechPay: null,
@@ -544,7 +547,7 @@ export async function demoApiRequest<T = any>(
   if (pathname === '/orders' && method === 'GET') {
     let list = db.orders.map((o: any) => enrichOrder(db, o, currentRole.code, currentEmp.id));
     if (currentRole.code === 'TECHNICIAN') {
-      list = list.filter((o: any) => o.technicianId === currentEmp.id);
+      list = list.filter((o: any) => o.technicianId === currentEmp.id || (o.technicianIds || []).includes(currentEmp.id));
     }
     if (currentRole.code === 'DOCTOR') {
       const doc = db.doctors.find((d: any) => d.userId === currentEmp.userId);
@@ -585,7 +588,8 @@ export async function demoApiRequest<T = any>(
       ...patient,
       patientAge: body.patientAge ? Number(body.patientAge) : null,
       toothShade: body.toothShade || 'A2',
-      technicianId: body.technicianId || null,
+      technicianId: (Array.isArray(body.technicianIds) ? body.technicianIds[0] : body.technicianId) || null,
+      technicianIds: Array.isArray(body.technicianIds) ? body.technicianIds : body.technicianId ? [body.technicianId] : [],
       statusId: body.statusId || db.statuses[0].id,
       priority: body.priority || 'normal',
       createdAt: new Date().toISOString(),
@@ -813,7 +817,8 @@ export async function demoApiRequest<T = any>(
         ...patient,
         patientAge: body.patientAge !== undefined ? body.patientAge : order.patientAge,
         toothShade: body.toothShade ?? order.toothShade,
-        technicianId: body.technicianId !== undefined ? body.technicianId : order.technicianId,
+        technicianId: Array.isArray(body.technicianIds) ? body.technicianIds[0] || null : body.technicianId !== undefined ? body.technicianId : order.technicianId,
+        technicianIds: Array.isArray(body.technicianIds) ? body.technicianIds : order.technicianIds,
         statusId: body.statusId ?? order.statusId,
         priority: body.priority ?? order.priority,
         issuedDate: body.issuedDate ?? order.issuedDate,
@@ -990,6 +995,22 @@ export async function demoApiRequest<T = any>(
     db.doctors.push(d);
     saveDb(db);
     return d as T;
+  }
+  if (pathname.match(/^\/doctors\/[^/]+$/) && method === 'DELETE') {
+    const id = pathname.split('/')[2];
+    const d = db.doctors.find((x: any) => x.id === id);
+    db.doctors = db.doctors.filter((x: any) => x.id !== id);
+    if (d?.userId) db.employees = db.employees.filter((e: any) => e.userId !== d.userId);
+    saveDb(db);
+    return { ok: true } as T;
+  }
+  if (pathname.match(/^\/employees\/[^/]+$/) && method === 'DELETE') {
+    const id = pathname.split('/')[2];
+    const e = db.employees.find((x: any) => x.id === id);
+    db.employees = db.employees.filter((x: any) => x.id !== id);
+    if (e?.userId) db.doctors = db.doctors.filter((d: any) => d.userId !== e.userId);
+    saveDb(db);
+    return { ok: true } as T;
   }
   if (pathname.match(/^\/doctors\/[^/]+$/) && method === 'PATCH') {
     const id = pathname.split('/')[2];
@@ -1191,6 +1212,11 @@ export async function demoApiRequest<T = any>(
     Object.assign(db.laboratory, body);
     saveDb(db);
     return db.laboratory as T;
+  }
+  if (pathname === '/settings/custom-shades' && method === 'PUT') {
+    db.config = { ...db.config, customShades: Array.isArray(body?.shades) ? body.shades : [] };
+    saveDb(db);
+    return { customShades: db.config.customShades } as T;
   }
   if (pathname === '/settings/config' && method === 'PATCH') {
     db.config = { ...db.config, ...body };

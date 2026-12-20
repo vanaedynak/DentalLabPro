@@ -122,6 +122,28 @@ export class SettingsService {
     return { logoUrl: updated.logoUrl };
   }
 
+  async updateCustomShades(auth: AuthContext, raw: unknown) {
+    if (!Array.isArray(raw)) throw new BadRequestException('Очікується список відтінків');
+    const seen = new Set<string>();
+    const shades = raw.slice(0, 100).map((s: any) => {
+      const name = String(s?.name || '').trim().slice(0, 24);
+      const color = String(s?.color || '').trim().toUpperCase();
+      if (!name) throw new BadRequestException('Вкажіть назву відтінку');
+      if (!/^#[0-9A-F]{6}$/.test(color)) throw new BadRequestException(`Невірний колір для «${name}»`);
+      if (seen.has(name.toLowerCase())) throw new BadRequestException(`Відтінок «${name}» вже є`);
+      seen.add(name.toLowerCase());
+      return { id: String(s?.id || newId()).slice(0, 64), name, color };
+    });
+    const lab = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
+    if (!lab) throw new NotFoundException('Лабораторію не знайдено');
+    await this.prisma.laboratory.update({
+      where: { id: auth.laboratoryId },
+      data: { settingsJson: { ...((lab.settingsJson as any) || {}), customShades: shades } as any },
+    });
+    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.SETTINGS_UPDATED, { section: 'config' });
+    return { customShades: shades };
+  }
+
   async updateConfig(auth: AuthContext, partialConfig: Record<string, any>) {
     const lab = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
     if (!lab) throw new NotFoundException('Лабораторію не знайдено');

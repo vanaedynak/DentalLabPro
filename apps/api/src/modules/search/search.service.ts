@@ -20,7 +20,15 @@ export class SearchService {
       if (auth.roleCode === 'DOCTOR' && auth.doctorProfileId) {
         orderScope.doctorId = auth.doctorProfileId;
       } else {
-        orderScope.technicianId = auth.memberId;
+        orderScope.AND = [
+          {
+            OR: [
+              { technicianId: auth.memberId },
+              { technicianIds: { has: auth.memberId } },
+              { items: { some: { assignedTechnicianId: auth.memberId } } },
+            ],
+          },
+        ];
       }
     }
 

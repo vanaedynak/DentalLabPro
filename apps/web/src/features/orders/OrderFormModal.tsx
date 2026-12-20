@@ -8,6 +8,7 @@ import { formatMoney, toInputDate } from '@/lib/format';
 import { Badge, Button, Input, Modal, Select, Textarea } from '@/components/ui/Primitives';
 import { DentalChart, type ToothAnnotation } from '@/features/tooth-chart/DentalChart';
 import { toast } from 'sonner';
+import { useCustomShades } from '@/lib/shades';
 
 interface DraftOrderItem {
   key: string;
@@ -69,6 +70,7 @@ export const OrderFormModal: React.FC<{
   const [doctorId, setDoctorId] = useState('');
   const [patientName, setPatientName] = useState('');
   const [toothShade, setToothShade] = useState('A2');
+  const customShades = useCustomShades();
   const [technicianId, setTechnicianId] = useState('');
   const [statusId, setStatusId] = useState('');
   const [priority, setPriority] = useState<'low' | 'normal' | 'high' | 'urgent'>('normal');
@@ -399,6 +401,16 @@ export const OrderFormModal: React.FC<{
                 {sh}
               </option>
             ))}
+            {customShades
+              .filter((c) => !(VITA_SHADES as readonly string[]).includes(c.name))
+              .map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name} (свій)
+                </option>
+              ))}
+            {toothShade &&
+              !(VITA_SHADES as readonly string[]).includes(toothShade) &&
+              !customShades.some((c) => c.name === toothShade) && <option value={toothShade}>{toothShade}</option>}
           </Select>
 
           <Input

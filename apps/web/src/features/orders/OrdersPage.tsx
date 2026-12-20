@@ -41,6 +41,8 @@ import {
 import { OrderDetailDrawer } from './OrderDetailDrawer';
 import { OrderToothSummary } from '@/features/tooth-chart/OrderToothSummary';
 import { toast } from 'sonner';
+import { ShadeBadge } from '@/lib/shades';
+import { orderTechnicianNames, orderTechnicians } from '@/lib/order-technicians';
 
 const ALL_COLUMNS = [
   { key: 'orderNumber', label: '№ Наряду' },
@@ -633,8 +635,9 @@ export const OrdersPage: React.FC = () => {
                   <div className="p-5 sm:p-6 space-y-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-xs font-mono-num font-bold text-slate-500 dark:text-slate-400">
-                          №{o.orderNumber} {o.toothShade ? `· ${o.toothShade}` : ''}
+                        <div className="flex items-center gap-1.5 text-xs font-mono-num font-bold text-slate-500 dark:text-slate-400">
+                          <span>№{o.orderNumber}</span>
+                          <ShadeBadge shade={o.toothShade} />
                         </div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                           {o.doctor?.fullName || 'Без лікаря'}
@@ -751,8 +754,9 @@ export const OrdersPage: React.FC = () => {
                 {/* Upper Visual Formula Preview Panel */}
                 <div className="p-3.5 sm:p-4 bg-slate-900/[0.04] dark:bg-white/[0.03] border-b border-slate-200/70 dark:border-white/10 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-num text-[11px] font-bold text-slate-500">
-                      №{o.orderNumber} {o.toothShade ? `· ${o.toothShade}` : ''}
+                    <span className="inline-flex items-center gap-1.5 font-mono-num text-[11px] font-bold text-slate-500">
+                      <span>№{o.orderNumber}</span>
+                      <ShadeBadge shade={o.toothShade} />
                     </span>
                     <span
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
@@ -891,7 +895,9 @@ export const OrdersPage: React.FC = () => {
                         <span className={cn(dueInfo.tone === 'danger' && 'text-rose-500 font-bold', dueInfo.tone === 'warn' && 'text-amber-500 font-semibold')}>
                           {dueInfo.text}
                         </span>
-                        {o.technician?.user?.fullName && <span>Технік: {o.technician.user.fullName}</span>}
+                        {orderTechnicianNames(o) && (
+                          <span>{orderTechnicians(o).length > 1 ? 'Техніки' : 'Технік'}: {orderTechnicianNames(o)}</span>
+                        )}
                       </div>
                     </div>
 
@@ -1007,9 +1013,7 @@ export const OrdersPage: React.FC = () => {
                               <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs opacity-75 font-mono-num">
                                 <span className="whitespace-nowrap">№{o.orderNumber}</span>
                                 {o.toothShade && (
-                                  <span className="px-1.5 py-0.2 rounded bg-white/15 font-sans font-bold text-[10px] whitespace-nowrap">
-                                    {o.toothShade}
-                                  </span>
+                                  <ShadeBadge shade={o.toothShade} />
                                 )}
                                 {o.priority === 'urgent' && (
                                   <span className="px-1.5 py-0.2 rounded bg-rose-500 text-white font-sans font-bold text-[10px] whitespace-nowrap">
@@ -1074,6 +1078,13 @@ export const OrdersPage: React.FC = () => {
                                 </div>
                               )}
                             </div>
+
+                            {orderTechnicians(o).length > 0 && (
+                              <div className="text-[11px] opacity-75 truncate" title={orderTechnicianNames(o)}>
+                                {orderTechnicians(o).length > 1 ? 'Техніки' : 'Технік'}:{' '}
+                                <span className="font-semibold">{orderTechnicianNames(o)}</span>
+                              </div>
+                            )}
 
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
@@ -1193,7 +1204,7 @@ export const OrdersPage: React.FC = () => {
                             {o.patientName}
                           </div>
                           {o.toothShade && (
-                            <div className="text-[11px] text-slate-400">VITA: {o.toothShade}</div>
+                            <ShadeBadge shade={o.toothShade} className="mt-0.5" />
                           )}
                         </td>
                       )}
@@ -1225,7 +1236,7 @@ export const OrdersPage: React.FC = () => {
                       )}
                       {visibleCols.includes('technician') && (
                         <td className="table-cell-density text-xs text-slate-600 dark:text-slate-300">
-                          {o.technician?.user?.fullName || (
+                          {orderTechnicianNames(o) || (
                             <span className="text-slate-400 italic">Не призначено</span>
                           )}
                         </td>

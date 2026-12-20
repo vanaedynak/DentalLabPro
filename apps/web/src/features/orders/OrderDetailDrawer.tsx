@@ -35,6 +35,8 @@ import type { OrderWorkGroupMeta } from '@dentallab/shared';
 import { PhotoManager, type MediaItem } from '@/components/ui/PhotoManager';
 import { StlViewer } from './StlViewer';
 import { toast } from 'sonner';
+import { ShadeBadge } from '@/lib/shades';
+import { orderTechnicianNames, orderTechnicians } from '@/lib/order-technicians';
 
 export const OrderDetailDrawer: React.FC<{
   orderId: string | null;
@@ -317,11 +319,17 @@ export const OrderDetailDrawer: React.FC<{
                 </div>
               </div>
               <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5">
-                <div className="text-[11px] text-slate-400">Технік</div>
-                <div className="font-bold text-sm mt-0.5 truncate">
-                  {order.technician?.user?.fullName || 'Не призначено'}
+                <div className="text-[11px] text-slate-400">
+                  {orderTechnicians(order).length > 1 ? `Техніки (${orderTechnicians(order).length})` : 'Технік'}
                 </div>
-                <div className="text-xs text-slate-500">VITA: {order.toothShade || '—'}</div>
+                <div className="font-bold text-sm mt-0.5" title={orderTechnicianNames(order)}>
+                  {orderTechnicians(order).length
+                    ? orderTechnicians(order).map((t) => <div key={t.id} className="truncate">{t.name}</div>)
+                    : 'Не призначено'}
+                </div>
+                <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                  Відтінок: {order.toothShade ? <ShadeBadge shade={order.toothShade} /> : '—'}
+                </div>
               </div>
               <div className="surface-card border border-slate-200/65 dark:border-white/10 p-3.5 col-span-2 sm:col-span-1">
                 <div className="text-[11px] text-slate-400">Конструкцій / Зубів</div>

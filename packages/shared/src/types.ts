@@ -573,6 +573,13 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   PLN: 'zł',
 };
 
+/** A tooth shade the laboratory added next to the standard VITA shades. */
+export interface CustomShade {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface LabSettingsPayload {
   orderNumberPrefix: string;
   orderNumberPadding: number;
@@ -589,6 +596,7 @@ export interface LabSettingsPayload {
   toothWorkOptions?: ToothWorkOption[];
   constructionTypes?: ConstructionTypeOption[];
   bridgeRoles?: BridgeRoleOption[];
+  customShades?: CustomShade[];
   notifications: {
     newOrder: boolean;
     statusChanged: boolean;

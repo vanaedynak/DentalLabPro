@@ -18,6 +18,7 @@ import { RotateCcw, SlidersHorizontal, ChevronDown, Check, Copy, Hand, CircleDot
 import { cn } from '@/lib/format';
 import { useAuthStore } from '@/store/auth';
 import { apiRequest } from '@/lib/api';
+import { shadeTextColor, useCustomShades } from '@/lib/shades';
 
 export interface ToothAnnotation {
   toothCode: string;
@@ -493,20 +494,39 @@ function OcclusalToothArtwork({
   }
 }
 
-function extractJawDentures(constructions: OrderWorkGroupMeta[]) {
+const DEFAULT_PARTIAL_TEETH = {
+  upper: ['16', '15', '14', '24', '25', '26'],
+  lower: ['46', '45', '44', '34', '35', '36'],
+};
+
+/**
+ * `exactDentureTeeth`: show exactly the teeth picked for a partial denture (used while
+ * editing an order). Otherwise an empty pick falls back to a typical set, as older orders
+ * were saved without a tooth list.
+ */
+function extractJawDentures(constructions: OrderWorkGroupMeta[], exactDentureTeeth = false) {
   const result: {
     upperFull?: OrderWorkGroupMeta;
     lowerFull?: OrderWorkGroupMeta;
     upperPartial?: OrderWorkGroupMeta;
     lowerPartial?: OrderWorkGroupMeta;
   } = {};
-  for (const grp of constructions) {
+  for (let grp of constructions) {
     if (grp.constructionType !== 'full-denture' && grp.constructionType !== 'partial-denture') continue;
     const nameLower = (grp.groupName || '').toLowerCase();
     const inferredJaw =
       grp.jaw ||
       (nameLower.includes('нижн') ? 'lower' : nameLower.includes('верхн') ? 'upper' : 'upper');
     const isFull = grp.constructionType === 'full-denture';
+    if (!isFull && !exactDentureTeeth && !grp.dentureTeeth?.length) {
+      grp = {
+        ...grp,
+        dentureTeeth:
+          inferredJaw === 'both'
+            ? [...DEFAULT_PARTIAL_TEETH.upper, ...DEFAULT_PARTIAL_TEETH.lower]
+            : DEFAULT_PARTIAL_TEETH[inferredJaw === 'lower' ? 'lower' : 'upper'],
+      };
+    }
     if (inferredJaw === 'upper' || inferredJaw === 'both') {
       if (isFull) result.upperFull = grp;
       else result.upperPartial = grp;
@@ -540,6 +560,8 @@ export const DentalChart: React.FC<{
   onCopyTargetClick?: (code: string) => void;
   readOnly?: boolean;
   compact?: boolean;
+  /** Show exactly the picked partial-denture teeth (no typical-set fallback). */
+  exactDentureTeeth?: boolean;
 }> = ({
   selectedTeeth,
   onSelectionChange,
@@ -561,6 +583,7 @@ export const DentalChart: React.FC<{
   onCopyTargetClick,
   readOnly = false,
   compact = false,
+  exactDentureTeeth = false,
 }) => {
   const { t } = useTranslation();
   const { preferences, setPreferences } = useAuthStore();
@@ -643,7 +666,10 @@ export const DentalChart: React.FC<{
     () => new Set([...selectedTeeth, ...swipePreview]),
     [selectedTeeth, swipePreview],
   );
-  const jawDentures = useMemo(() => extractJawDentures(constructions), [constructions]);
+  const jawDentures = useMemo(
+    () => extractJawDentures(constructions, exactDentureTeeth),
+    [constructions, exactDentureTeeth],
+  );
 
   React.useEffect(() => {
     const svg = archSvgRef.current;
@@ -1185,10 +1211,7 @@ export const DentalChart: React.FC<{
               onClick={() => onConstructionClick?.(jawDentures.upperPartial!.groupId)}
               className="cursor-pointer"
             >
-              {(jawDentures.upperPartial.dentureTeeth?.length
-                ? jawDentures.upperPartial.dentureTeeth
-                : ['16', '15', '14', '24', '25', '26']
-              ).map((code) => {
+              {(jawDentures.upperPartial.dentureTeeth || []).map((code) => {
                 const s = layoutMap[code];
                 if (!s) return null;
                 return (
@@ -1253,10 +1276,7 @@ export const DentalChart: React.FC<{
               onClick={() => onConstructionClick?.(jawDentures.lowerPartial!.groupId)}
               className="cursor-pointer"
             >
-              {(jawDentures.lowerPartial.dentureTeeth?.length
-                ? jawDentures.lowerPartial.dentureTeeth
-                : ['46', '45', '44', '34', '35', '36']
-              ).map((code) => {
+              {(jawDentures.lowerPartial.dentureTeeth || []).map((code) => {
                 const s = layoutMap[code];
                 if (!s) return null;
                 return (
@@ -1350,9 +1370,7 @@ export const DentalChart: React.FC<{
             const jawPartialDenture = isUpperJaw ? jawDentures.upperPartial : jawDentures.lowerPartial;
             const partialCoversTooth = Boolean(
               jawPartialDenture &&
-                ((jawPartialDenture.dentureTeeth?.length
-                  ? jawPartialDenture.dentureTeeth.includes(tooth.fdi)
-                  : ['16', '15', '14', '24', '25', '26', '46', '45', '44', '34', '35', '36'].includes(tooth.fdi)) &&
+                ((jawPartialDenture.dentureTeeth || []).includes(tooth.fdi) &&
                   !visual &&
                   !workColorByTooth[tooth.fdi]),
             );
@@ -1738,9 +1756,7 @@ const InteractiveCompactChart: React.FC<{
       jawPartial &&
         !vis &&
         !workColorByTooth[code] &&
-        (jawPartial.dentureTeeth?.length
-          ? jawPartial.dentureTeeth.includes(code)
-          : ['16', '15', '14', '24', '25', '26', '46', '45', '44', '34', '35', '36'].includes(code)),
+        (jawPartial.dentureTeeth || []).includes(code),
     );
     const col =
       vis?.color ||
@@ -2014,19 +2030,26 @@ export const VitaShadePicker: React.FC<{
   const shades = includeBleach
     ? ['A1', 'A2', 'A3', 'A3.5', 'A4', 'B1', 'B2', 'B3', 'B4', 'C1', 'C2', 'C3', 'C4', 'D2', 'D3', 'D4', 'BL1', 'BL2', 'BL3', 'BL4']
     : ['A1', 'A2', 'A3', 'A3.5', 'A4', 'B1', 'B2', 'B3', 'B4', 'C1', 'C2', 'C3', 'C4', 'D2', 'D3', 'D4'];
+  const customShades = useCustomShades();
+  const customByName = new Map(customShades.map((c) => [c.name, c.color]));
+  const allShades = [...shades, ...customShades.map((c) => c.name).filter((n) => !shades.includes(n))];
+  // Keep a shade that is no longer in the palette (e.g. a deleted custom one) visible while selected.
+  if (value && !allShades.includes(value)) allShades.push(value);
 
   return (
     <div className="grid grid-cols-8 gap-1.5">
-      {shades.map((sh) => {
+      {allShades.map((sh) => {
         const active = value === sh;
+        const bg = VITA_SHADE_COLORS[sh] || customByName.get(sh) || '#F2D6A0';
         return (
           <button
             key={sh}
             type="button"
+            title={sh}
             onClick={() => onChange(active ? '' : sh)}
-            style={{ backgroundColor: VITA_SHADE_COLORS[sh] || '#F2D6A0' }}
+            style={{ backgroundColor: bg, color: VITA_SHADE_COLORS[sh] ? '#0F172A' : shadeTextColor(bg) }}
             className={cn(
-              'h-9 sm:h-10 rounded-xl text-[11px] sm:text-xs font-extrabold text-slate-900 flex items-center justify-center relative transition cursor-pointer',
+              'h-9 sm:h-10 px-1 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center relative transition cursor-pointer min-w-0',
               active
                 ? darkSurface
                   ? 'ring-2 ring-white ring-offset-2 ring-offset-[#1C2B4B] scale-[1.06] shadow-lg'
@@ -2034,7 +2057,7 @@ export const VitaShadePicker: React.FC<{
                 : 'opacity-90 hover:opacity-100 hover:scale-[1.03]',
             )}
           >
-            {sh}
+            <span className="truncate">{sh}</span>
             {active && (
               <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-blue-500 text-white flex items-center justify-center shadow">
                 <Check className="w-2.5 h-2.5" />

@@ -59,6 +59,8 @@ function OrderWorksLine({ items = [] }: { items?: any[] }) {
   );
 }
 import { toast } from 'sonner';
+import { ShadeBadge } from '@/lib/shades';
+import { orderTechnicianNames, orderTechnicians } from '@/lib/order-technicians';
 
 type SortField = 'issuedDate' | 'dueDate' | 'totalDoctorPrice' | 'patientName' | 'orderNumber';
 
@@ -97,9 +99,7 @@ export const DoctorDetailPage: React.FC = () => {
   const techniciansInOrders = useMemo(() => {
     const map = new Map<string, string>();
     for (const o of orders) {
-      if (o.technician?.id && o.technician?.user?.fullName) {
-        map.set(o.technician.id, o.technician.user.fullName);
-      }
+      for (const t of orderTechnicians(o)) map.set(t.id, t.name);
     }
     return Array.from(map.entries()).map(([tid, name]) => ({ id: tid, name }));
   }, [orders]);
@@ -110,7 +110,10 @@ export const DoctorDetailPage: React.FC = () => {
 
     const list = orders.filter((o) => {
       if (statusFilter !== 'all' && o.statusId !== statusFilter) return false;
-      if (techFilter !== 'all' && (o.technicianId || 'unassigned') !== techFilter) return false;
+      if (techFilter !== 'all') {
+        const ids = orderTechnicians(o).map((t) => t.id);
+        if (techFilter === 'unassigned' ? ids.length > 0 : !ids.includes(techFilter)) return false;
+      }
       if (overdueOnly) {
         const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
         if (isDone || new Date(o.dueDate).getTime() >= nowMs) return false;
@@ -118,7 +121,7 @@ export const DoctorDetailPage: React.FC = () => {
       if (q) {
         const worksText = (o.items || []).map((it: any) => it.titleSnapshot || '').join(' ').toLowerCase();
         const teethText = (o.teeth || []).map((t: any) => t.toothCode || '').join(' ');
-        const techText = (o.technician?.user?.fullName || '').toLowerCase();
+        const techText = orderTechnicianNames(o).toLowerCase();
         const match =
           (o.orderNumber || '').toLowerCase().includes(q) ||
           (o.patientName || '').toLowerCase().includes(q) ||
@@ -519,7 +522,7 @@ export const DoctorDetailPage: React.FC = () => {
                                 {o.patientName}
                               </div>
                               {o.toothShade && (
-                                <div className="text-[11px] text-slate-400">VITA: {o.toothShade}</div>
+                                <ShadeBadge shade={o.toothShade} className="mt-0.5" />
                               )}
                             </td>
                             <td className="table-cell-density whitespace-nowrap text-xs text-slate-600 dark:text-slate-300 tabular-nums">
@@ -542,7 +545,7 @@ export const DoctorDetailPage: React.FC = () => {
                               </div>
                             </td>
                             <td className="table-cell-density text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                              {o.technician?.user?.fullName || (
+                              {orderTechnicianNames(o) || (
                                 <span className="text-slate-400">Не призначено</span>
                               )}
                             </td>
@@ -600,7 +603,7 @@ export const DoctorDetailPage: React.FC = () => {
                           </div>
                           <div className="text-xs font-mono-num text-slate-500 flex items-center gap-1.5 mt-0.5">
                             <span>{o.orderNumber}</span>
-                            {o.toothShade && <Badge>{o.toothShade}</Badge>}
+                            <ShadeBadge shade={o.toothShade} />
                           </div>
                         </div>
                         <Badge color={o.status?.color}>{o.status?.name}</Badge>
@@ -629,7 +632,7 @@ export const DoctorDetailPage: React.FC = () => {
 
                       <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
                         <div className="text-xs text-slate-500 truncate">
-                          Технік: <strong>{o.technician?.user?.fullName || '—'}</strong>
+                          {orderTechnicians(o).length > 1 ? 'Техніки' : 'Технік'}: <strong>{orderTechnicianNames(o) || '—'}</strong>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="font-display font-extrabold text-sm tabular-nums">
@@ -740,6 +743,7 @@ export const DoctorDetailPage: React.FC = () => {
         open={editModalOpen}
         onClose={() => setEditModalOpen(false)}
         editing={doctor}
+        onDeleted={() => navigate('/doctors')}
       />
 
     </div>
