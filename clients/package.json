@@ -1,0 +1,57 @@
+{
+  "name": "dalab-clients",
+  "version": "1.0.0",
+  "private": true,
+  "description": "D.A. Lab — установщики для Windows и Android (оболочки над сайтом)",
+  "author": "D.A. Lab",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "icons": "node scripts/make-icons.mjs",
+    "win": "npm run icons && electron-builder --win nsis --x64",
+    "win:run": "electron .",
+    "android:sync": "npm run icons && cap sync android && capacitor-assets generate --android --assetPath resources",
+    "android": "npm run android:sync && node scripts/build-apk.mjs"
+  },
+  "build": {
+    "appId": "ua.dalab.app",
+    "productName": "D.A. Lab",
+    "copyright": "D.A. Lab",
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "files": [
+      "electron/**",
+      "www/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "resources/icon.png",
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "DA-Lab-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "D.A. Lab",
+      "installerLanguages": [
+        "uk_UA"
+      ],
+      "language": "1058"
+    }
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "sharp": "^0.35.6"
+  }
+}

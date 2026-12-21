@@ -1,0 +1,14 @@
+{
+  "appId": "ua.dalab.app",
+  "appName": "D.A. Lab",
+  "webDir": "www",
+  "server": {
+    "url": "https://vanaedynak.github.io/DentalLabPro/",
+    "errorPath": "offline.html",
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0f1f33"
+  }
+}
