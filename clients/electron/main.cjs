@@ -23,7 +23,7 @@ function createWindow() {
     minWidth: 380,
     minHeight: 560,
     show: false,
-    backgroundColor: '#0f1f33',
+    backgroundColor: '#0b0b0d',
     title: 'D.A. Lab',
     icon: path.join(__dirname, '..', 'resources', 'icon.png'),
     autoHideMenuBar: true,

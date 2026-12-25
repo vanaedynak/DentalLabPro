@@ -1,6 +1,6 @@
 {
   "name": "dalab-clients",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "D.A. Lab — установщики для Windows и Android (оболочки над сайтом)",
   "author": "D.A. Lab",
