@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { releaseUserIfOrphaned } from '../../common/release-user';
 import { DEFAULT_USER_PREFERENCES } from '@dentallab/shared';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -79,6 +79,9 @@ export class DoctorsService {
   }
 
   async getById(auth: AuthContext, id: string) {
+    if (auth.roleCode === 'DOCTOR' && auth.doctorProfileId && id !== auth.doctorProfileId) {
+      throw new ForbiddenException('Немає доступу до картки іншого лікаря');
+    }
     const doctor = await this.prisma.doctor.findFirst({
       where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
       include: {
@@ -137,6 +140,9 @@ export class DoctorsService {
       attachments,
       orders: doctor.orders.map((o) => ({
         ...o,
+        ...(auth.roleCode === 'DOCTOR'
+          ? { technicianId: null, technicianIds: [], technician: null }
+          : {}),
         autoDoctorPrice: toNum(o.autoDoctorPrice || o.totalDoctorPrice),
         discountAmount: toNum(o.discountAmount),
         surchargeAmount: toNum(o.surchargeAmount),
@@ -144,13 +150,24 @@ export class DoctorsService {
         totalDoctorPrice: toNum(o.totalDoctorPrice),
         paidAmount: toNum(o.paidAmount),
         debtAmount: round2(Math.max(0, toNum(o.totalDoctorPrice) - toNum(o.paidAmount))),
-        items: (o.items || []).map((it) => ({
-          ...it,
-          quantity: toNum(it.quantity),
-          unitDoctorPrice: toNum(it.unitDoctorPrice),
-          lineDoctorTotal: toNum(it.lineDoctorTotal),
-          toothCodes: Array.isArray(it.toothCodesJson) ? it.toothCodesJson : [],
-        })),
+        items: (o.items || []).map((it) => {
+          const meta = (it.metadataJson && typeof it.metadataJson === 'object' ? it.metadataJson : {}) as any;
+          return {
+            ...it,
+            ...(auth.roleCode === 'DOCTOR'
+              ? {
+                  assignedTechnicianId: null,
+                  unitTechPay: null,
+                  lineTechTotal: null,
+                  metadataJson: { ...meta, manualTechPay: null },
+                }
+              : {}),
+            quantity: toNum(it.quantity),
+            unitDoctorPrice: toNum(it.unitDoctorPrice),
+            lineDoctorTotal: toNum(it.lineDoctorTotal),
+            toothCodes: Array.isArray(it.toothCodesJson) ? it.toothCodesJson : [],
+          };
+        }),
       })),
       payments: doctor.payments.map((p) => ({ ...p, amount: toNum(p.amount) })),
       priceOverrides: doctor.priceOverrides.map((po) => ({

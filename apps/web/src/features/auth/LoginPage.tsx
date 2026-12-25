@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Eye, EyeOff, Lock, User } from 'lucide-react';
 import { apiRequest, IS_DEMO_MODE } from '@/lib/api';
@@ -196,6 +197,7 @@ const SILVER_BTN_STYLE: React.CSSProperties = {
 export const LoginPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const setSession = useAuthStore((s) => s.setSession);
 
   const activeLng = (i18n.resolvedLanguage || i18n.language || 'uk').slice(0, 2);
@@ -230,6 +232,7 @@ export const LoginPage: React.FC = () => {
           deviceName: navigator.userAgent.slice(0, 48),
         },
       });
+      queryClient.clear();
       setSession(res);
       toast.success(`Вітаємо, ${res.user.fullName}!`);
       navigate('/');

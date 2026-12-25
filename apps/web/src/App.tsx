@@ -81,6 +81,14 @@ function OrderEditorRoute() {
   return <OrderEditorPage key={id || 'new'} />;
 }
 
+function EmployeesRouteGuard() {
+  const roleCode = useAuthStore((s) => s.activeMembership?.roleCode);
+  if (roleCode === 'DOCTOR') {
+    return <Navigate to="/orders" replace />;
+  }
+  return <EmployeesPage />;
+}
+
 export function App() {
   // GitHub Pages cannot serve deep links, so static hosting builds use hash URLs.
   const Router =
@@ -93,7 +101,8 @@ export function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route element={<ProtectedShell />}>
             <Route index element={<Navigate to="/orders" replace />} />
-            <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/orders" element={<OrdersPage mode="orders" />} />
+            <Route path="/orders/incoming" element={<OrdersPage mode="incoming" />} />
             <Route path="/orders/new" element={<OrderEditorRoute />} />
             <Route path="/orders/:id/edit" element={<OrderEditorRoute />} />
             <Route path="/personalization" element={<PersonalizationPage />} />
@@ -103,7 +112,7 @@ export function App() {
             <Route path="/formulas" element={<Navigate to="/catalog" replace />} />
             <Route path="/doctors" element={<DoctorsPage />} />
             <Route path="/doctors/:id" element={<DoctorDetailPage />} />
-            <Route path="/employees" element={<EmployeesPage />} />
+            <Route path="/employees" element={<EmployeesRouteGuard />} />
             <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/audit" element={<AuditPage />} />
             <Route path="/settings" element={<SettingsPage />} />

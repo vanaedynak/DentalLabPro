@@ -41,7 +41,9 @@ export class SearchService {
             { patientName: { contains: query, mode: 'insensitive' } },
             { comment: { contains: query, mode: 'insensitive' } },
             { doctor: { fullName: { contains: query, mode: 'insensitive' } } },
-            { technician: { user: { fullName: { contains: query, mode: 'insensitive' } } } },
+            ...(auth.roleCode === 'DOCTOR'
+              ? []
+              : [{ technician: { user: { fullName: { contains: query, mode: 'insensitive' } } } }]),
             { status: { name: { contains: query, mode: 'insensitive' } } },
             { items: { some: { titleSnapshot: { contains: query, mode: 'insensitive' } } } },
             { teeth: { some: { toothCode: { contains: query } } } },
@@ -58,6 +60,9 @@ export class SearchService {
         where: {
           laboratoryId: auth.laboratoryId,
           deletedAt: null,
+          ...(auth.roleCode === 'DOCTOR' && auth.doctorProfileId
+            ? { id: auth.doctorProfileId }
+            : {}),
           OR: [
             { fullName: { contains: query, mode: 'insensitive' } },
             { clinicName: { contains: query, mode: 'insensitive' } },
@@ -78,20 +83,22 @@ export class SearchService {
         include: { category: { select: { name: true } } },
         take: 8,
       }),
-      this.prisma.laboratoryMember.findMany({
-        where: {
-          laboratoryId: auth.laboratoryId,
-          deletedAt: null,
-          user: {
-            OR: [
-              { fullName: { contains: query, mode: 'insensitive' } },
-              { phone: { contains: query, mode: 'insensitive' } },
-            ],
-          },
-        },
-        include: { user: { select: { fullName: true, phone: true } }, role: { select: { name: true } } },
-        take: 6,
-      }),
+      auth.roleCode === 'DOCTOR'
+        ? Promise.resolve([])
+        : this.prisma.laboratoryMember.findMany({
+            where: {
+              laboratoryId: auth.laboratoryId,
+              deletedAt: null,
+              user: {
+                OR: [
+                  { fullName: { contains: query, mode: 'insensitive' } },
+                  { phone: { contains: query, mode: 'insensitive' } },
+                ],
+              },
+            },
+            include: { user: { select: { fullName: true, phone: true } }, role: { select: { name: true } } },
+            take: 6,
+          }),
     ]);
 
     return {
@@ -100,7 +107,7 @@ export class SearchService {
         orderNumber: o.orderNumber,
         patientName: o.patientName,
         doctorName: o.doctor.fullName,
-        status: o.status,
+        status: o.approvalStatus === 'pending' ? { name: 'Очікує підтвердження', color: '#F59E0B' } : o.status,
         dueDate: o.dueDate,
       })),
       doctors: doctors.map((d) => ({

@@ -158,11 +158,30 @@ export const CollapsibleSection: React.FC<{
   title: string;
   subtitle?: string;
   defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   badge?: React.ReactNode;
+  trailing?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
-}> = ({ title, subtitle, defaultOpen = false, badge, children, className }) => {
-  const [open, setOpen] = useState(defaultOpen);
+}> = ({
+  title,
+  subtitle,
+  defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
+  badge,
+  trailing,
+  children,
+  className,
+}) => {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const toggle = () => {
+    const next = !open;
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   return (
     <div
       className={cn(
@@ -172,16 +191,18 @@ export const CollapsibleSection: React.FC<{
     >
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition cursor-pointer"
+        onClick={toggle}
+        aria-expanded={open}
+        className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition cursor-pointer"
       >
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</span>
             {badge}
           </div>
           {subtitle && <div className="text-xs text-slate-400 truncate mt-0.5">{subtitle}</div>}
         </div>
+        {trailing && <div className="shrink-0">{trailing}</div>}
         <ChevronDown
           className={cn(
             'w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0',

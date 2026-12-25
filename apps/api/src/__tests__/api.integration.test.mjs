@@ -22,12 +22,17 @@ async function req(path, { method = 'GET', token, body } = {}) {
 
 describe('DentalLab PRO — orders, documents and access', () => {
   let ownerToken = '';
+  let adminToken = '';
   let techToken = '';
   let doctorToken = '';
   let createdOrderId = '';
   let legacyOrderId = '';
+  let scenario1OrderId = '';
+  let scenario2OrderId = '';
+  let tech1Id = '';
+  let tech2Id = '';
 
-  it('authenticates Owner, Technician, and Doctor accounts cleanly', async () => {
+  it('authenticates Owner, Admin, Technician, and Doctor accounts cleanly', async () => {
     const owner = await req('/auth/login', {
       method: 'POST',
       body: { identifier: 'owner', password: 'Owner123!' },
@@ -36,6 +41,14 @@ describe('DentalLab PRO — orders, documents and access', () => {
     assert.ok(owner.json.accessToken);
     assert.equal(owner.json.activeMembership.roleCode, 'OWNER');
     ownerToken = owner.json.accessToken;
+
+    const admin = await req('/auth/login', {
+      method: 'POST',
+      body: { identifier: 'admin', password: 'Admin123!' },
+    });
+    assert.equal(admin.status, 201);
+    assert.equal(admin.json.activeMembership.roleCode, 'ADMIN');
+    adminToken = admin.json.accessToken;
 
     const tech = await req('/auth/login', {
       method: 'POST',
@@ -94,6 +107,9 @@ describe('DentalLab PRO — orders, documents and access', () => {
     ]);
     const doctor = doctors.json[0];
     const technician = employees.json.find((employee) => employee.user.login === 'tech1');
+    const technician2 = employees.json.find((employee) => employee.user.login === 'tech2');
+    tech1Id = technician?.id || '';
+    tech2Id = technician2?.id || '';
     const ready = statuses.json.find((status) => status.code === 'READY');
     assert.ok(doctor && technician && ready);
 
@@ -108,12 +124,24 @@ describe('DentalLab PRO — orders, documents and access', () => {
     });
     assert.equal(missingName.status, 400);
 
+    const missingTotalPay = await req('/orders', {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        doctorId: doctor.id,
+        patientFirstName: 'Олена',
+        items: [{ titleSnapshot: 'Керамічна коронка', toothCodes: ['11'] }],
+      },
+    });
+    assert.equal(missingTotalPay.status, 400, 'Lab order must require totalTechPay');
+
     const firstNameOnly = await req('/orders', {
       method: 'POST',
       token: ownerToken,
       body: {
         doctorId: doctor.id,
         patientFirstName: 'Олена',
+        totalTechPay: 300,
         items: [{ titleSnapshot: 'Керамічна коронка', toothCodes: ['11'] }],
       },
     });
@@ -130,6 +158,7 @@ describe('DentalLab PRO — orders, documents and access', () => {
         patientFirstName: '  Марія ',
         patientLastName: ' Коваль ',
         technicianId: technician.id,
+        totalTechPay: 600,
         priority: 'urgent',
         teeth: bridgeTeeth.map(({ toothCode, role }) => ({ toothCode, dentition: 'permanent', state: role })),
         items: [
@@ -218,6 +247,7 @@ describe('DentalLab PRO — orders, documents and access', () => {
       body: {
         doctorId: doctors.json[0].id,
         patientName: name,
+        totalTechPay: 250,
         items: [{ titleSnapshot: 'Ремонт конструкції', unit: 'piece' }],
       },
     });
@@ -233,8 +263,209 @@ describe('DentalLab PRO — orders, documents and access', () => {
     assert.equal(updated.json.patientFirstName, null);
   });
 
+  it('Scenario 1 & 3: unpaid orders, owner-only payout, history, and double-payout protection', async () => {
+    const [doctors, statuses] = await Promise.all([
+      req('/doctors', { token: ownerToken }),
+      req('/orders/statuses', { token: ownerToken }),
+    ]);
+    const doctor = doctors.json[0];
+    const ready = statuses.json.find((s) => s.code === 'READY');
+    assert.ok(doctor && ready);
+
+    // Create order with 2 technicians and exact full payout of 500 UAH (NOT multiplied!)
+    const created = await req('/orders', {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        doctorId: doctor.id,
+        patientFirstName: 'Сценарій',
+        patientLastName: 'Перший',
+        technicianIds: [tech1Id, tech2Id].filter(Boolean),
+        totalTechPay: 500,
+        items: [{ titleSnapshot: 'Металокераміка (зуб 11)', toothCodes: ['11'] }],
+      },
+    });
+    assert.equal(created.status, 201, created.text);
+    scenario1OrderId = created.json.id;
+    assert.equal(created.json.totalTechPay, 500);
+    assert.equal(created.json.techPayoutStatus, 'unpaid');
+
+    // Cannot pay while IN_PROGRESS
+    const earlyPay = await req(`/orders/${scenario1OrderId}/payout`, {
+      method: 'POST',
+      token: ownerToken,
+      body: { paymentMethod: 'cash' },
+    });
+    assert.equal(earlyPay.status, 400);
+
+    // Move to READY -> becomes unpaid ready order
+    const markedReady = await req(`/orders/${scenario1OrderId}/status`, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { statusId: ready.id },
+    });
+    assert.equal(markedReady.status, 200, markedReady.text);
+    assert.equal(markedReady.json.status.isFinal, true);
+    assert.equal(markedReady.json.techPayoutStatus, 'unpaid');
+
+    const unpaidList = await req('/orders?techPayoutStatus=unpaid', { token: ownerToken });
+    assert.ok(unpaidList.json.some((o) => o.id === scenario1OrderId));
+
+    // Security: Admin, Technician, and Doctor CANNOT pay out orders!
+    for (const [label, tok] of [['ADMIN', adminToken], ['TECHNICIAN', techToken], ['DOCTOR', doctorToken]]) {
+      const denied = await req(`/orders/${scenario1OrderId}/payout`, {
+        method: 'POST',
+        token: tok,
+        body: { paymentMethod: 'cash' },
+      });
+      assert.equal(denied.status, 403, `${label} must be forbidden from paying out orders`);
+    }
+
+    // Security: Concurrent double payout -> strictly ONE succeeds (201), the other gets 409 Conflict!
+    const [p1, p2] = await Promise.all([
+      req(`/orders/${scenario1OrderId}/payout`, {
+        method: 'POST',
+        token: ownerToken,
+        body: { paymentMethod: 'cash', comment: 'Виплата тесту' },
+      }),
+      req(`/orders/${scenario1OrderId}/payout`, {
+        method: 'POST',
+        token: ownerToken,
+        body: { paymentMethod: 'cash', comment: 'Дубль тесту' },
+      }),
+    ]);
+    const codes = [p1.status, p2.status].sort();
+    assert.deepEqual(codes, [201, 409], `Expected one 201 and one 409, got ${JSON.stringify(codes)}`);
+
+    // Verify paid order disappears from unpaid, stays in all, and appears in payout history
+    const unpaidAfter = await req('/orders?techPayoutStatus=unpaid', { token: ownerToken });
+    assert.ok(!unpaidAfter.json.some((o) => o.id === scenario1OrderId));
+
+    const allAfter = await req('/orders', { token: ownerToken });
+    const paidOrder = allAfter.json.find((o) => o.id === scenario1OrderId);
+    assert.ok(paidOrder);
+    assert.equal(paidOrder.techPayoutStatus, 'paid');
+    assert.equal(paidOrder.techPaidAmount, 500);
+
+    const history = await req('/orders/payouts/history', { token: ownerToken });
+    assert.equal(history.status, 200);
+    assert.ok(history.json.items.some((h) => h.orderId === scenario1OrderId && h.amount === 500));
+
+    // Third payout attempt is also rejected
+    const triplePay = await req(`/orders/${scenario1OrderId}/payout`, {
+      method: 'POST',
+      token: ownerToken,
+    });
+    assert.equal(triplePay.status, 409);
+  });
+
+  it('Scenario 2 & 3: doctor order inbox, edit & approve flow, and doctor staff secrecy', async () => {
+    // Doctor MUST NOT access /employees or /documents/payslip or see lab employees in /search
+    const docEmployees = await req('/employees', { token: doctorToken });
+    assert.equal(docEmployees.status, 403, 'Doctor must not list lab employees');
+    if (tech1Id) {
+      const docEmpDetail = await req(`/employees/${tech1Id}`, { token: doctorToken });
+      assert.equal(docEmpDetail.status, 403, 'Doctor must not view employee details');
+      const docPayslip = await req(`/documents/payslip/${tech1Id}/pdf`, { token: doctorToken });
+      assert.equal(docPayslip.status, 403, 'Doctor must not download employee payslip');
+    }
+    const docSearch = await req('/search?q=Бондаренко', { token: doctorToken });
+    assert.equal(docSearch.status, 200);
+    assert.deepEqual(docSearch.json.employees, [], 'Doctor search must never return lab employees');
+
+    // Doctor submits order (without totalTechPay, attempting to sneak technicianId)
+    const beforeCount = (await req('/orders/incoming/count', { token: ownerToken })).json.pendingCount;
+    const submitted = await req('/orders', {
+      method: 'POST',
+      token: doctorToken,
+      body: {
+        patientFirstName: 'Вхідний',
+        patientLastName: 'Тест',
+        toothShade: 'A2',
+        technicianId: tech1Id,
+        comment: 'Прохання від лікаря',
+        items: [{ titleSnapshot: 'Цирконієва коронка (зуб 21)', toothCodes: ['21'] }],
+      },
+    });
+    assert.equal(submitted.status, 201, submitted.text);
+    scenario2OrderId = submitted.json.id;
+    assert.equal(submitted.json.approvalStatus, 'pending');
+    assert.equal(submitted.json.technicianId, null, 'Doctor cannot assign or see technicians');
+    assert.deepEqual(submitted.json.technicians, []);
+    assert.equal(submitted.json.totalTechPay, null);
+
+    // Owner sees it in incoming inbox & count incremented, NOT in general orders
+    const afterCount = (await req('/orders/incoming/count', { token: ownerToken })).json.pendingCount;
+    assert.equal(afterCount, beforeCount + 1);
+
+    const incoming = await req('/orders?approvalStatus=pending', { token: ownerToken });
+    assert.ok(incoming.json.some((o) => o.id === scenario2OrderId));
+
+    const generalBefore = await req('/orders', { token: ownerToken });
+    assert.ok(!generalBefore.json.some((o) => o.id === scenario2OrderId));
+
+    // Cannot approve without setting totalTechPay
+    const approveNoPay = await req(`/orders/${scenario2OrderId}/approve`, {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    assert.equal(approveNoPay.status, 400);
+
+    // Lab edits pending order (adds technician, updates shade, sets totalTechPay)
+    const edited = await req(`/orders/${scenario2OrderId}`, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: {
+        technicianIds: [tech1Id].filter(Boolean),
+        toothShade: 'A3',
+        totalTechPay: 750,
+        comment: 'Перевірено лабораторією',
+      },
+    });
+    assert.equal(edited.status, 200, edited.text);
+    assert.equal(edited.json.approvalStatus, 'pending');
+    assert.equal(edited.json.toothShade, 'A3');
+    assert.equal(edited.json.totalTechPay, 750);
+
+    // Lab approves order -> moves to general orders with IN_PROGRESS status
+    const approved = await req(`/orders/${scenario2OrderId}/approve`, {
+      method: 'POST',
+      token: ownerToken,
+      body: { totalTechPay: 750 },
+    });
+    assert.equal(approved.status, 201, approved.text);
+    assert.equal(approved.json.approvalStatus, 'approved');
+    assert.equal(approved.json.status.code, 'IN_PROGRESS');
+    assert.equal(approved.json.toothShade, 'A3');
+    assert.equal(approved.json.totalTechPay, 750);
+    assert.equal(approved.json.doctorId, submitted.json.doctorId);
+
+    // Double approve returns 409
+    const doubleApprove = await req(`/orders/${scenario2OrderId}/approve`, {
+      method: 'POST',
+      token: ownerToken,
+      body: { totalTechPay: 750 },
+    });
+    assert.equal(doubleApprove.status, 409);
+
+    // Verify it left incoming and joined general orders
+    const incomingAfter = await req('/orders?approvalStatus=pending', { token: ownerToken });
+    assert.ok(!incomingAfter.json.some((o) => o.id === scenario2OrderId));
+    const generalAfter = await req('/orders', { token: ownerToken });
+    assert.ok(generalAfter.json.some((o) => o.id === scenario2OrderId));
+
+    // Verify Doctor viewing the approved order still CANNOT see technician or tech pay
+    const docView = await req(`/orders/${scenario2OrderId}`, { token: doctorToken });
+    assert.equal(docView.status, 200);
+    assert.equal(docView.json.technician, null);
+    assert.deepEqual(docView.json.technicians, []);
+    assert.equal(docView.json.totalTechPay, null);
+    assert.equal(docView.json.techPayoutStatus, null);
+  });
+
   after(async () => {
-    for (const id of [createdOrderId, legacyOrderId].filter(Boolean)) {
+    for (const id of [createdOrderId, legacyOrderId, scenario1OrderId, scenario2OrderId].filter(Boolean)) {
       const result = await req(`/orders/${id}`, { method: 'DELETE', token: ownerToken });
       assert.equal(result.status, 200);
     }

@@ -60,6 +60,7 @@ const BUILTIN_NAV_DEFINITIONS: NavDef[] = [
   { id: 'employees', path: '/employees', iconKey: 'Users', icon: Users, perm: null, group: 'main' },
   { id: 'catalog', path: '/catalog', iconKey: 'BookOpen', icon: BookOpen, perm: PERMISSIONS.CATALOG_VIEW, group: 'main' },
   { id: 'personalization', path: '/personalization', iconKey: 'Palette', icon: Palette, perm: null, group: 'main' },
+  { id: 'incoming-orders', path: '/orders/incoming', iconKey: 'ClipboardList', icon: ClipboardList, perm: PERMISSIONS.ORDERS_VIEW_ALL, group: 'main' },
   { id: 'tooth-colors', path: '/tooth-colors', iconKey: 'Paintbrush', icon: Paintbrush, perm: null, group: 'more' },
   { id: 'documents', path: '/documents', iconKey: 'FileText', icon: FileText, perm: PERMISSIONS.DOCUMENTS_PRINT, group: 'more' },
   { id: 'audit', path: '/audit', iconKey: 'ShieldCheck', icon: ShieldCheck, perm: PERMISSIONS.AUDIT_VIEW, group: 'more' },
@@ -108,11 +109,22 @@ export const AppShell: React.FC = () => {
   const isWorkspaceShell = layout === 'workspace';
   const hiddenBlocks = new Set(preferences.hiddenBlocks || []);
 
+  const isDoctor = activeMembership?.roleCode === 'DOCTOR';
+  const canViewIncoming = can(PERMISSIONS.ORDERS_VIEW_ALL);
+
   const { data: notifData } = useQuery({
     queryKey: ['notifications'],
     queryFn: () => apiRequest('/notifications'),
     refetchInterval: 30000,
   });
+
+  const { data: incomingCountData } = useQuery({
+    queryKey: ['incoming-orders-count'],
+    queryFn: () => apiRequest('/orders/incoming/count'),
+    enabled: canViewIncoming,
+    refetchInterval: 20000,
+  });
+  const incomingPendingCount = incomingCountData?.pendingCount || 0;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -140,6 +152,7 @@ export const AppShell: React.FC = () => {
     const cfgMap = new Map(cfgList.map((s) => [s.id, s]));
 
     const builtIns: NavDef[] = BUILTIN_NAV_DEFINITIONS.filter((item) => {
+      if (item.id === 'employees' && isDoctor) return false;
       if (item.perm && !can(item.perm)) return false;
       const cfg = cfgMap.get(item.id);
       if (cfg && !cfg.visible) return false;
@@ -150,7 +163,7 @@ export const AppShell: React.FC = () => {
         ...item,
         label: cfg?.label || t(`nav.${item.id}`),
         icon: cfg?.icon ? getNavIcon(cfg.icon) : item.icon,
-        group: cfg?.group || item.group,
+        group: item.id === 'incoming-orders' ? 'main' : cfg?.group || item.group,
       };
     });
 
@@ -172,7 +185,7 @@ export const AppShell: React.FC = () => {
       const ob = cfgMap.get(b.id)?.order ?? 99;
       return oa - ob;
     });
-  }, [preferences.sidebarItems, can, t]);
+  }, [preferences.sidebarItems, can, t, isDoctor]);
 
   const orderedBottomNav = useMemo<Array<BottomNavItemConfig & { resolvedLabel: string; IconComp: React.ComponentType<{ className?: string }> }>>(() => {
     const list =
@@ -184,6 +197,7 @@ export const AppShell: React.FC = () => {
     return list
       .filter((item) => item.visible)
       .filter((item) => {
+        if ((item.id === 'employees' || item.path === '/employees') && isDoctor) return false;
         if (item.id === 'new_order' || item.path === '/orders/new') {
           return can(PERMISSIONS.ORDERS_CREATE);
         }
@@ -220,7 +234,7 @@ export const AppShell: React.FC = () => {
           IconComp,
         };
       });
-  }, [preferences.bottomNavItems, preferences.sidebarItems, can, t]);
+  }, [preferences.bottomNavItems, preferences.sidebarItems, can, t, isDoctor]);
 
   const mainNav = orderedNav.filter((i) => i.group === 'main');
   const secondaryNav = orderedNav.filter((i) => i.group === 'more');
@@ -272,6 +286,7 @@ export const AppShell: React.FC = () => {
     try {
       await apiRequest('/auth/logout', { method: 'POST', body: { refreshToken } });
     } catch {}
+    queryClient.clear();
     logout();
     navigate('/login');
   };
@@ -316,6 +331,7 @@ export const AppShell: React.FC = () => {
   const renderNavLink = (item: NavDef, iconClass = 'w-[18px] h-[18px] shrink-0') => {
     const Icon = item.icon;
     const label = item.label || t(`nav.${item.id}`);
+    const badgeCount = item.id === 'incoming-orders' ? incomingPendingCount : 0;
     if (/^https?:\/\//i.test(item.path)) {
       return (
         <a
@@ -335,12 +351,22 @@ export const AppShell: React.FC = () => {
       <NavLink
         key={item.id}
         to={item.path}
-        end={item.path === '/'}
+        end={item.path === '/' || item.path === '/orders'}
         title={collapsed ? label : undefined}
-        className={({ isActive }) => navLinkClass(isActive)}
+        className={({ isActive }) => cn(navLinkClass(isActive), 'relative')}
       >
         <Icon className={iconClass} />
-        {!collapsed && <span className="truncate">{label}</span>}
+        {!collapsed && <span className="truncate flex-1">{label}</span>}
+        {badgeCount > 0 && (
+          <span
+            className={cn(
+              'min-w-[22px] h-[22px] px-1.5 rounded-full primary-bg text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0 shadow-xs',
+              collapsed && 'absolute top-1 right-1 min-w-[16px] h-[16px] text-[9px] px-1',
+            )}
+          >
+            {badgeCount > 99 ? '99+' : badgeCount}
+          </span>
+        )}
       </NavLink>
     );
   };
@@ -693,7 +719,7 @@ export const AppShell: React.FC = () => {
                   title={titleText}
                   className={({ isActive }) =>
                     cn(
-                      'w-[4.25rem] py-1.5 px-0.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all',
+                      'relative w-[4.25rem] py-1.5 px-0.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all',
                       isActive
                         ? 'accent-soft-bg accent-text font-bold'
                         : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10',
@@ -702,6 +728,11 @@ export const AppShell: React.FC = () => {
                 >
                   <Icon className="w-4.5 h-4.5" />
                   <span className="stream-nav-label">{titleText}</span>
+                  {id === 'incoming-orders' && incomingPendingCount > 0 && (
+                    <span className="absolute top-0.5 right-1 min-w-[16px] h-[16px] px-1 rounded-full primary-bg text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+                      {incomingPendingCount > 99 ? '99+' : incomingPendingCount}
+                    </span>
+                  )}
                 </NavLink>
               );
             })}

@@ -68,7 +68,8 @@ export const DoctorDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { activeLaboratory, can } = useAuthStore();
+  const { activeLaboratory, can, activeMembership } = useAuthStore();
+  const isDoctor = activeMembership?.roleCode === 'DOCTOR';
   const currency = activeLaboratory?.defaultCurrency || 'UAH';
   const canManage = can(PERMISSIONS.DOCTORS_MANAGE);
 
@@ -493,7 +494,7 @@ export const DoctorDetailPage: React.FC = () => {
                         <th className="table-cell-density text-left font-semibold">Дата видачі</th>
                         <th className="table-cell-density text-left font-semibold">Дедлайн</th>
                         <th className="table-cell-density text-left font-semibold">Призначені роботи</th>
-                        <th className="table-cell-density text-left font-semibold">Технік</th>
+                        {!isDoctor && <th className="table-cell-density text-left font-semibold">Технік</th>}
                         <th className="table-cell-density text-right font-semibold">Вартість</th>
                         <th className="table-cell-density text-left font-semibold">Статус</th>
                         {can(PERMISSIONS.ORDERS_EDIT) && <th className="table-cell-density w-10" />}
@@ -544,11 +545,13 @@ export const DoctorDetailPage: React.FC = () => {
                                 <OrderWorksLine items={o.items} />
                               </div>
                             </td>
-                            <td className="table-cell-density text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                              {orderTechnicianNames(o) || (
-                                <span className="text-slate-400">Не призначено</span>
-                              )}
-                            </td>
+                            {!isDoctor && (
+                              <td className="table-cell-density text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                {orderTechnicianNames(o) || (
+                                  <span className="text-slate-400">Не призначено</span>
+                                )}
+                              </td>
+                            )}
                             <td className="table-cell-density text-right whitespace-nowrap">
                               <div className="font-display font-extrabold tabular-nums text-slate-900 dark:text-white">
                                 {formatMoney(o.totalDoctorPrice, o.currency || currency)}
@@ -560,7 +563,9 @@ export const DoctorDetailPage: React.FC = () => {
                               )}
                             </td>
                             <td className="table-cell-density whitespace-nowrap">
-                              <Badge color={o.status?.color}>{o.status?.name}</Badge>
+                              <Badge color={o.approvalStatus === 'pending' ? '#D97706' : o.status?.color}>
+                          {o.approvalStatus === 'pending' ? 'Очікує підтвердження' : o.status?.name}
+                        </Badge>
                             </td>
                             {can(PERMISSIONS.ORDERS_EDIT) && (
                               <td className="table-cell-density text-right">
@@ -606,7 +611,9 @@ export const DoctorDetailPage: React.FC = () => {
                             <ShadeBadge shade={o.toothShade} />
                           </div>
                         </div>
-                        <Badge color={o.status?.color}>{o.status?.name}</Badge>
+                        <Badge color={o.approvalStatus === 'pending' ? '#D97706' : o.status?.color}>
+                          {o.approvalStatus === 'pending' ? 'Очікує підтвердження' : o.status?.name}
+                        </Badge>
                       </div>
 
                       <div className="space-y-1.5 min-w-0">

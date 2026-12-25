@@ -75,6 +75,17 @@ export class OrdersController {
     return this.service.deleteTemplate(auth, id);
   }
 
+  @Get('incoming/count')
+  incomingCount(@CurrentAuth() auth: AuthContext) {
+    return this.service.getIncomingCount(auth);
+  }
+
+  @Get('payouts/history')
+  @RequirePermissions(PERMISSIONS.ORDERS_VIEW_FINANCIALS)
+  payoutHistory(@CurrentAuth() auth: AuthContext, @Query() query: any) {
+    return this.service.listTechPayoutHistory(auth, query);
+  }
+
   @Get()
   list(@CurrentAuth() auth: AuthContext, @Query() query: any) {
     return this.service.listOrders(auth, query);
@@ -89,6 +100,18 @@ export class OrdersController {
   @RequirePermissions(PERMISSIONS.ORDERS_CREATE)
   create(@CurrentAuth() auth: AuthContext, @Body() body: any) {
     return this.service.createOrder(auth, body);
+  }
+
+  @Post(':id/approve')
+  @RequirePermissions(PERMISSIONS.ORDERS_EDIT, PERMISSIONS.ORDERS_VIEW_ALL)
+  approve(@CurrentAuth() auth: AuthContext, @Param('id') id: string, @Body() body: any) {
+    return this.service.approveOrder(auth, id, body);
+  }
+
+  @Post(':id/payout')
+  @RequirePermissions(PERMISSIONS.SALARIES_PAYOUT)
+  payout(@CurrentAuth() auth: AuthContext, @Param('id') id: string, @Body() body: any) {
+    return this.service.payoutOrder(auth, id, body);
   }
 
   @Patch(':id')

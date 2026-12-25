@@ -23,6 +23,7 @@ export const CommandPalette: React.FC<{
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const currency = useAuthStore((s) => s.activeLaboratory?.defaultCurrency || 'UAH');
+  const isDoctor = useAuthStore((s) => s.activeMembership?.roleCode === 'DOCTOR');
 
   useEffect(() => {
     if (!open) {
@@ -192,7 +193,7 @@ export const CommandPalette: React.FC<{
             </div>
           )}
 
-          {results?.employees?.length > 0 && (
+          {!isDoctor && results?.employees?.length > 0 && (
             <div>
               <div className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Співробітники ({results.employees.length})

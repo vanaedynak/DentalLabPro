@@ -523,6 +523,7 @@ export const DEFAULT_SIDEBAR_ITEMS: SidebarItemConfig[] = [
   { id: 'catalog', visible: true, order: 5 },
   { id: 'tooth-colors', visible: true, order: 6, group: 'more' },
   { id: 'personalization', visible: true, order: 7 },
+  { id: 'incoming-orders', visible: true, order: 8, group: 'main' },
   { id: 'documents', visible: true, order: 9 },
   { id: 'audit', visible: true, order: 10 },
   { id: 'settings', visible: true, order: 11 },

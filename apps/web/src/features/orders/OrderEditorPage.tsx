@@ -178,13 +178,17 @@ export const OrderEditorPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const { activeLaboratory, can, activeMembership, preferences } = useAuthStore();
+  const isDoctor = activeMembership?.roleCode === 'DOCTOR';
   const customToothColors = preferences.customToothColors || [];
   const currency = activeLaboratory?.defaultCurrency || 'UAH';
+  const currencyLabel = currency === 'UAH' ? 'грн' : currency;
   const isEditing = Boolean(editingId);
 
   const [mobileTab, setMobileTab] = useState<MobileTab>('formula');
+  const [worksOpen, setWorksOpen] = useState(false);
   const detailsRef = useRef<HTMLDivElement>(null);
   const constructionsRef = useRef<HTMLDivElement>(null);
+  const totalPayRef = useRef<HTMLInputElement>(null);
 
   // Queries
   const { data: editingOrder, isError: orderLoadFailed } = useQuery({
@@ -206,6 +210,7 @@ export const OrderEditorPage: React.FC = () => {
   const { data: employees = [] } = useQuery({
     queryKey: ['employees'],
     queryFn: () => apiRequest('/employees'),
+    enabled: !isDoctor,
   });
 
   const { data: statuses = [] } = useQuery({
@@ -256,6 +261,10 @@ export const OrderEditorPage: React.FC = () => {
   const [issuedDate, setIssuedDate] = useState(toInputDate(new Date()));
   const [dueDate, setDueDate] = useState(toInputDate(new Date(Date.now() + 5 * 86400000)));
   const [comment, setComment] = useState('');
+  const [totalTechPayText, setTotalTechPayText] = useState('');
+  const isPendingDoctorOrder = isEditing && editingOrder?.approvalStatus === 'pending';
+  const isOrderTechPaid = isEditing && editingOrder?.techPayoutStatus === 'paid';
+  const backTarget = isPendingDoctorOrder && can(PERMISSIONS.ORDERS_VIEW_ALL) ? '/orders/incoming' : '/orders';
 
   // Constructions & Per-Tooth Assignments
   const [constructions, setConstructions] = useState<ConstructionDraft[]>([]);
@@ -307,6 +316,11 @@ export const OrderEditorPage: React.FC = () => {
       setIssuedDate(toInputDate(editingOrder.issuedDate || editingOrder.createdAt));
       setDueDate(toInputDate(editingOrder.dueDate));
       setComment(editingOrder.comment || '');
+      setTotalTechPayText(
+        editingOrder.totalTechPay != null && Number(editingOrder.totalTechPay) > 0
+          ? String(editingOrder.totalTechPay)
+          : '',
+      );
       setConstructions(hydrateConstructionsFromOrder(editingOrder));
       setInitialized(true);
     } else if (!isEditing && !initialized) {
@@ -804,7 +818,80 @@ export const OrderEditorPage: React.FC = () => {
     setDueDate(toInputDate(new Date(baseMs + days * 86400000)));
   };
 
-  const handleSubmit = useCallback(async () => {
+  const buildPayload = useCallback(() => {
+    const writeName = !isEditing || nameChanged;
+    const rawTotal = totalTechPayText.replace(',', '.').trim();
+    const parsedTotal = rawTotal !== '' ? Number(rawTotal) : null;
+    return {
+      doctorId,
+      ...(writeName ? { patientFirstName: firstName.trim(), patientLastName: lastName.trim() } : {}),
+      toothShade,
+      ...(isDoctor ? {} : { technicianId: technicianId || null, technicianIds }),
+      ...(isDoctor || isPendingDoctorOrder ? {} : { statusId: statusId || undefined }),
+      priority,
+      issuedDate: new Date(issuedDate).toISOString(),
+      dueDate: new Date(dueDate).toISOString(),
+      comment,
+      ...(isDoctor
+        ? {}
+        : {
+            totalTechPay: parsedTotal != null && Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : rawTotal === '' ? '' : parsedTotal,
+          }),
+      version: editingOrder?.version,
+      teeth: derivedAnnotations,
+      items: constructions.map((grp) => {
+        const parsedPay =
+          !isDoctor && grp.manualTechPayText.trim() !== ''
+            ? Math.max(0, Number(grp.manualTechPayText) || 0)
+            : null;
+        return {
+          workItemId: null,
+          titleSnapshot: grp.groupName.trim() || 'Конструкція',
+          unit: grp.teeth.length > 0 ? 'tooth' : 'piece',
+          quantity: grp.teeth.length > 0 ? grp.teeth.length : 1,
+          toothCodes: grp.teeth.map((t) => t.toothCode),
+          manualTechPay: parsedPay,
+          assignedTechnicianId: isDoctor ? null : grp.assignedTechnicianId || technicianId || null,
+          notes: grp.notes || null,
+          metadata: {
+            groupId: grp.groupId,
+            groupName: grp.groupName.trim() || 'Конструкція',
+            constructionType: grp.constructionType,
+            constructionTypeName: grp.constructionTypeName,
+            jaw: grp.jaw ?? null,
+            dentureTeeth: grp.dentureTeeth,
+            bridgeNumber: grp.bridgeNumber ?? null,
+            color: grp.color,
+            teeth: grp.teeth,
+            manualTechPay: parsedPay,
+          } satisfies OrderWorkGroupMeta,
+        };
+      }),
+    };
+  }, [
+    isEditing,
+    nameChanged,
+    totalTechPayText,
+    doctorId,
+    firstName,
+    lastName,
+    toothShade,
+    isDoctor,
+    isPendingDoctorOrder,
+    technicianId,
+    technicianIds,
+    statusId,
+    priority,
+    issuedDate,
+    dueDate,
+    comment,
+    editingOrder,
+    derivedAnnotations,
+    constructions,
+  ]);
+
+  const handleSubmit = useCallback(async (opts?: { approveAfterSave?: boolean }) => {
+    const approveAfterSave = Boolean(opts?.approveAfterSave);
     const writeName = !isEditing || nameChanged;
     const resolvedName = writeName ? patientName : editingOrder?.patientName;
     if ((writeName && !firstName.trim()) || !resolvedName) {
@@ -813,7 +900,7 @@ export const OrderEditorPage: React.FC = () => {
       detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    if (!doctorId && activeMembership?.roleCode !== 'DOCTOR') {
+    if (!doctorId && !isDoctor) {
       toast.error('Виберіть лікаря');
       setMobileTab('details');
       detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -825,51 +912,21 @@ export const OrderEditorPage: React.FC = () => {
       return;
     }
 
+    const totalNum = Number(totalTechPayText.replace(',', '.').trim());
+    const needsTotalPay = !isDoctor && (!isPendingDoctorOrder || approveAfterSave);
+    if (needsTotalPay && (!totalTechPayText.trim() || !Number.isFinite(totalNum) || totalNum <= 0)) {
+      toast.error(`Вкажіть загальну вартість роботи (${currencyLabel})`);
+      setMobileTab('formula');
+      setTimeout(() => {
+        totalPayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        totalPayRef.current?.focus();
+      }, 60);
+      return;
+    }
+
     setSaving(true);
     try {
-      const payload = {
-        doctorId,
-        ...(writeName ? { patientFirstName: firstName.trim(), patientLastName: lastName.trim() } : {}),
-        toothShade,
-        technicianId: technicianId || null,
-        technicianIds,
-        statusId: statusId || undefined,
-        priority,
-        issuedDate: new Date(issuedDate).toISOString(),
-        dueDate: new Date(dueDate).toISOString(),
-        comment,
-        version: editingOrder?.version,
-        teeth: derivedAnnotations,
-        items: constructions.map((grp) => {
-          const parsedPay =
-            grp.manualTechPayText.trim() !== ''
-              ? Math.max(0, Number(grp.manualTechPayText) || 0)
-              : null;
-          return {
-            workItemId: null,
-            titleSnapshot: grp.groupName.trim() || 'Конструкція',
-            unit: grp.teeth.length > 0 ? 'tooth' : 'piece',
-            quantity: grp.teeth.length > 0 ? grp.teeth.length : 1,
-            toothCodes: grp.teeth.map((t) => t.toothCode),
-            manualTechPay: parsedPay,
-            assignedTechnicianId: grp.assignedTechnicianId || technicianId || null,
-            notes: grp.notes || null,
-            metadata: {
-              groupId: grp.groupId,
-              groupName: grp.groupName.trim() || 'Конструкція',
-              constructionType: grp.constructionType,
-              constructionTypeName: grp.constructionTypeName,
-              jaw: grp.jaw ?? null,
-              dentureTeeth: grp.dentureTeeth,
-              bridgeNumber: grp.bridgeNumber ?? null,
-              color: grp.color,
-              teeth: grp.teeth,
-              manualTechPay: parsedPay,
-            } satisfies OrderWorkGroupMeta,
-          };
-        }),
-      };
-
+      const payload = buildPayload();
       const saved = isEditing
         ? await apiRequest(`/orders/${editingId}`, { method: 'PATCH', body: payload })
         : await apiRequest('/orders', { method: 'POST', body: payload });
@@ -888,14 +945,29 @@ export const OrderEditorPage: React.FC = () => {
         }
       }
 
+      if (approveAfterSave && saved?.id) {
+        await apiRequest(`/orders/${saved.id}/approve`, {
+          method: 'POST',
+          body: { totalTechPay: totalNum },
+        });
+      }
+
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order', saved?.id] });
+      queryClient.invalidateQueries({ queryKey: ['incoming-orders-count'] });
       queryClient.invalidateQueries({ queryKey: ['doctors'] });
       queryClient.invalidateQueries({ queryKey: ['doctor', doctorId] });
       queryClient.invalidateQueries({ queryKey: ['employees'] });
 
-      if (isEditing) {
-        toast.success(`Наряд ${saved.orderNumber || ''} оновлено`);
+      if (approveAfterSave) {
+        toast.success(`Наряд ${saved.orderNumber || ''} схвалено і передано в роботу`);
         navigate(`/orders?open=${saved.id}`);
+      } else if (isEditing) {
+        toast.success(`Наряд ${saved.orderNumber || ''} оновлено`);
+        navigate(isPendingDoctorOrder && can(PERMISSIONS.ORDERS_VIEW_ALL) ? `/orders/incoming?open=${saved.id}` : `/orders?open=${saved.id}`);
+      } else if (isDoctor) {
+        toast.success(`Наряд ${saved.orderNumber || ''} відправлено в лабораторію · очікує підтвердження`);
+        navigate('/orders');
       } else {
         const q = new URLSearchParams({
           createdId: saved.id || '',
@@ -912,24 +984,19 @@ export const OrderEditorPage: React.FC = () => {
   }, [
     patientName,
     doctorId,
-    activeMembership,
+    isDoctor,
+    isPendingDoctorOrder,
     constructions,
     firstName,
-    lastName,
     nameChanged,
-    toothShade,
-    technicianId,
-    technicianIds,
-    statusId,
-    priority,
-    issuedDate,
-    dueDate,
-    comment,
+    totalTechPayText,
+    currencyLabel,
+    buildPayload,
     editingOrder,
-    derivedAnnotations,
     isEditing,
     editingId,
     draftPhotos,
+    can,
     queryClient,
     navigate,
   ]);
@@ -986,7 +1053,7 @@ export const OrderEditorPage: React.FC = () => {
       <div className="sticky top-0 lg:top-16 z-20 -mx-3 px-3 py-2.5 sm:mx-0 sm:px-0 liquid-glass-header flex flex-col gap-2.5 rounded-b-3xl sm:rounded-3xl">
         <div className="flex items-center justify-between gap-2.5 sm:px-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <IconCircleButton size="sm" onClick={() => navigate('/orders')} title="До нарядів">
+            <IconCircleButton size="sm" onClick={() => navigate(backTarget)} title="Назад">
               <ChevronLeft className="w-5 h-5" />
             </IconCircleButton>
             <div className="min-w-0">
@@ -1019,22 +1086,43 @@ export const OrderEditorPage: React.FC = () => {
               <Redo2 className="w-4 h-4" />
             </button>
 
+            {isPendingDoctorOrder && can(PERMISSIONS.ORDERS_VIEW_ALL) && (
+              <Button
+                pill
+                size="md"
+                onClick={() => handleSubmit({ approveAfterSave: true })}
+                disabled={saving}
+                className="hidden sm:inline-flex !bg-emerald-600 hover:!bg-emerald-700 !text-white"
+              >
+                <Check className="w-4 h-4" />
+                <span>Схвалити наряд</span>
+              </Button>
+            )}
             <Button
               pill
               size="md"
-              onClick={handleSubmit}
+              variant={isPendingDoctorOrder && can(PERMISSIONS.ORDERS_VIEW_ALL) ? 'outline' : 'primary'}
+              onClick={() => handleSubmit()}
               disabled={saving}
               className="hidden sm:inline-flex"
             >
               <Check className="w-4 h-4" />
-              <span>{saving ? 'Збереження...' : isEditing ? 'Зберегти зміни' : 'Зберегти наряд'}</span>
+              <span>
+                {saving
+                  ? 'Збереження...'
+                  : isEditing
+                    ? 'Зберегти зміни'
+                    : isDoctor
+                      ? 'Відправити наряд у лабораторію'
+                      : 'Зберегти наряд'}
+              </span>
             </Button>
             <IconCircleButton
               active
               size="sm"
-              onClick={handleSubmit}
+              onClick={() => handleSubmit()}
               disabled={saving}
-              title="Зберегти наряд"
+              title={isDoctor && !isEditing ? 'Відправити наряд у лабораторію' : 'Зберегти наряд'}
               className="sm:hidden"
             >
               <Check className="w-4.5 h-4.5" />
@@ -1056,6 +1144,35 @@ export const OrderEditorPage: React.FC = () => {
           />
         </div>
       </div>
+
+      {/* Pending Doctor Order Review Banner */}
+      {isPendingDoctorOrder && (
+        <div className="rounded-2xl border border-amber-400/70 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge color="#D97706">Очікує підтвердження</Badge>
+              <span className="text-sm font-bold text-amber-950 dark:text-amber-100">
+                Наряд від лікаря: {editingOrder?.doctor?.fullName || 'Лікар'}
+              </span>
+            </div>
+            <p className="text-xs text-amber-800/85 dark:text-amber-200/80 mt-0.5">
+              Перевірте й за потреби доповніть дані (технік, відтінок, зуби, конструкції, загальна вартість роботи), після чого натисніть «Схвалити наряд».
+            </p>
+          </div>
+          {can(PERMISSIONS.ORDERS_VIEW_ALL) && (
+            <Button
+              pill
+              size="sm"
+              disabled={saving}
+              onClick={() => handleSubmit({ approveAfterSave: true })}
+              className="!bg-emerald-600 hover:!bg-emerald-700 !text-white shrink-0"
+            >
+              <Check className="w-4 h-4" />
+              Схвалити наряд
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* ================================================================= */}
       {/* TOP CONTEXT BAR: DOCTOR, PATIENT, TECHNICIAN, DATES               */}
@@ -1103,7 +1220,7 @@ export const OrderEditorPage: React.FC = () => {
             </div>
           )}
 
-          <div className="xl:col-span-4 grid grid-cols-2 gap-2">
+          <div className={cn('grid grid-cols-2 gap-2', isDoctor ? 'xl:col-span-6' : 'xl:col-span-4')}>
             <Input
               aria-label="Ім’я"
               label="Ім’я *"
@@ -1128,6 +1245,7 @@ export const OrderEditorPage: React.FC = () => {
             />
           </div>
 
+          {!isDoctor && (
           <div className="xl:col-span-2 space-y-1">
             <div className="flex items-center justify-between">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1191,8 +1309,9 @@ export const OrderEditorPage: React.FC = () => {
               createLabel="Додати техніка"
             />
           </div>
+          )}
 
-          <div className="xl:col-span-3 grid grid-cols-2 gap-2">
+          <div className={cn('grid grid-cols-2 gap-2', isDoctor ? 'xl:col-span-6' : 'xl:col-span-3')}>
             <div className="space-y-1">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                 <Calendar className="w-3 h-3" /> Дата прийняття
@@ -1387,6 +1506,7 @@ export const OrderEditorPage: React.FC = () => {
                     constructions={constructions}
                     onConstructionClick={(gid) => {
                       setHighlightedGroupId(gid);
+                      setWorksOpen(true);
                       setMobileTab('constructions');
                       setTimeout(() => {
                         constructionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1480,9 +1600,102 @@ export const OrderEditorPage: React.FC = () => {
             <VitaShadePicker value={toothShade} onChange={setToothShade} />
             <CustomShadesEditor onPick={setToothShade} />
           </div>
+
+          {/* Comment, Status & Photos / 3D STL — moved under VITA shade per layout reference */}
+          <CollapsibleSection
+            title="Коментар, статус, фото та STL"
+            subtitle="Нотатки, фотопротокол і 3D-скани"
+            defaultOpen={isEditing}
+          >
+            <div className="space-y-3.5">
+              <Textarea
+                rows={2}
+                label="Коментар до наряду"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Побажання щодо форми, оклюзії, контактів або доставки…"
+              />
+
+              <div className={cn('grid gap-2.5', isDoctor || isPendingDoctorOrder ? 'grid-cols-1' : 'grid-cols-2')}>
+                {isDoctor || isPendingDoctorOrder ? (
+                  <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/60 px-3 py-2 rounded-xl">
+                    <span className="font-semibold">Статус:</span>
+                    <Badge color="#D97706">Очікує підтвердження</Badge>
+                  </div>
+                ) : (
+                  <Select
+                    label="Статус наряду"
+                    value={statusId}
+                    onChange={(e) => setStatusId(e.target.value)}
+                  >
+                    {(statuses as any[]).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+                <Select
+                  label="Пріоритет"
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value as any)}
+                >
+                  <option value="low">Низький</option>
+                  <option value="normal">Звичайний</option>
+                  <option value="high">Високий</option>
+                  <option value="urgent">⚡ Терміновий</option>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-500">Фото та STL</label>
+                <PhotoManager
+                  items={isEditing ? existingOrderPhotos : draftPhotos}
+                  allowAllFiles
+                  compact
+                  emptyText="Фото з камери або STL-файл"
+                  onAddFiles={handleAddPhotos}
+                  onReplaceItem={handleReplacePhoto}
+                  onDeleteItem={handleDeletePhoto}
+                />
+              </div>
+            </div>
+          </CollapsibleSection>
+
+          {/* Total work cost (required for lab orders, hidden for doctors) */}
+          {!isDoctor && (
+            <div className="surface-card border border-slate-200/70 dark:border-white/10 p-4 space-y-2 border-l-4 border-l-emerald-500">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="order-total-tech-pay"
+                  className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
+                >
+                  <Wallet className="w-4 h-4 accent-text" />
+                  Загальна вартість роботи ({currencyLabel}) *
+                </label>
+                {isOrderTechPaid && <Badge color="#10B981">Оплачено</Badge>}
+              </div>
+              <input
+                ref={totalPayRef}
+                id="order-total-tech-pay"
+                type="number"
+                min={0.01}
+                step="any"
+                required={!isPendingDoctorOrder}
+                disabled={isOrderTechPaid}
+                value={totalTechPayText}
+                onChange={(e) => setTotalTechPayText(e.target.value)}
+                placeholder="Наприклад, 500"
+                className="w-full h-11 px-3.5 rounded-xl text-base font-extrabold tabular-nums bg-white dark:bg-slate-950/90 border border-slate-200/90 dark:border-white/15 text-slate-900 dark:text-white placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent)] disabled:opacity-65"
+              />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Повна сума, яку лабораторія виплачує техніку (або всім технікам разом, якщо призначено 2 техніків) за весь наряд.
+              </p>
+            </div>
+          )}
         </div>
 
-        {/* RIGHT: Independent Constructions, Bridges & Manual Technician Payment */}
+        {/* RIGHT: Independent Constructions, Bridges & Manual Technician Payment (collapsed by default) */}
         <div
           ref={constructionsRef}
           className={cn(
@@ -1491,32 +1704,51 @@ export const OrderEditorPage: React.FC = () => {
             mobileTab !== 'constructions' && 'hidden xl:block',
           )}
         >
-          <GroupedSection
-            title={`Роботи й оплата техніку (${constructions.length})`}
-            action={
-              <Select
-                aria-label="Додати роботу без зубів"
-                value=""
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (!value) return;
-                  if (value.includes(':')) {
-                    const [dType, dJaw] = value.split(':') as [DentureWorkType, 'upper' | 'lower'];
-                    if (isDentureWorkType(dType)) handleAddStandaloneWork(dType, dJaw, false);
-                  } else {
-                    handleAddStandaloneWork(isDentureWorkType(value) ? value : undefined);
-                  }
-                }}
-              >
-                <option value="">Додати роботу</option>
-                <option value="full-denture:upper">Повний протез — Верхня щелепа</option>
-                <option value="full-denture:lower">Повний протез — Нижня щелепа</option>
-                <option value="partial-denture:upper">Частковий протез — Верхня щелепа</option>
-                <option value="partial-denture:lower">Частковий протез — Нижня щелепа</option>
-                <option value="other">Інша робота</option>
-              </Select>
+          <CollapsibleSection
+            title={isDoctor ? `Роботи (${constructions.length})` : `Роботи й оплата техніку (${constructions.length})`}
+            subtitle={worksOpen ? 'Натисніть, щоб згорнути список робіт' : 'Натисніть, щоб розгорнути «Роботи»'}
+            open={worksOpen}
+            onOpenChange={setWorksOpen}
+            trailing={
+              !isDoctor ? (
+                <div className="text-right">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Оплата техніку
+                  </div>
+                  <div className="text-xs font-extrabold tabular-nums text-blue-600 dark:text-blue-400">
+                    {totalTechPayText.trim() && Number(totalTechPayText.replace(',', '.')) > 0
+                      ? formatMoney(Number(totalTechPayText.replace(',', '.')), currency)
+                      : 'Не вказано'}
+                  </div>
+                </div>
+              ) : undefined
             }
           >
+            <div className="space-y-3">
+              <div className="flex justify-end">
+                <Select
+                  aria-label="Додати роботу без зубів"
+                  value=""
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (!value) return;
+                    if (value.includes(':')) {
+                      const [dType, dJaw] = value.split(':') as [DentureWorkType, 'upper' | 'lower'];
+                      if (isDentureWorkType(dType)) handleAddStandaloneWork(dType, dJaw, false);
+                    } else {
+                      handleAddStandaloneWork(isDentureWorkType(value) ? value : undefined);
+                    }
+                    setWorksOpen(true);
+                  }}
+                >
+                  <option value="">Додати роботу</option>
+                  <option value="full-denture:upper">Повний протез — Верхня щелепа</option>
+                  <option value="full-denture:lower">Повний протез — Нижня щелепа</option>
+                  <option value="partial-denture:upper">Частковий протез — Верхня щелепа</option>
+                  <option value="partial-denture:lower">Частковий протез — Нижня щелепа</option>
+                  <option value="other">Інша робота</option>
+                </Select>
+              </div>
             {constructions.length === 0 ? (
               <div className="p-7 text-center space-y-2.5">
                 <div className="w-12 h-12 rounded-2xl accent-soft-bg accent-text mx-auto flex items-center justify-center">
@@ -1729,7 +1961,9 @@ export const OrderEditorPage: React.FC = () => {
                         </div>
                       )}
 
-                      {/* MANUAL TECHNICIAN PAYMENT INPUT (Per Work — NO auto-calc, NO multiply, NO auto-sum!) */}
+                      {/* MANUAL TECHNICIAN PAYMENT INPUT (hidden for doctors) */}
+                      {!isDoctor && (
+                        <>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                         <div className="space-y-1">
                           <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
@@ -1788,64 +2022,13 @@ export const OrderEditorPage: React.FC = () => {
                           </span>
                         </div>
                       )}
+                        </>
+                      )}
                     </div>
                   );
                 })}
               </div>
             )}
-          </GroupedSection>
-
-          {/* Comment, Status & Photos / 3D STL */}
-          <CollapsibleSection
-            title="Коментар, статус, фото та STL"
-            subtitle="Нотатки, фотопротокол і 3D-скани"
-            defaultOpen={isEditing}
-          >
-            <div className="space-y-3.5">
-              <Textarea
-                rows={2}
-                label="Коментар до наряду"
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="Побажання щодо форми, оклюзії, контактів або доставки…"
-              />
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <Select
-                  label="Статус наряду"
-                  value={statusId}
-                  onChange={(e) => setStatusId(e.target.value)}
-                >
-                  {(statuses as any[]).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  label="Пріоритет"
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value as any)}
-                >
-                  <option value="low">Низький</option>
-                  <option value="normal">Звичайний</option>
-                  <option value="high">Високий</option>
-                  <option value="urgent">⚡ Терміновий</option>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-500">Фото та STL</label>
-                <PhotoManager
-                  items={isEditing ? existingOrderPhotos : draftPhotos}
-                  allowAllFiles
-                  compact
-                  emptyText="Фото з камери або STL-файл"
-                  onAddFiles={handleAddPhotos}
-                  onReplaceItem={handleReplacePhoto}
-                  onDeleteItem={handleDeletePhoto}
-                />
-              </div>
             </div>
           </CollapsibleSection>
         </div>
@@ -1863,22 +2046,42 @@ export const OrderEditorPage: React.FC = () => {
                 : 'Додайте роботи до наряду'}
             </div>
             <div className="text-xs font-bold text-slate-800 dark:text-white truncate">
-              {constructions.length > 0
-                ? constructions
-                    .map((c) =>
-                      c.manualTechPayText.trim()
-                        ? `${c.groupName}: ${c.manualTechPayText} ${currency}`
-                        : c.groupName,
-                    )
-                    .join(' · ')
-                : 'Укажіть оплату в кожній позиції'}
+              {!isDoctor && totalTechPayText.trim() && Number(totalTechPayText.replace(',', '.')) > 0
+                ? `Всього до виплати: ${formatMoney(Number(totalTechPayText.replace(',', '.')), currency)}`
+                : constructions.length > 0
+                  ? constructions.map((c) => c.groupName).join(' · ')
+                  : isDoctor
+                    ? 'Перевірте дані та відправте в лабораторію'
+                    : 'Вкажіть загальну вартість роботи'}
             </div>
           </div>
 
-          <Button pill size="md" onClick={handleSubmit} disabled={saving} className="shrink-0">
-            <Check className="w-4 h-4" />
-            <span>{saving ? 'Збереження...' : isEditing ? 'Зберегти' : 'Створити наряд'}</span>
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            {isPendingDoctorOrder && can(PERMISSIONS.ORDERS_VIEW_ALL) && (
+              <Button
+                pill
+                size="md"
+                onClick={() => handleSubmit({ approveAfterSave: true })}
+                disabled={saving}
+                className="!bg-emerald-600 hover:!bg-emerald-700 !text-white"
+              >
+                <Check className="w-4 h-4" />
+                <span>Схвалити</span>
+              </Button>
+            )}
+            <Button pill size="md" onClick={() => handleSubmit()} disabled={saving} className="shrink-0">
+              <Check className="w-4 h-4" />
+              <span>
+                {saving
+                  ? 'Збереження...'
+                  : isEditing
+                    ? 'Зберегти'
+                    : isDoctor
+                      ? 'Відправити наряд у лабораторію'
+                      : 'Створити наряд'}
+              </span>
+            </Button>
+          </div>
         </div>
       </div>
 

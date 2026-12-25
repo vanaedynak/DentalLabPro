@@ -31,7 +31,8 @@ import { toast } from 'sonner';
 
 export const EmployeesPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { activeLaboratory, can } = useAuthStore();
+  const { activeLaboratory, can, activeMembership } = useAuthStore();
+  const isDoctor = activeMembership?.roleCode === 'DOCTOR';
   const currency = activeLaboratory?.defaultCurrency || 'UAH';
   const canManage = can(PERMISSIONS.EMPLOYEES_MANAGE);
   const canPay = can(PERMISSIONS.SALARIES_PAYOUT);
@@ -80,6 +81,7 @@ export const EmployeesPage: React.FC = () => {
   const { data: employees = [] } = useQuery({
     queryKey: ['employees'],
     queryFn: () => apiRequest('/employees'),
+    enabled: !isDoctor,
   });
 
   const { data: detail } = useQuery({

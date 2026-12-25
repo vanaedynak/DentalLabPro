@@ -1133,7 +1133,7 @@ export class DocumentsService {
 
   async exportOrdersExcel(auth: AuthContext): Promise<{ buffer: Buffer; filename: string }> {
     const orders = await this.prisma.order.findMany({
-      where: { laboratoryId: auth.laboratoryId, deletedAt: null },
+      where: { laboratoryId: auth.laboratoryId, deletedAt: null, approvalStatus: 'approved' },
       include: {
         doctor: true,
         technician: { include: { user: true } },

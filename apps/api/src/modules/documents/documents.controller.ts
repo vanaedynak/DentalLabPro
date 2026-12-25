@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Res } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { PERMISSIONS } from '@dentallab/shared';
 import { CurrentAuth, RequirePermissions } from '../../common/decorators';
@@ -49,6 +49,9 @@ export class DocumentsController {
     @Param('memberId') memberId: string,
     @Res() res: Response,
   ) {
+    if (auth.roleCode === 'DOCTOR') {
+      throw new ForbiddenException('Доступ до розрахункового листа заборонено');
+    }
     const { buffer, filename } = await this.service.generatePayslipPdf(auth, memberId);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${filename}"`);

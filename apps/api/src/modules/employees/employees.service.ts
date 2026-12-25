@@ -19,6 +19,9 @@ export class EmployeesService {
   ) {}
 
   async list(auth: AuthContext, periodKey?: string) {
+    if (auth.roleCode === 'DOCTOR') {
+      throw new ForbiddenException('Доступ до розділу «Персонал» заборонено');
+    }
     const canSeeAllSalaries = auth.permissions.has(PERMISSIONS.SALARIES_VIEW_ALL);
     const members = await this.prisma.laboratoryMember.findMany({
       where: { laboratoryId: auth.laboratoryId, deletedAt: null },
@@ -102,6 +105,9 @@ export class EmployeesService {
   }
 
   async getById(auth: AuthContext, id: string) {
+    if (auth.roleCode === 'DOCTOR') {
+      throw new ForbiddenException('Доступ до розділу «Персонал» заборонено');
+    }
     const canSeeAllSalaries = auth.permissions.has(PERMISSIONS.SALARIES_VIEW_ALL);
     if (!canSeeAllSalaries && id !== auth.memberId && !auth.permissions.has(PERMISSIONS.EMPLOYEES_VIEW)) {
       throw new ForbiddenException('Доступ заборонено');

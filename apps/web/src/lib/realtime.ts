@@ -37,20 +37,25 @@ export function connectRealtime(queryClient: QueryClient) {
 
   socket.on(REALTIME_EVENTS.ORDER_CREATED, () => {
     queryClient.invalidateQueries({ queryKey: ['orders'] });
+    queryClient.invalidateQueries({ queryKey: ['incoming-orders-count'] });
   });
 
   socket.on(REALTIME_EVENTS.ORDER_UPDATED, () => {
     queryClient.invalidateQueries({ queryKey: ['orders'] });
     queryClient.invalidateQueries({ queryKey: ['order'] });
+    queryClient.invalidateQueries({ queryKey: ['incoming-orders-count'] });
+    queryClient.invalidateQueries({ queryKey: ['tech-payout-history'] });
   });
 
   socket.on(REALTIME_EVENTS.ORDER_DELETED, () => {
     queryClient.invalidateQueries({ queryKey: ['orders'] });
+    queryClient.invalidateQueries({ queryKey: ['incoming-orders-count'] });
   });
 
   socket.on(REALTIME_EVENTS.COMPENSATION_UPDATED, () => {
     queryClient.invalidateQueries({ queryKey: ['employees'] });
     queryClient.invalidateQueries({ queryKey: ['employee'] });
+    queryClient.invalidateQueries({ queryKey: ['tech-payout-history'] });
   });
 
   socket.on(REALTIME_EVENTS.CATALOG_UPDATED, () => {

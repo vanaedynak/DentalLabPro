@@ -26,6 +26,7 @@ const uk = {
   },
   nav: {
     orders: 'Наряди',
+    'incoming-orders': 'Наряди (від лікарів)',
     doctors: 'Лікарі',
     employees: 'Персонал',
     catalog: 'Роботи й конструкції',
@@ -138,6 +139,7 @@ const ru = {
   },
   nav: {
     orders: 'Наряды',
+    'incoming-orders': 'Наряды (от врачей)',
     doctors: 'Врачи',
     employees: 'Персонал',
     catalog: 'Работы и конструкции',
@@ -250,6 +252,7 @@ const en = {
   },
   nav: {
     orders: 'Orders',
+    'incoming-orders': 'Orders (from doctors)',
     doctors: 'Doctors',
     employees: 'Staff',
     catalog: 'Works & Constructions',

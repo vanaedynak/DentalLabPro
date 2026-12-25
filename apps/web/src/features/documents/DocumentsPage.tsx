@@ -9,7 +9,8 @@ import { toast } from 'sonner';
 
 export const DocumentsPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { activeLaboratory, can } = useAuthStore();
+  const { activeLaboratory, can, activeMembership } = useAuthStore();
+  const isDoctor = activeMembership?.roleCode === 'DOCTOR';
   const canManageTemplates = can(PERMISSIONS.DOCUMENTS_MANAGE_TEMPLATES);
 
   const { data: templates = [] } = useQuery({
@@ -23,6 +24,7 @@ export const DocumentsPage: React.FC = () => {
   const { data: employees = [] } = useQuery({
     queryKey: ['employees'],
     queryFn: () => apiRequest('/employees'),
+    enabled: !isDoctor,
   });
 
   const [selectedOrderId, setSelectedOrderId] = useState('');
@@ -122,6 +124,7 @@ export const DocumentsPage: React.FC = () => {
           </Button>
         </Card>
 
+        {!isDoctor && (
         <Card className="space-y-3">
           <div className="flex items-center gap-2 font-bold text-sm">
             <Printer className="w-4.5 h-4.5 text-blue-500" /> Розрахунковий лист техніка (PDF)
@@ -146,6 +149,7 @@ export const DocumentsPage: React.FC = () => {
             <Printer className="w-4 h-4" /> Сформувати лист PDF
           </Button>
         </Card>
+        )}
 
         {can(PERMISSIONS.ORDERS_EXPORT) && <Card className="space-y-3">
           <div className="flex items-center gap-2 font-bold text-sm">

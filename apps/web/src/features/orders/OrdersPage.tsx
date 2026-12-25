@@ -23,20 +23,25 @@ import {
   ArrowRight,
   Edit3,
   X,
+  Wallet,
+  History,
+  Lock,
 } from 'lucide-react';
 import { PERMISSIONS } from '@dentallab/shared';
 import { apiRequest, buildDownloadUrl } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
-import { cn, formatDate, formatMoney, localizeDentalLabel } from '@/lib/format';
+import { cn, formatDate, formatDateTime, formatMoney, localizeDentalLabel } from '@/lib/format';
 import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   EmptyState,
   IconCircleButton,
   Input,
   Modal,
   SegmentedControl,
+  Select,
 } from '@/components/ui/Primitives';
 import { OrderDetailDrawer } from './OrderDetailDrawer';
 import { OrderToothSummary } from '@/features/tooth-chart/OrderToothSummary';
@@ -58,7 +63,14 @@ const ALL_COLUMNS = [
 ];
 
 type OrderView = 'cards' | 'table' | 'kanban';
-type QuickTab = 'all' | 'in_progress' | 'ready';
+type QuickTab = 'all' | 'in_progress' | 'ready' | 'unpaid';
+
+const PAYOUT_METHOD_LABELS: Record<string, string> = {
+  cash: 'Готівка',
+  card: 'На картку',
+  bank_transfer: 'Банківський переказ',
+  other: 'Інше',
+};
 
 function formatDueBadge(dueDateStr: string, isDone: boolean) {
   const due = new Date(dueDateStr);
@@ -76,13 +88,19 @@ function formatDueBadge(dueDateStr: string, isDone: boolean) {
   return { text: shortDate, tone: 'normal' as const };
 }
 
-export const OrdersPage: React.FC = () => {
+export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 'orders' }) => {
+  const isIncomingMode = mode === 'incoming';
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { activeLaboratory, can, preferences, setPreferences } = useAuthStore();
+  const { activeLaboratory, can, preferences, setPreferences, activeMembership } = useAuthStore();
+  const isDoctor = activeMembership?.roleCode === 'DOCTOR';
+  const canSeeFinancials = can(PERMISSIONS.ORDERS_VIEW_FINANCIALS);
+  const canPayout = can(PERMISSIONS.SALARIES_PAYOUT);
+  const canViewAllOrders = can(PERMISSIONS.ORDERS_VIEW_ALL);
   const currency = activeLaboratory?.defaultCurrency || 'UAH';
+  const currencyLabel = currency === 'UAH' ? 'грн' : currency;
   const hiddenBlocks = new Set(preferences.hiddenBlocks || []);
 
   const layout = preferences.interfaceLayout;
@@ -109,6 +127,21 @@ export const OrdersPage: React.FC = () => {
   const [saveFilterOpen, setSaveFilterOpen] = useState(false);
   const [filterName, setFilterName] = useState('');
   const [columnsOpen, setColumnsOpen] = useState(false);
+
+  // Payout & Payout History & Approve/Delete Modals
+  const [payoutOrder, setPayoutOrder] = useState<any | null>(null);
+  const [payoutAmount, setPayoutAmount] = useState('');
+  const [payoutMethod, setPayoutMethod] = useState('cash');
+  const [payoutComment, setPayoutComment] = useState('');
+  const [payingOrder, setPayingOrder] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  const [approveOrder, setApproveOrder] = useState<any | null>(null);
+  const [approveAmount, setApproveAmount] = useState('');
+  const [approvingOrder, setApprovingOrder] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState(false);
 
   // DentBridge floating "Order Created" confirmation banner (Screenshot #2/#3)
   const [createdBanner, setCreatedBanner] = useState<{
@@ -152,16 +185,18 @@ export const OrdersPage: React.FC = () => {
   }, [createdBanner]);
 
   const qs = new URLSearchParams();
+  if (isIncomingMode) qs.set('approvalStatus', 'pending');
   if (search.trim()) qs.set('search', search.trim());
-  if (statusFilter !== 'all') qs.set('statusId', statusFilter);
+  if (!isIncomingMode && statusFilter !== 'all') qs.set('statusId', statusFilter);
   if (doctorFilter !== 'all') qs.set('doctorId', doctorFilter);
-  if (techFilter !== 'all') qs.set('technicianId', techFilter);
+  if (!isDoctor && techFilter !== 'all') qs.set('technicianId', techFilter);
   if (priorityFilter !== 'all') qs.set('priority', priorityFilter);
-  if (overdueOnly) qs.set('overdue', 'true');
+  if (!isIncomingMode && overdueOnly) qs.set('overdue', 'true');
 
   const { data: orders = [], isLoading } = useQuery({
-    queryKey: ['orders', qs.toString()],
+    queryKey: ['orders', mode, qs.toString()],
     queryFn: () => apiRequest(`/orders?${qs.toString()}`),
+    enabled: !isIncomingMode || canViewAllOrders,
   });
   const { data: statuses = [] } = useQuery({
     queryKey: ['statuses'],
@@ -174,30 +209,65 @@ export const OrdersPage: React.FC = () => {
   const { data: employees = [] } = useQuery({
     queryKey: ['employees'],
     queryFn: () => apiRequest('/employees'),
+    enabled: !isDoctor,
   });
   const { data: savedFilters = [] } = useQuery({
     queryKey: ['saved-filters', 'orders'],
     queryFn: () => apiRequest('/search/filters?module=orders'),
   });
+  const { data: payoutHistory } = useQuery({
+    queryKey: ['tech-payout-history'],
+    queryFn: () => apiRequest('/orders/payouts/history'),
+    enabled: historyOpen && canSeeFinancials,
+  });
 
-  // Compute DentBridge tab buckets (All / In Progress / Completed)
+  // Compute tab buckets (All / In Progress / Completed / Unpaid)
   const counts = useMemo(() => {
     const list = orders as any[];
-    const inProgress = list.filter((o) => !o.status?.isFinal && !o.status?.isCancelled);
-    const ready = list.filter((o) => o.status?.isFinal && !o.status?.isCancelled);
-    return { all: list.length, inProgress: inProgress.length, ready: ready.length };
-  }, [orders]);
+    if (isIncomingMode) {
+      return { all: list.length, inProgress: 0, ready: 0, unpaid: 0, unpaidTotal: 0 };
+    }
+    const inProgress = list.filter(
+      (o) => o.approvalStatus !== 'pending' && !o.status?.isFinal && !o.status?.isCancelled,
+    );
+    const ready = list.filter(
+      (o) => o.approvalStatus !== 'pending' && o.status?.isFinal && !o.status?.isCancelled,
+    );
+    const unpaid = ready.filter((o) => o.techPayoutStatus !== 'paid');
+    const unpaidTotal = unpaid.reduce((sum, o) => sum + (Number(o.totalTechPay) || 0), 0);
+    return {
+      all: list.length,
+      inProgress: inProgress.length,
+      ready: ready.length,
+      unpaid: unpaid.length,
+      unpaidTotal,
+    };
+  }, [orders, isIncomingMode]);
 
   const displayedOrders = useMemo(() => {
     const list = orders as any[];
+    if (isIncomingMode) return list;
     if (quickTab === 'in_progress') {
-      return list.filter((o) => !o.status?.isFinal && !o.status?.isCancelled);
+      return list.filter(
+        (o) => o.approvalStatus !== 'pending' && !o.status?.isFinal && !o.status?.isCancelled,
+      );
     }
     if (quickTab === 'ready') {
-      return list.filter((o) => o.status?.isFinal && !o.status?.isCancelled);
+      return list.filter(
+        (o) => o.approvalStatus !== 'pending' && o.status?.isFinal && !o.status?.isCancelled,
+      );
+    }
+    if (quickTab === 'unpaid') {
+      return list.filter(
+        (o) =>
+          o.approvalStatus !== 'pending' &&
+          o.status?.isFinal &&
+          !o.status?.isCancelled &&
+          o.techPayoutStatus !== 'paid',
+      );
     }
     return list;
-  }, [orders, quickTab]);
+  }, [orders, quickTab, isIncomingMode]);
 
   // Group displayed orders by Doctor (DentBridge card view style!)
   const groupedByDoctor = useMemo(() => {
@@ -310,20 +380,127 @@ export const OrdersPage: React.FC = () => {
     }
   };
 
+  const openPayoutModal = (e: React.MouseEvent, order: any) => {
+    e.stopPropagation();
+    setPayoutOrder(order);
+    setPayoutAmount(order.totalTechPay != null && Number(order.totalTechPay) > 0 ? String(order.totalTechPay) : '');
+    setPayoutMethod('cash');
+    setPayoutComment('');
+  };
+
+  const submitPayout = async () => {
+    if (!payoutOrder) return;
+    const existingPay = Number(payoutOrder.totalTechPay || 0);
+    const val = existingPay > 0 ? existingPay : Number(payoutAmount.replace(',', '.').trim());
+    if (!Number.isFinite(val) || val <= 0) {
+      toast.error(`Вкажіть суму до виплати (${currencyLabel})`);
+      return;
+    }
+    setPayingOrder(true);
+    try {
+      await apiRequest(`/orders/${payoutOrder.id}/payout`, {
+        method: 'POST',
+        body: { amount: val, paymentMethod: payoutMethod, comment: payoutComment },
+      });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order', payoutOrder.id] });
+      queryClient.invalidateQueries({ queryKey: ['tech-payout-history'] });
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
+      setPayoutOrder(null);
+      toast.success('Наряд оплачено');
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setPayingOrder(false);
+    }
+  };
+
+  const openApproveModal = (e: React.MouseEvent, order: any) => {
+    e.stopPropagation();
+    setApproveOrder(order);
+    setApproveAmount(order.totalTechPay != null && Number(order.totalTechPay) > 0 ? String(order.totalTechPay) : '');
+  };
+
+  const submitApprove = async () => {
+    if (!approveOrder) return;
+    const val = Number(approveAmount.replace(',', '.').trim());
+    if (!approveAmount.trim() || !Number.isFinite(val) || val <= 0) {
+      toast.error(`Вкажіть загальну вартість роботи (${currencyLabel})`);
+      return;
+    }
+    setApprovingOrder(true);
+    try {
+      await apiRequest(`/orders/${approveOrder.id}/approve`, {
+        method: 'POST',
+        body: { totalTechPay: val },
+      });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order', approveOrder.id] });
+      queryClient.invalidateQueries({ queryKey: ['incoming-orders-count'] });
+      setApproveOrder(null);
+      toast.success('Наряд схвалено і передано в роботу');
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setApprovingOrder(false);
+    }
+  };
+
+  const confirmDeleteOrder = async () => {
+    if (!deleteTarget) return;
+    setDeletingOrder(true);
+    try {
+      await apiRequest(`/orders/${deleteTarget.id}`, { method: 'DELETE' });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['incoming-orders-count'] });
+      setDeleteTarget(null);
+      toast.success('Наряд видалено');
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setDeletingOrder(false);
+    }
+  };
+
   const now = new Date();
   const quickTabs: Array<{ id: QuickTab; label: string; count: number }> = [
     { id: 'all', label: 'Всі', count: counts.all },
     { id: 'in_progress', label: 'В роботі', count: counts.inProgress },
     { id: 'ready', label: 'Робота готова', count: counts.ready },
+    ...(canSeeFinancials ? [{ id: 'unpaid' as const, label: 'Невиплачені', count: counts.unpaid }] : []),
   ];
+
+  if (isIncomingMode && !canViewAllOrders) {
+    return (
+      <Card>
+        <EmptyState
+          icon={<Lock className="w-6 h-6" />}
+          title="Немає доступу до розділу"
+          description="Вхідні наряди від лікарів доступні лише лабораторії."
+        />
+      </Card>
+    );
+  }
 
   return (
     <div className="orders-page space-y-4">
       <div className="orders-toolbar flex items-center justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
-          <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-slate-900 dark:text-white">
-            {t('nav.orders')}
-          </h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-slate-900 dark:text-white">
+              {isIncomingMode ? 'Наряди (від лікарів)' : t('nav.orders')}
+            </h1>
+            {isIncomingMode && (
+              <span className="min-w-[28px] h-7 px-2.5 rounded-full primary-bg text-sm font-extrabold inline-flex items-center justify-center tabular-nums shadow-xs">
+                {counts.all}
+              </span>
+            )}
+          </div>
+          {isIncomingMode && (
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Вхідні наряди від лікарів, що очікують підтвердження лабораторії
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -390,40 +567,80 @@ export const OrdersPage: React.FC = () => {
         </div>
       </div>
 
-      {isFocusShell ? (
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-4" role="group" aria-label="Фільтр за станом наряду">
-          {quickTabs.map(({ id, label, count }) => {
-            const active = quickTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setQuickTab(id)}
-                className={cn(
-                  'p-3.5 sm:p-5 rounded-2xl border text-left transition cursor-pointer',
-                  active
-                    ? 'primary-bg border-transparent shadow-sm'
-                    : 'bg-[var(--focus-card)] border-[var(--focus-border)] hover:border-[var(--accent)]',
-                )}
-              >
-                <div className="font-display font-extrabold text-2xl sm:text-4xl tabular-nums leading-none">
-                  {count}
+      {!isIncomingMode && (
+        isFocusShell ? (
+          <div
+            className={cn(
+              'grid gap-2.5 sm:gap-4',
+              quickTabs.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3',
+            )}
+            role="group"
+            aria-label="Фільтр за станом наряду"
+          >
+            {quickTabs.map(({ id, label, count }) => {
+              const active = quickTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setQuickTab(id)}
+                  className={cn(
+                    'p-3.5 sm:p-5 rounded-2xl border text-left transition cursor-pointer',
+                    active
+                      ? 'primary-bg border-transparent shadow-sm'
+                      : 'bg-[var(--focus-card)] border-[var(--focus-border)] hover:border-[var(--accent)]',
+                  )}
+                >
+                  <div className="font-display font-extrabold text-2xl sm:text-4xl tabular-nums leading-none">
+                    {count}
+                  </div>
+                  <div className="text-[11px] sm:text-xs font-semibold mt-1.5 opacity-80 truncate">
+                    {label}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <SegmentedControl
+              className="w-full sm:w-auto sm:min-w-[360px] overflow-x-auto"
+              value={quickTab}
+              onChange={(value) => setQuickTab(value as QuickTab)}
+              options={quickTabs}
+            />
+            {canSeeFinancials && quickTab === 'unpaid' && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="surface-card border border-amber-300/70 dark:border-amber-700/60 px-3.5 py-2 rounded-full flex items-center gap-2 text-xs">
+                  <Wallet className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span className="text-slate-600 dark:text-slate-300">До виплати:</span>
+                  <strong className="font-display font-extrabold text-sm tabular-nums text-slate-900 dark:text-white">
+                    {formatMoney(counts.unpaidTotal, currency)}
+                  </strong>
                 </div>
-                <div className="text-[11px] sm:text-xs font-semibold mt-1.5 opacity-80 truncate">
-                  {label}
-                </div>
-              </button>
-            );
-          })}
+                <Button variant="outline" size="sm" pill onClick={() => setHistoryOpen(true)}>
+                  <History className="w-3.5 h-3.5" /> Історія виплат
+                </Button>
+              </div>
+            )}
+          </div>
+        )
+      )}
+
+      {!isIncomingMode && isFocusShell && canSeeFinancials && quickTab === 'unpaid' && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="surface-card border border-amber-300/70 dark:border-amber-700/60 px-3.5 py-2 rounded-full flex items-center gap-2 text-xs">
+            <Wallet className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span>До виплати:</span>
+            <strong className="font-display font-extrabold text-sm tabular-nums">
+              {formatMoney(counts.unpaidTotal, currency)}
+            </strong>
+          </div>
+          <Button variant="outline" size="sm" pill onClick={() => setHistoryOpen(true)}>
+            <History className="w-3.5 h-3.5" /> Історія виплат
+          </Button>
         </div>
-      ) : (
-        <SegmentedControl
-          className="w-full sm:w-auto sm:min-w-[360px]"
-          value={quickTab}
-          onChange={(value) => setQuickTab(value as QuickTab)}
-          options={quickTabs}
-        />
       )}
 
       {/* Expandable Instant Search Pill */}
@@ -522,9 +739,13 @@ export const OrdersPage: React.FC = () => {
             </select>
 
             <select
+              disabled={isDoctor}
               value={techFilter}
               onChange={(e) => setTechFilter(e.target.value)}
-              className="h-9.5 px-3 radius-control text-xs font-medium bg-slate-100/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+              className={cn(
+                'h-9.5 px-3 radius-control text-xs font-medium bg-slate-100/80 dark:bg-slate-950 border border-slate-200 dark:border-slate-800',
+                isDoctor && 'hidden',
+              )}
             >
               <option value="all">Усі техніки</option>
               {(employees as any[]).map((e) => (
@@ -605,14 +826,30 @@ export const OrdersPage: React.FC = () => {
         <Card>
           <EmptyState
             icon={<Search className="w-6 h-6" />}
-            title="Нарядів не знайдено"
-            description="Змініть вкладку або створіть новий наряд в один клік"
+            title={
+              isIncomingMode
+                ? 'Нових нарядів від лікарів немає'
+                : quickTab === 'unpaid'
+                  ? 'Невиплачених нарядів немає'
+                  : 'Нарядів не знайдено'
+            }
+            description={
+              isIncomingMode
+                ? 'Коли лікар відправить наряд у лабораторію, він з’явиться тут для перевірки та схвалення.'
+                : quickTab === 'unpaid'
+                  ? 'Усі готові наряди оплачено! Можна переглянути історію виплат.'
+                  : 'Змініть вкладку або створіть новий наряд в один клік'
+            }
             action={
-              can(PERMISSIONS.ORDERS_CREATE) && (
-                <Button pill onClick={() => navigate('/orders/new')}>
-                  <Plus className="w-4 h-4" /> Створити наряд
+              quickTab === 'unpaid' && canSeeFinancials ? (
+                <Button pill variant="outline" onClick={() => setHistoryOpen(true)}>
+                  <History className="w-4 h-4" /> Історія виплат
                 </Button>
-              )
+              ) : !isIncomingMode && can(PERMISSIONS.ORDERS_CREATE) ? (
+                <Button pill onClick={() => navigate('/orders/new')}>
+                  <Plus className="w-4 h-4" /> {isDoctor ? 'Відправити наряд' : 'Створити наряд'}
+                </Button>
+              ) : undefined
             }
           />
         </Card>
@@ -623,13 +860,19 @@ export const OrdersPage: React.FC = () => {
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {displayedOrders.map((o) => {
-              const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
+              const isPending = o.approvalStatus === 'pending';
+              const isDone = !isPending && Boolean(o.status?.isFinal || o.status?.isCancelled);
+              const isPaid = isDone && o.techPayoutStatus === 'paid';
+              const isUnpaidReady = isDone && !o.status?.isCancelled && o.techPayoutStatus !== 'paid';
               const dueInfo = formatDueBadge(o.dueDate, isDone);
               return (
                 <article
                   key={o.id}
                   onClick={() => setOpenOrderId(o.id)}
-                  className="focus-card cursor-pointer flex flex-col justify-between min-w-0"
+                  className={cn(
+                    'focus-card cursor-pointer flex flex-col justify-between min-w-0',
+                    isPending && 'ring-2 ring-amber-400/90',
+                  )}
                 >
                   {/* Generous upper showcase area */}
                   <div className="p-5 sm:p-6 space-y-4">
@@ -645,6 +888,7 @@ export const OrdersPage: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-1.5">
                         {o.priority === 'urgent' && <Badge color="#EF4444">ТЕРМІНОВО</Badge>}
+                        {canSeeFinancials && isPaid && <Badge color="#10B981">Оплачено</Badge>}
                         {can(PERMISSIONS.ORDERS_EDIT) && (
                           <button
                             type="button"
@@ -669,7 +913,7 @@ export const OrdersPage: React.FC = () => {
                         return (
                           <div key={it.id} className="flex items-baseline justify-between gap-2 text-xs sm:text-sm">
                             <span className="font-medium truncate">{localizeDentalLabel(it.titleSnapshot || '')}</span>
-                            {!hiddenBlocks.has('card_prices') && pay != null && pay > 0 && (
+                            {!isDoctor && !hiddenBlocks.has('card_prices') && pay != null && pay > 0 && (
                               <span className="font-display font-extrabold tabular-nums shrink-0">
                                 {formatMoney(pay, o.currency || currency)}
                               </span>
@@ -678,15 +922,29 @@ export const OrdersPage: React.FC = () => {
                         );
                       })}
                     </div>
+                    {canSeeFinancials && !isPending && (quickTab === 'unpaid' || Number(o.totalTechPay) > 0) && (
+                      <div className="text-xs flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-white/10">
+                        <span className="text-slate-500">{isPaid ? 'Виплачено:' : 'До виплати:'}</span>
+                        <strong className="font-display font-extrabold text-sm tabular-nums">
+                          {Number(o.totalTechPay) > 0 ? formatMoney(o.totalTechPay, o.currency || currency) : 'Не вказано'}
+                        </strong>
+                      </div>
+                    )}
                   </div>
 
                   {/* Signature Full-Bleed Horizontal Status Ribbon */}
                   <div
                     className="focus-ribbon px-5 py-1.5 text-[11px] font-bold tracking-wide flex items-center justify-between gap-2"
-                    style={isDone ? { backgroundColor: '#059669' } : undefined}
+                    style={
+                      isPending
+                        ? { backgroundColor: '#D97706' }
+                        : isDone
+                          ? { backgroundColor: '#059669' }
+                          : undefined
+                    }
                   >
                     <span className="truncate">
-                      {o.status?.name} · {dueInfo.text}
+                      {isPending ? 'Очікує підтвердження' : o.status?.name} · {dueInfo.text}
                     </span>
                     <span className="opacity-85 shrink-0 tabular-nums">
                       Видача: {formatDate(o.issuedDate || o.createdAt)}
@@ -703,7 +961,25 @@ export const OrdersPage: React.FC = () => {
                         {o.patientName}
                       </div>
                     </div>
-                    {!isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
+                    {isPending && canViewAllOrders && can(PERMISSIONS.ORDERS_EDIT) ? (
+                      <button
+                        type="button"
+                        onClick={(e) => openApproveModal(e, o)}
+                        className="shrink-0 h-11 px-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md active:scale-95 transition cursor-pointer"
+                      >
+                        <Check className="w-4 h-4" />
+                        <span>Схвалити</span>
+                      </button>
+                    ) : isUnpaidReady && canPayout ? (
+                      <button
+                        type="button"
+                        onClick={(e) => openPayoutModal(e, o)}
+                        className="shrink-0 h-11 px-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-md active:scale-95 transition cursor-pointer"
+                      >
+                        <Wallet className="w-4 h-4" />
+                        <span>Виплатити</span>
+                      </button>
+                    ) : !isPending && !isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
                       <button
                         type="button"
                         onClick={(e) => handleMarkDone(e, o.id)}
@@ -716,7 +992,7 @@ export const OrdersPage: React.FC = () => {
                     ) : (
                       <span className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        {o.status?.name}
+                        {isPending ? 'Очікує' : isPaid ? 'Оплачено' : o.status?.name}
                       </span>
                     )}
                   </div>
@@ -743,13 +1019,19 @@ export const OrdersPage: React.FC = () => {
         /* ================================================================= */
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-6xl mx-auto">
           {displayedOrders.map((o) => {
-            const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
+            const isPending = o.approvalStatus === 'pending';
+            const isDone = !isPending && Boolean(o.status?.isFinal || o.status?.isCancelled);
+            const isPaid = isDone && o.techPayoutStatus === 'paid';
+            const isUnpaidReady = isDone && !o.status?.isCancelled && o.techPayoutStatus !== 'paid';
             const dueInfo = formatDueBadge(o.dueDate, isDone);
             return (
               <article
                 key={o.id}
                 onClick={() => setOpenOrderId(o.id)}
-                className="hub-showcase-card cursor-pointer flex flex-col justify-between min-w-0"
+                className={cn(
+                  'hub-showcase-card cursor-pointer flex flex-col justify-between min-w-0',
+                  isPending && 'ring-2 ring-amber-400/90',
+                )}
               >
                 {/* Upper Visual Formula Preview Panel */}
                 <div className="p-3.5 sm:p-4 bg-slate-900/[0.04] dark:bg-white/[0.03] border-b border-slate-200/70 dark:border-white/10 space-y-2.5">
@@ -761,11 +1043,11 @@ export const OrdersPage: React.FC = () => {
                     <span
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
                       style={{
-                        backgroundColor: `${o.status?.color || '#0D9488'}20`,
-                        color: o.status?.color || '#0D9488',
+                        backgroundColor: isPending ? '#F59E0B22' : `${o.status?.color || '#0D9488'}20`,
+                        color: isPending ? '#D97706' : o.status?.color || '#0D9488',
                       }}
                     >
-                      {o.status?.name}
+                      {isPending ? 'Очікує підтвердження' : isPaid && canSeeFinancials ? 'Оплачено' : o.status?.name}
                     </span>
                   </div>
                   <OrderToothSummary items={o.items} teeth={o.teeth} />
@@ -799,6 +1081,15 @@ export const OrdersPage: React.FC = () => {
                     {(o.items || []).map((it: any) => localizeDentalLabel(it.titleSnapshot || '')).join(' · ') || 'Без конструкцій'}
                   </div>
 
+                  {canSeeFinancials && !isPending && (quickTab === 'unpaid' || Number(o.totalTechPay) > 0) && (
+                    <div className="text-xs flex items-center justify-between gap-2">
+                      <span className="text-slate-500">{isPaid ? 'Виплачено:' : 'До виплати:'}</span>
+                      <strong className="font-display font-extrabold tabular-nums">
+                        {Number(o.totalTechPay) > 0 ? formatMoney(o.totalTechPay, o.currency || currency) : 'Не вказано'}
+                      </strong>
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
                     <span
                       className={cn(
@@ -808,7 +1099,23 @@ export const OrdersPage: React.FC = () => {
                     >
                       <Clock className="w-3 h-3" /> {dueInfo.text}
                     </span>
-                    {!isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
+                    {isPending && canViewAllOrders && can(PERMISSIONS.ORDERS_EDIT) ? (
+                      <button
+                        type="button"
+                        onClick={(e) => openApproveModal(e, o)}
+                        className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-xs active:scale-95 transition cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" /> Схвалити
+                      </button>
+                    ) : isUnpaidReady && canPayout ? (
+                      <button
+                        type="button"
+                        onClick={(e) => openPayoutModal(e, o)}
+                        className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-xs active:scale-95 transition cursor-pointer"
+                      >
+                        <Wallet className="w-3 h-3" /> Виплатити
+                      </button>
+                    ) : !isPending && !isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
                       <button
                         type="button"
                         onClick={(e) => handleMarkDone(e, o.id)}
@@ -818,7 +1125,7 @@ export const OrdersPage: React.FC = () => {
                       </button>
                     ) : (
                       <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Готово
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {isPending ? 'Очікує' : isPaid ? 'Оплачено' : 'Готово'}
                       </span>
                     )}
                   </div>
@@ -871,13 +1178,19 @@ export const OrdersPage: React.FC = () => {
             {displayedOrders
               .filter((o) => streamDoctorId === 'all' || (o.doctor?.id || 'unknown') === streamDoctorId)
               .map((o) => {
-                const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
+                const isPending = o.approvalStatus === 'pending';
+                const isDone = !isPending && Boolean(o.status?.isFinal || o.status?.isCancelled);
+                const isPaid = isDone && o.techPayoutStatus === 'paid';
+                const isUnpaidReady = isDone && !o.status?.isCancelled && o.techPayoutStatus !== 'paid';
                 const dueInfo = formatDueBadge(o.dueDate, isDone);
                 return (
                   <div
                     key={o.id}
                     onClick={() => setOpenOrderId(o.id)}
-                    className="p-4 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition cursor-pointer grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_240px_9rem] gap-3.5 items-center"
+                    className={cn(
+                      'p-4 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition cursor-pointer grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_240px_11rem] gap-3.5 items-center',
+                      isPending && 'bg-amber-50/60 dark:bg-amber-950/20 border-l-4 border-l-amber-400',
+                    )}
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -886,7 +1199,10 @@ export const OrdersPage: React.FC = () => {
                           {o.patientName}
                         </span>
                         {o.priority === 'urgent' && <Badge color="#EF4444">ТЕРМІНОВО</Badge>}
-                        <Badge color={o.status?.color}>{o.status?.name}</Badge>
+                        <Badge color={isPending ? '#D97706' : o.status?.color}>
+                          {isPending ? 'Очікує підтвердження' : o.status?.name}
+                        </Badge>
+                        {canSeeFinancials && isPaid && <Badge color="#10B981">Оплачено</Badge>}
                       </div>
                       <div className="text-xs text-slate-500">
                         {o.doctor?.fullName} · {(o.items || []).map((it: any) => localizeDentalLabel(it.titleSnapshot || '')).join(', ')}
@@ -895,8 +1211,13 @@ export const OrdersPage: React.FC = () => {
                         <span className={cn(dueInfo.tone === 'danger' && 'text-rose-500 font-bold', dueInfo.tone === 'warn' && 'text-amber-500 font-semibold')}>
                           {dueInfo.text}
                         </span>
-                        {orderTechnicianNames(o) && (
+                        {!isDoctor && orderTechnicianNames(o) && (
                           <span>{orderTechnicians(o).length > 1 ? 'Техніки' : 'Технік'}: {orderTechnicianNames(o)}</span>
+                        )}
+                        {canSeeFinancials && !isPending && Number(o.totalTechPay) > 0 && (
+                          <span className="font-bold text-slate-700 dark:text-slate-200">
+                            {formatMoney(o.totalTechPay, o.currency || currency)}
+                          </span>
                         )}
                       </div>
                     </div>
@@ -906,7 +1227,27 @@ export const OrdersPage: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-2 justify-end shrink-0">
-                      {!isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) && (
+                      {isPending && canViewAllOrders && can(PERMISSIONS.ORDERS_EDIT) ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          pill
+                          onClick={(e) => openApproveModal(e, o)}
+                          className="!bg-emerald-600 hover:!bg-emerald-700 !text-white"
+                        >
+                          <Check className="w-3.5 h-3.5" /> Схвалити
+                        </Button>
+                      ) : isUnpaidReady && canPayout ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          pill
+                          onClick={(e) => openPayoutModal(e, o)}
+                          className="!bg-emerald-600 hover:!bg-emerald-700 !text-white"
+                        >
+                          <Wallet className="w-3.5 h-3.5" /> Виплатити
+                        </Button>
+                      ) : !isPending && !isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
                         <Button
                           type="button"
                           size="sm"
@@ -916,7 +1257,7 @@ export const OrdersPage: React.FC = () => {
                         >
                           <Check className="w-3.5 h-3.5" /> Виконано
                         </Button>
-                      )}
+                      ) : null}
                       {can(PERMISSIONS.ORDERS_EDIT) && (
                         <IconCircleButton
                           size="sm"
@@ -992,14 +1333,20 @@ export const OrdersPage: React.FC = () => {
                 {!isCollapsed && (
                   <div className="order-card-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
                     {group.items.map((o) => {
-                      const isDone = Boolean(o.status?.isFinal || o.status?.isCancelled);
+                      const isPending = o.approvalStatus === 'pending';
+                      const isDone = !isPending && Boolean(o.status?.isFinal || o.status?.isCancelled);
+                      const isPaid = isDone && o.techPayoutStatus === 'paid';
+                      const isUnpaidReady = isDone && !o.status?.isCancelled && o.techPayoutStatus !== 'paid';
                       const dueInfo = formatDueBadge(o.dueDate, isDone);
 
                       return (
                         <div
                           key={o.id}
                           onClick={() => setOpenOrderId(o.id)}
-                          className="order-hero-card p-4.5 sm:p-5 cursor-pointer transition-all duration-200 flex flex-col justify-between gap-3.5 relative group min-w-0"
+                          className={cn(
+                            'order-hero-card p-4.5 sm:p-5 cursor-pointer transition-all duration-200 flex flex-col justify-between gap-3.5 relative group min-w-0',
+                            isPending && 'ring-2 ring-amber-400/90 shadow-amber-500/20',
+                          )}
                         >
                           {/* Top Row: Patient Name + Order # + Status Dot */}
                           <div className="flex items-start justify-between gap-2">
@@ -1020,6 +1367,11 @@ export const OrdersPage: React.FC = () => {
                                     ТЕРМІНОВО
                                   </span>
                                 )}
+                                {canSeeFinancials && isPaid && (
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white font-sans font-bold text-[10px] whitespace-nowrap inline-flex items-center gap-1">
+                                    <CheckCircle2 className="w-3 h-3" /> Оплачено
+                                  </span>
+                                )}
                               </div>
                             </div>
 
@@ -1027,9 +1379,11 @@ export const OrdersPage: React.FC = () => {
                               <span className="inline-flex items-center gap-1.5 text-xs font-semibold opacity-95">
                                 <span
                                   className="w-2 h-2 rounded-full shrink-0"
-                                  style={{ backgroundColor: o.status?.color || '#60A5FA' }}
+                                  style={{
+                                    backgroundColor: isPending ? '#F59E0B' : o.status?.color || '#60A5FA',
+                                  }}
                                 />
-                                <span>{o.status?.name}</span>
+                                <span>{isPending ? 'Очікує підтвердження' : o.status?.name}</span>
                               </span>
                               {can(PERMISSIONS.ORDERS_EDIT) && (
                                 <button
@@ -1042,6 +1396,19 @@ export const OrdersPage: React.FC = () => {
                                   className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/25 flex items-center justify-center opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition cursor-pointer"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {isPending && can(PERMISSIONS.ORDERS_DELETE) && (
+                                <button
+                                  type="button"
+                                  title="Видалити наряд"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDeleteTarget(o);
+                                  }}
+                                  className="w-7 h-7 rounded-full bg-rose-500/20 hover:bg-rose-500/40 text-white flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               )}
                             </div>
@@ -1064,7 +1431,7 @@ export const OrdersPage: React.FC = () => {
                                     <span className="opacity-90 truncate">
                                       {localizeDentalLabel(it.titleSnapshot || '')}
                                     </span>
-                                    {!hiddenBlocks.has('card_prices') && pay != null && pay > 0 && (
+                                    {!isDoctor && !hiddenBlocks.has('card_prices') && pay != null && pay > 0 && (
                                       <span className="font-display font-extrabold tabular-nums shrink-0 text-xs sm:text-sm">
                                         {formatMoney(pay, o.currency || currency)}
                                       </span>
@@ -1079,17 +1446,48 @@ export const OrdersPage: React.FC = () => {
                               )}
                             </div>
 
-                            {orderTechnicians(o).length > 0 && (
+                            {!isDoctor && orderTechnicians(o).length > 0 && (
                               <div className="text-[11px] opacity-75 truncate" title={orderTechnicianNames(o)}>
                                 {orderTechnicians(o).length > 1 ? 'Техніки' : 'Технік'}:{' '}
                                 <span className="font-semibold">{orderTechnicianNames(o)}</span>
                               </div>
                             )}
 
+                            {/* Total payout strip on Unpaid tab / ready orders */}
+                            {canSeeFinancials && !isPending && (quickTab === 'unpaid' || Number(o.totalTechPay) > 0) && (
+                              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/15">
+                                <div className="text-xs">
+                                  <span className="opacity-75">
+                                    {isPaid ? 'Виплачено:' : 'До виплати:'}
+                                  </span>{' '}
+                                  <strong className="font-display font-extrabold text-sm tabular-nums">
+                                    {Number(o.totalTechPay) > 0
+                                      ? formatMoney(o.totalTechPay, o.currency || currency)
+                                      : 'Не вказано'}
+                                  </strong>
+                                </div>
+                                {isUnpaidReady && (
+                                  canPayout ? (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => openPayoutModal(e, o)}
+                                      className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-sm active:scale-95 transition cursor-pointer"
+                                    >
+                                      <Wallet className="w-3 h-3" /> Виплатити
+                                    </button>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold opacity-75">
+                                      <Lock className="w-3 h-3" /> Лише власник
+                                    </span>
+                                  )
+                                )}
+                              </div>
+                            )}
+
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
                               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                                 <span className="opacity-70 tabular-nums">
-                                  Видача: {formatDate(o.issuedDate || o.createdAt)}
+                                  {isPending ? 'Від лікаря:' : 'Видача:'} {formatDate(isPending ? o.submittedAt || o.createdAt : o.issuedDate || o.createdAt)}
                                 </span>
                                 <span
                                   className={cn(
@@ -1107,7 +1505,15 @@ export const OrdersPage: React.FC = () => {
                               </div>
 
                               <div className="flex items-center gap-2">
-                                {!isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) && (
+                                {isPending && canViewAllOrders && can(PERMISSIONS.ORDERS_EDIT) ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => openApproveModal(e, o)}
+                                    className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-sm active:scale-95 transition cursor-pointer"
+                                  >
+                                    <Check className="w-3 h-3" /> Схвалити
+                                  </button>
+                                ) : !isPending && !isDone && can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
                                   <button
                                     type="button"
                                     onClick={(e) => handleMarkDone(e, o.id)}
@@ -1115,7 +1521,7 @@ export const OrdersPage: React.FC = () => {
                                   >
                                     <Check className="w-3 h-3" /> Виконано
                                   </button>
-                                )}
+                                ) : null}
                                 {o._count?.attachments > 0 && (
                                   <span className="inline-flex items-center gap-0.5 opacity-75">
                                     <Paperclip className="w-3 h-3" /> {o._count.attachments}
@@ -1243,23 +1649,30 @@ export const OrdersPage: React.FC = () => {
                       )}
                       {visibleCols.includes('status') && (
                         <td className="table-cell-density" onClick={(e) => e.stopPropagation()}>
-                          {can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
-                            <select
-                              value={o.statusId}
-                              onChange={(e) => handleQuickStatus(o.id, e.target.value)}
-                              style={{
-                                backgroundColor: `${o.status.color}1C`,
-                                color: o.status.color,
-                                borderColor: `${o.status.color}40`,
-                              }}
-                              className="h-7 px-2 rounded-full text-xs font-bold border cursor-pointer focus:outline-none"
-                            >
-                              {(statuses as any[]).map((st) => (
-                                <option key={st.id} value={st.id} className="text-slate-900 bg-white">
-                                  {st.name}
-                                </option>
-                              ))}
-                            </select>
+                          {o.approvalStatus === 'pending' ? (
+                            <Badge color="#D97706">Очікує підтвердження</Badge>
+                          ) : can(PERMISSIONS.ORDERS_CHANGE_STATUS) ? (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <select
+                                value={o.statusId}
+                                onChange={(e) => handleQuickStatus(o.id, e.target.value)}
+                                style={{
+                                  backgroundColor: `${o.status.color}1C`,
+                                  color: o.status.color,
+                                  borderColor: `${o.status.color}40`,
+                                }}
+                                className="h-7 px-2 rounded-full text-xs font-bold border cursor-pointer focus:outline-none"
+                              >
+                                {(statuses as any[]).map((st) => (
+                                  <option key={st.id} value={st.id} className="text-slate-900 bg-white">
+                                    {st.name}
+                                  </option>
+                                ))}
+                              </select>
+                              {canSeeFinancials && o.status?.isFinal && o.techPayoutStatus === 'paid' && (
+                                <Badge color="#10B981" className="text-[10px]">Оплачено</Badge>
+                              )}
+                            </div>
                           ) : (
                             <Badge color={o.status.color}>{o.status.name}</Badge>
                           )}
@@ -1281,13 +1694,43 @@ export const OrdersPage: React.FC = () => {
                         </td>
                       )}
                       {visibleCols.includes('doctorPrice') && (
-                        <td className="table-cell-density text-right text-xs tabular-nums">
-                          {(o.items || []).filter((it: any) => (it.manualTechPay ?? 0) > 0).length > 0
-                            ? (o.items || [])
-                                .filter((it: any) => (it.manualTechPay ?? 0) > 0)
-                                .map((it: any) => formatMoney(it.manualTechPay, o.currency || currency))
-                                .join(' · ')
-                            : '—'}
+                        <td className="table-cell-density text-right text-xs tabular-nums" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-2">
+                            <span className="font-semibold">
+                              {canSeeFinancials && Number(o.totalTechPay) > 0
+                                ? formatMoney(o.totalTechPay, o.currency || currency)
+                                : (o.items || []).filter((it: any) => (it.manualTechPay ?? 0) > 0).length > 0
+                                  ? (o.items || [])
+                                      .filter((it: any) => (it.manualTechPay ?? 0) > 0)
+                                      .map((it: any) => formatMoney(it.manualTechPay, o.currency || currency))
+                                      .join(' · ')
+                                  : '—'}
+                            </span>
+                            {canPayout &&
+                              o.approvalStatus !== 'pending' &&
+                              o.status?.isFinal &&
+                              !o.status?.isCancelled &&
+                              o.techPayoutStatus !== 'paid' && (
+                                <Button
+                                  size="sm"
+                                  pill
+                                  onClick={(e) => openPayoutModal(e, o)}
+                                  className="!h-7 !px-2.5 !text-[11px] !bg-emerald-600 hover:!bg-emerald-700 !text-white"
+                                >
+                                  Виплатити
+                                </Button>
+                              )}
+                            {isIncomingMode && canViewAllOrders && can(PERMISSIONS.ORDERS_EDIT) && (
+                              <Button
+                                size="sm"
+                                pill
+                                onClick={(e) => openApproveModal(e, o)}
+                                className="!h-7 !px-2.5 !text-[11px] !bg-emerald-600 hover:!bg-emerald-700 !text-white"
+                              >
+                                Схвалити
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       )}
                       {can(PERMISSIONS.ORDERS_EDIT) && (
@@ -1493,6 +1936,197 @@ export const OrdersPage: React.FC = () => {
           ))}
         </div>
       </Modal>
+
+      {/* Payout Confirmation Modal (Owner only) */}
+      <Modal
+        open={Boolean(payoutOrder)}
+        onClose={() => !payingOrder && setPayoutOrder(null)}
+        title="Виплатити наряд"
+        subtitle={payoutOrder ? `${payoutOrder.orderNumber} · ${payoutOrder.patientName}` : ''}
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" pill onClick={() => setPayoutOrder(null)} disabled={payingOrder}>
+              Скасувати
+            </Button>
+            <Button
+              pill
+              onClick={submitPayout}
+              disabled={payingOrder}
+              className="!bg-emerald-600 hover:!bg-emerald-700 !text-white"
+            >
+              <Wallet className="w-4 h-4" />
+              {payingOrder ? 'Виплата...' : 'Підтвердити виплату'}
+            </Button>
+          </>
+        }
+      >
+        {payoutOrder && (
+          <div className="space-y-3">
+            {Number(payoutOrder.totalTechPay || 0) > 0 ? (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  Сума до виплати
+                </div>
+                <div className="font-display font-extrabold text-2xl tabular-nums text-emerald-800 dark:text-emerald-200 mt-0.5">
+                  {formatMoney(payoutOrder.totalTechPay, payoutOrder.currency || currency)}
+                </div>
+                {orderTechnicianNames(payoutOrder) && (
+                  <div className="text-xs text-emerald-700/80 dark:text-emerald-300/80 mt-1">
+                    Технік(и): {orderTechnicianNames(payoutOrder)}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Input
+                label={`Сума до виплати (${currencyLabel}) *`}
+                type="number"
+                min={0.01}
+                step="any"
+                value={payoutAmount}
+                onChange={(e) => setPayoutAmount(e.target.value)}
+                placeholder="Наприклад, 500"
+                required
+              />
+            )}
+            <Select label="Спосіб виплати" value={payoutMethod} onChange={(e) => setPayoutMethod(e.target.value)}>
+              <option value="cash">Готівка</option>
+              <option value="card">На картку</option>
+              <option value="bank_transfer">Банківський переказ</option>
+              <option value="other">Інше</option>
+            </Select>
+            <Input
+              label="Коментар (необов’язково)"
+              value={payoutComment}
+              onChange={(e) => setPayoutComment(e.target.value)}
+              placeholder="Наприклад, виплачено повністю"
+            />
+          </div>
+        )}
+      </Modal>
+
+      {/* Payout History Modal */}
+      <Modal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        title="Історія виплат за нарядами"
+        subtitle={
+          payoutHistory?.summary
+            ? `Усього виплат: ${payoutHistory.summary.count} · Сума: ${formatMoney(payoutHistory.summary.totalPaid, currency)}`
+            : 'Журнал проведених виплат технікам'
+        }
+        size="lg"
+      >
+        {(payoutHistory?.items || []).length === 0 ? (
+          <EmptyState
+            icon={<History className="w-6 h-6" />}
+            title="Виплат ще немає"
+            description="Після оплати готових нарядів у вкладці «Невиплачені» записи з’являться тут."
+          />
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[60vh] overflow-y-auto">
+            {(payoutHistory?.items || []).map((p: any) => (
+              <div key={p.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono-num font-bold text-xs text-slate-500">
+                      №{p.orderNumberSnapshot}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHistoryOpen(false);
+                        setOpenOrderId(p.orderId);
+                      }}
+                      className="font-bold text-slate-900 dark:text-white hover:accent-text cursor-pointer"
+                    >
+                      {p.patientNameSnapshot}
+                    </button>
+                    <Badge color="#10B981" className="text-[10px]">
+                      {PAYOUT_METHOD_LABELS[p.paymentMethod] || p.paymentMethod}
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2">
+                    <span>Лікар: {p.doctorNameSnapshot}</span>
+                    {p.technicianNamesSnapshot && <span>· Технік(и): {p.technicianNamesSnapshot}</span>}
+                    <span>· {formatDateTime(p.paidAt)}</span>
+                    {p.paidBy?.fullName && <span>· Виплатив: {p.paidBy.fullName}</span>}
+                  </div>
+                  {p.comment && <div className="text-xs text-slate-400 mt-0.5">{p.comment}</div>}
+                </div>
+                <div className="font-display font-extrabold text-base tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0">
+                  {formatMoney(p.amount, p.currency || currency)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+
+      {/* Approve Doctor Order Modal */}
+      <Modal
+        open={Boolean(approveOrder)}
+        onClose={() => !approvingOrder && setApproveOrder(null)}
+        title="Схвалити наряд від лікаря"
+        subtitle={approveOrder ? `${approveOrder.orderNumber} · ${approveOrder.patientName}` : ''}
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" pill onClick={() => setApproveOrder(null)} disabled={approvingOrder}>
+              Скасувати
+            </Button>
+            <Button
+              pill
+              onClick={submitApprove}
+              disabled={approvingOrder}
+              className="!bg-emerald-600 hover:!bg-emerald-700 !text-white"
+            >
+              <Check className="w-4 h-4" />
+              {approvingOrder ? 'Схвалення...' : 'Схвалити наряд'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-xs text-slate-500">
+            Після схвалення наряд стане звичайним робочим нарядом і з’явиться у розділі «Наряди» зі статусом «В роботі».
+          </p>
+          <Input
+            label={`Загальна вартість роботи (${currencyLabel}) *`}
+            type="number"
+            min={0.01}
+            step="any"
+            value={approveAmount}
+            onChange={(e) => setApproveAmount(e.target.value)}
+            placeholder="Наприклад, 500"
+            required
+          />
+          {approveOrder && can(PERMISSIONS.ORDERS_EDIT) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={() => {
+                const id = approveOrder.id;
+                setApproveOrder(null);
+                navigate(`/orders/${id}/edit`);
+              }}
+            >
+              <Edit3 className="w-3.5 h-3.5" /> Спочатку відредагувати деталі наряду
+            </Button>
+          )}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => !deletingOrder && setDeleteTarget(null)}
+        onConfirm={confirmDeleteOrder}
+        loading={deletingOrder}
+        title="Видалити наряд від лікаря?"
+        description={`Наряд ${deleteTarget?.orderNumber || ''} (${deleteTarget?.patientName || ''}) буде видалено.`}
+        confirmLabel="Видалити"
+      />
     </div>
   );
 };

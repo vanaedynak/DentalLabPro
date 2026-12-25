@@ -198,16 +198,41 @@ export class OrdersService {
     });
   }
 
+  private parsePositiveAmount(raw: any): number | null {
+    if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+    const n = Number(String(raw).replace(',', '.').trim());
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return round2(n);
+  }
+
   private sanitizeOrderForRole(order: any, auth: AuthContext) {
     const canSeeFinancials = auth.permissions.has(PERMISSIONS.ORDERS_VIEW_FINANCIALS);
     const isDoctor = auth.roleCode === 'DOCTOR';
     const canSeeAllSalaries = auth.permissions.has(PERMISSIONS.SALARIES_VIEW_ALL);
-    const canSeeOwnSalary =
-      canSeeAllSalaries ||
-      (auth.permissions.has(PERMISSIONS.SALARIES_VIEW_OWN) && this.isTechnicianOnOrder(order, auth.memberId));
+    const canSeeTechTotals = canSeeFinancials || canSeeAllSalaries;
 
     return {
       ...order,
+      ...(isDoctor
+        ? {
+            technicianId: null,
+            technicianIds: [],
+            technician: null,
+            technicians: [],
+            techPayoutStatus: null,
+            techPaidAt: null,
+            techPaidAmount: null,
+            techPaidById: null,
+            techPayout: null,
+          }
+        : {
+            techPaidAmount: canSeeTechTotals && order.techPaidAmount != null ? toNum(order.techPaidAmount) : null,
+            techPaidAt: canSeeTechTotals ? order.techPaidAt : null,
+            techPaidById: canSeeTechTotals ? order.techPaidById : null,
+            techPayout: canSeeTechTotals && order.techPayout
+              ? { ...order.techPayout, amount: toNum(order.techPayout.amount) }
+              : null,
+          }),
       autoDoctorPrice: null,
       discountType: 'none',
       discountValue: null,
@@ -219,7 +244,7 @@ export class OrdersService {
       isManualTotalPrice: false,
       priceAdjustmentReason: null,
       totalDoctorPrice: null,
-      totalTechPay: null,
+      totalTechPay: canSeeTechTotals ? toNum(order.totalTechPay) : null,
       totalMaterialCost: null,
       labProfit: null,
       paidAmount: canSeeFinancials || isDoctor ? toNum(order.paidAmount) : null,
@@ -240,6 +265,7 @@ export class OrdersService {
               : null;
         return {
           ...it,
+          ...(isDoctor ? { assignedTechnicianId: null, assignedTechnician: null } : {}),
           quantity: toNum(it.quantity),
           unitDoctorPrice: null,
           unitTechPay: canSeeItemPay ? (rawManualPay != null ? toNum(rawManualPay) : null) : null,
@@ -366,6 +392,38 @@ export class OrdersService {
     return { ok: true };
   }
 
+  // ---- INCOMING COUNT & PAYOUT HISTORY ----
+  async getIncomingCount(auth: AuthContext) {
+    if (!auth.permissions.has(PERMISSIONS.ORDERS_VIEW_ALL)) {
+      return { pendingCount: 0 };
+    }
+    const pendingCount = await this.prisma.order.count({
+      where: { laboratoryId: auth.laboratoryId, deletedAt: null, approvalStatus: 'pending' },
+    });
+    return { pendingCount };
+  }
+
+  async listTechPayoutHistory(auth: AuthContext, query: any) {
+    const where: any = { laboratoryId: auth.laboratoryId };
+    if (query?.from || query?.to) {
+      where.paidAt = {};
+      if (query.from) where.paidAt.gte = new Date(query.from);
+      if (query.to) where.paidAt.lte = new Date(query.to);
+    }
+    const rows = await this.prisma.orderTechPayout.findMany({
+      where,
+      include: {
+        paidBy: { select: { id: true, fullName: true } },
+        order: { select: { id: true, orderNumber: true, patientName: true, deletedAt: true } },
+      },
+      orderBy: { paidAt: 'desc' },
+      take: Math.min(300, Number(query?.limit) || 100),
+    });
+    const items = rows.map((r) => ({ ...r, amount: toNum(r.amount) }));
+    const totalPaid = round2(items.reduce((sum, r) => sum + r.amount, 0));
+    return { items, summary: { totalPaid, count: items.length } };
+  }
+
   // ---- ORDERS ----
   async listOrders(auth: AuthContext, query: any) {
     const where: any = { laboratoryId: auth.laboratoryId, deletedAt: null };
@@ -377,6 +435,22 @@ export class OrdersService {
       } else {
         where.AND = [...(where.AND || []), this.technicianScope(auth.memberId)];
       }
+    }
+
+    if (query.approvalStatus === 'pending') {
+      if (!auth.permissions.has(PERMISSIONS.ORDERS_VIEW_ALL) && auth.roleCode !== 'DOCTOR') {
+        throw new ForbiddenException('Немає доступу до вхідних нарядів від лікарів');
+      }
+      where.approvalStatus = 'pending';
+    } else if (query.approvalStatus === 'approved') {
+      where.approvalStatus = 'approved';
+    } else if (query.approvalStatus !== 'all' && auth.roleCode !== 'DOCTOR') {
+      // Pending doctor orders stay strictly inside «Наряди (від лікарів)» for lab staff
+      where.approvalStatus = 'approved';
+    }
+
+    if (query.techPayoutStatus && query.techPayoutStatus !== 'all') {
+      where.techPayoutStatus = query.techPayoutStatus;
     }
 
     if (query.statusId && query.statusId !== 'all') where.statusId = query.statusId;
@@ -431,6 +505,9 @@ export class OrdersService {
           },
         },
         _count: { select: { attachments: true, comments: true } },
+        techPayout: {
+          include: { paidBy: { select: { id: true, fullName: true } } },
+        },
       },
       orderBy,
       take: Math.min(200, Number(query.limit) || 100),
@@ -468,6 +545,9 @@ export class OrdersService {
           take: 50,
         },
         payments: { orderBy: { paidAt: 'desc' } },
+        techPayout: {
+          include: { paidBy: { select: { id: true, fullName: true } } },
+        },
       },
     });
 
@@ -477,7 +557,10 @@ export class OrdersService {
       if (auth.roleCode === 'DOCTOR' && order.doctorId !== auth.doctorProfileId) {
         throw new ForbiddenException('Немає доступу до цього наряду');
       }
-      if (auth.roleCode === 'TECHNICIAN' && !this.isTechnicianOnOrder(order, auth.memberId)) {
+      if (
+        auth.roleCode === 'TECHNICIAN' &&
+        (order.approvalStatus === 'pending' || !this.isTechnicianOnOrder(order, auth.memberId))
+      ) {
         throw new ForbiddenException('Немає доступу до цього наряду');
       }
     }
@@ -561,17 +644,26 @@ export class OrdersService {
 
   async createOrder(auth: AuthContext, body: any) {
     await this.ensureSimplifiedStatuses(auth.laboratoryId);
-    const doctorId =
-      auth.roleCode === 'DOCTOR' && auth.doctorProfileId ? auth.doctorProfileId : body.doctorId;
+    const isDoctorSubmission = auth.roleCode === 'DOCTOR';
+    const doctorId = isDoctorSubmission ? auth.doctorProfileId : body.doctorId;
 
     if (!doctorId) throw new BadRequestException('Необхідно вказати лікаря');
     const patient = readOrderPatientName(body);
     if (!patient.patientName) throw new BadRequestException('Вкажіть ім’я пацієнта');
 
+    let totalTechPay = 0;
+    if (!isDoctorSubmission) {
+      const parsedTotal = this.parsePositiveAmount(body.totalTechPay);
+      if (parsedTotal === null) {
+        throw new BadRequestException('Вкажіть загальну вартість роботи (грн)');
+      }
+      totalTechPay = parsedTotal;
+    }
+
     const lab = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
     const cfg = { ...DEFAULT_LAB_SETTINGS, ...((lab?.settingsJson as any) || {}) };
 
-    let statusId = body.statusId;
+    let statusId = isDoctorSubmission ? null : body.statusId;
     if (!statusId) {
       const initStatus = await this.prisma.orderStatus.findFirst({
         where: { laboratoryId: auth.laboratoryId },
@@ -598,7 +690,8 @@ export class OrdersService {
 
     const orderId = newId();
     const teethInput: any[] = Array.isArray(body.teeth) ? body.teeth : [];
-    const technicianIds = (await this.readTechnicianIds(auth, body)) || [];
+    const technicianIds = isDoctorSubmission ? [] : (await this.readTechnicianIds(auth, body)) || [];
+    const now = new Date();
 
     await this.prisma.$transaction(async (tx) => {
       await tx.order.create({
@@ -631,16 +724,31 @@ export class OrdersService {
           isManualTotalPrice: false,
           priceAdjustmentReason: null,
           totalDoctorPrice: 0,
-          totalTechPay: 0,
+          totalTechPay,
           totalMaterialCost: 0,
           labProfit: 0,
           appliedRulesJson: [],
+          approvalStatus: isDoctorSubmission ? 'pending' : 'approved',
+          submittedById: isDoctorSubmission ? auth.userId : null,
+          submittedAt: isDoctorSubmission ? now : null,
+          techPayoutStatus: 'unpaid',
         },
       });
 
       for (const raw of rawItems) {
         const work = raw.workItemId ? workMap.get(raw.workItemId) : null;
-        const normalized = this.normalizeManualWorkItem(raw, work, technicianIds[0] || null);
+        const normalized = this.normalizeManualWorkItem(
+          isDoctorSubmission
+            ? {
+                ...raw,
+                manualTechPay: null,
+                assignedTechnicianId: null,
+                metadata: { ...(raw.metadata || {}), manualTechPay: null },
+              }
+            : raw,
+          work,
+          technicianIds[0] || null,
+        );
         await tx.orderItem.create({
           data: {
             id: newId(),
@@ -670,30 +778,47 @@ export class OrdersService {
           id: newId(),
           orderId,
           actorId: auth.userId,
-          action: 'ORDER_CREATED',
+          action: isDoctorSubmission ? 'DOCTOR_ORDER_SUBMITTED' : 'ORDER_CREATED',
           changesJson: {
             orderNumber,
             patientName: patient.patientName,
             issuedDate: issuedDate.toISOString(),
             dueDate: dueDate.toISOString(),
             worksCount: rawItems.length,
+            ...(isDoctorSubmission ? { approvalStatus: 'pending' } : { totalTechPay }),
           },
         },
       });
     });
 
-    // Optional automatic inventory consumption based on material recipes
     await this.audit.log({
       laboratoryId: auth.laboratoryId,
       actorId: auth.userId,
       module: 'orders',
-      action: 'ORDER_CREATED',
+      action: isDoctorSubmission ? 'DOCTOR_ORDER_SUBMITTED' : 'ORDER_CREATED',
       entityType: 'order',
       entityId: orderId,
-      after: { orderNumber, patientName: patient.patientName, worksCount: rawItems.length },
+      after: {
+        orderNumber,
+        patientName: patient.patientName,
+        worksCount: rawItems.length,
+        approvalStatus: isDoctorSubmission ? 'pending' : 'approved',
+        ...(isDoctorSubmission ? {} : { totalTechPay }),
+      },
     });
 
-    if (cfg.notifications?.newOrder) {
+    if (isDoctorSubmission) {
+      await this.notifications.notifyLabRoles({
+        laboratoryId: auth.laboratoryId,
+        roleCodes: ['OWNER', 'ADMIN'],
+        excludeUserId: auth.userId,
+        eventType: 'incoming_doctor_order',
+        title: `Новий наряд від лікаря (${orderNumber})`,
+        body: `Пацієнт: ${patient.patientName} — очікує підтвердження`,
+        entityType: 'order',
+        entityId: orderId,
+      });
+    } else if (cfg.notifications?.newOrder) {
       await this.notifications.notifyLabRoles({
         laboratoryId: auth.laboratoryId,
         roleCodes: ['OWNER', 'ADMIN'],
@@ -706,9 +831,15 @@ export class OrdersService {
       });
     }
 
-    await this.handleStatusSideEffects(auth, orderId, statusId);
+    if (!isDoctorSubmission) {
+      await this.handleStatusSideEffects(auth, orderId, statusId);
+    }
     const fullOrder = await this.getById(auth, orderId);
-    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.ORDER_CREATED, { id: orderId, orderNumber });
+    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.ORDER_CREATED, {
+      id: orderId,
+      orderNumber,
+      approvalStatus: isDoctorSubmission ? 'pending' : 'approved',
+    });
     return fullOrder;
   }
 
@@ -727,8 +858,38 @@ export class OrdersService {
 
     const lab = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
     const cfg = { ...DEFAULT_LAB_SETTINGS, ...((lab?.settingsJson as any) || {}) };
-    if (existing.status.isFinal && !cfg.allowOrderEditAfterDelivered && auth.roleCode !== 'OWNER') {
+    if (existing.status.isFinal && existing.approvalStatus === 'approved' && !cfg.allowOrderEditAfterDelivered && auth.roleCode !== 'OWNER') {
       throw new ForbiddenException('Редагування виданого наряду заборонено налаштуваннями');
+    }
+
+    if (auth.roleCode === 'DOCTOR') {
+      throw new ForbiddenException('Редагувати наряди може лише лабораторія');
+    }
+
+    let nextTotalTechPay: number | undefined;
+    if (body.totalTechPay !== undefined) {
+      if (existing.techPayoutStatus === 'paid') {
+        const incoming = this.parsePositiveAmount(body.totalTechPay);
+        if (incoming !== toNum(existing.totalTechPay)) {
+          throw new ConflictException('Неможливо змінити суму вже оплаченого наряду');
+        }
+      } else if (existing.approvalStatus === 'pending') {
+        if (body.totalTechPay === null || String(body.totalTechPay).trim() === '') {
+          nextTotalTechPay = 0;
+        } else {
+          const parsed = this.parsePositiveAmount(body.totalTechPay);
+          if (parsed === null) {
+            throw new BadRequestException('Вкажіть коректну загальну вартість роботи (грн)');
+          }
+          nextTotalTechPay = parsed;
+        }
+      } else {
+        const parsed = this.parsePositiveAmount(body.totalTechPay);
+        if (parsed === null) {
+          throw new BadRequestException('Вкажіть загальну вартість роботи (грн)');
+        }
+        nextTotalTechPay = parsed;
+      }
     }
 
     const doctorId = body.doctorId || existing.doctorId;
@@ -769,12 +930,13 @@ export class OrdersService {
           ...(body.toothShade !== undefined ? { toothShade: body.toothShade } : {}),
           technicianId: technicianId || null,
           ...(sentTechIds !== undefined ? { technicianIds: sentTechIds } : {}),
-          ...(body.statusId ? { statusId: body.statusId } : {}),
+          ...(existing.approvalStatus === 'approved' && body.statusId ? { statusId: body.statusId } : {}),
           priority,
           ...(body.issuedDate ? { issuedDate: new Date(body.issuedDate) } : {}),
           ...(body.dueDate ? { dueDate: new Date(body.dueDate) } : {}),
           ...(body.comment !== undefined ? { comment: body.comment } : {}),
-          // Never auto-calculate totals or lab profit
+          ...(nextTotalTechPay !== undefined ? { totalTechPay: nextTotalTechPay } : {}),
+          // Never auto-calculate doctor totals or lab profit
           autoDoctorPrice: 0,
           discountType: 'none',
           discountValue: 0,
@@ -785,7 +947,6 @@ export class OrdersService {
           manualTotalPrice: null,
           isManualTotalPrice: false,
           totalDoctorPrice: 0,
-          totalTechPay: 0,
           totalMaterialCost: 0,
           labProfit: 0,
           appliedRulesJson: [],
@@ -853,11 +1014,256 @@ export class OrdersService {
       after: { statusId: body.statusId ?? existing.statusId },
     });
 
-    if (body.statusId && body.statusId !== existing.statusId) {
+    if (existing.approvalStatus === 'approved' && body.statusId && body.statusId !== existing.statusId) {
       await this.handleStatusSideEffects(auth, id, body.statusId);
     }
 
     this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.ORDER_UPDATED, { id });
+    return this.getById(auth, id);
+  }
+
+  async approveOrder(auth: AuthContext, id: string, body: any = {}) {
+    await this.ensureSimplifiedStatuses(auth.laboratoryId);
+    const existing = await this.prisma.order.findFirst({
+      where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
+      include: { doctor: true, items: true },
+    });
+    if (!existing) throw new NotFoundException('Наряд не знайдено');
+    if (existing.approvalStatus !== 'pending') {
+      throw new ConflictException('Цей наряд уже схвалено');
+    }
+
+    const incomingTotal =
+      body.totalTechPay !== undefined
+        ? this.parsePositiveAmount(body.totalTechPay)
+        : toNum(existing.totalTechPay) > 0
+          ? toNum(existing.totalTechPay)
+          : null;
+    if (incomingTotal === null || incomingTotal <= 0) {
+      throw new BadRequestException('Вкажіть загальну вартість роботи (грн) перед схваленням');
+    }
+
+    const initStatus = await this.prisma.orderStatus.findFirst({
+      where: { laboratoryId: auth.laboratoryId },
+      orderBy: [{ isInitial: 'desc' }, { sortOrder: 'asc' }],
+    });
+    if (!initStatus) throw new BadRequestException('Налаштуйте статуси нарядів');
+
+    const sentTechIds = await this.readTechnicianIds(auth, body);
+    const technicianId = sentTechIds !== undefined ? sentTechIds[0] || null : existing.technicianId;
+    const now = new Date();
+
+    const updatedCount = await this.prisma.$transaction(async (tx) => {
+      const res = await tx.order.updateMany({
+        where: {
+          id,
+          laboratoryId: auth.laboratoryId,
+          deletedAt: null,
+          approvalStatus: 'pending',
+        },
+        data: {
+          approvalStatus: 'approved',
+          approvedById: auth.userId,
+          approvedAt: now,
+          statusId: initStatus.id,
+          totalTechPay: incomingTotal,
+          technicianId: technicianId || null,
+          ...(sentTechIds !== undefined ? { technicianIds: sentTechIds } : {}),
+          ...(body.toothShade !== undefined ? { toothShade: body.toothShade } : {}),
+          ...(body.comment !== undefined ? { comment: body.comment } : {}),
+          ...(body.dueDate ? { dueDate: new Date(body.dueDate) } : {}),
+          ...(body.priority ? { priority: body.priority } : {}),
+          version: { increment: 1 },
+        },
+      });
+      if (res.count === 0) return 0;
+
+      await tx.orderHistory.create({
+        data: {
+          id: newId(),
+          orderId: id,
+          actorId: auth.userId,
+          action: 'ORDER_APPROVED',
+          changesJson: {
+            from: 'Очікує підтвердження',
+            to: initStatus.name,
+            totalTechPay: incomingTotal,
+          },
+        },
+      });
+      return res.count;
+    });
+
+    if (updatedCount !== 1) {
+      throw new ConflictException('Цей наряд уже схвалено');
+    }
+
+    await this.audit.log({
+      laboratoryId: auth.laboratoryId,
+      actorId: auth.userId,
+      module: 'orders',
+      action: 'ORDER_APPROVED',
+      entityType: 'order',
+      entityId: id,
+      before: { approvalStatus: 'pending' },
+      after: { approvalStatus: 'approved', status: initStatus.name, totalTechPay: incomingTotal },
+    });
+
+    if (existing.doctor?.userId) {
+      await this.notifications.notifyUser({
+        laboratoryId: auth.laboratoryId,
+        userId: existing.doctor.userId,
+        eventType: 'order_approved',
+        title: `Наряд ${existing.orderNumber} схвалено`,
+        body: `Пацієнт: ${existing.patientName} — передано в роботу`,
+        entityType: 'order',
+        entityId: id,
+      });
+    }
+
+    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.ORDER_UPDATED, {
+      id,
+      approvalStatus: 'approved',
+    });
+    return this.getById(auth, id);
+  }
+
+  async payoutOrder(
+    auth: AuthContext,
+    id: string,
+    body: { amount?: number | string; paymentMethod?: string; comment?: string } = {},
+  ) {
+    if (!auth.permissions.has(PERMISSIONS.SALARIES_PAYOUT)) {
+      throw new ForbiddenException('Виплачувати наряди може лише власник лабораторії');
+    }
+
+    const order = await this.prisma.order.findFirst({
+      where: { id, laboratoryId: auth.laboratoryId, deletedAt: null },
+      include: {
+        status: true,
+        doctor: { select: { id: true, fullName: true } },
+        technician: { include: { user: { select: { id: true, fullName: true } } } },
+      },
+    });
+    if (!order) throw new NotFoundException('Наряд не знайдено');
+    if (order.approvalStatus === 'pending') {
+      throw new BadRequestException('Спочатку схваліть наряд від лікаря');
+    }
+    if (!order.status.isFinal || order.status.isCancelled) {
+      throw new BadRequestException('Виплата можлива лише для готових нарядів');
+    }
+    if (order.techPayoutStatus === 'paid') {
+      throw new ConflictException('Цей наряд уже оплачено');
+    }
+
+    const existingPay = toNum(order.totalTechPay);
+    const amount = existingPay > 0 ? existingPay : this.parsePositiveAmount(body.amount);
+    if (amount === null || amount <= 0) {
+      throw new BadRequestException('Вкажіть загальну суму до виплати (грн)');
+    }
+
+    const [enriched] = await this.attachTechnicians([order]);
+    const techIds: string[] = Array.isArray(enriched.technicianIds) ? enriched.technicianIds : [];
+    const techNames = (enriched.technicians || [])
+      .map((t: any) => t?.user?.fullName)
+      .filter(Boolean)
+      .join(', ');
+
+    const paymentMethod = ['cash', 'card', 'bank_transfer', 'other'].includes(body.paymentMethod || '')
+      ? body.paymentMethod!
+      : 'cash';
+    const now = new Date();
+
+    let payoutRecord: any = null;
+    try {
+      payoutRecord = await this.prisma.$transaction(async (tx) => {
+        const res = await tx.order.updateMany({
+          where: {
+            id,
+            laboratoryId: auth.laboratoryId,
+            deletedAt: null,
+            techPayoutStatus: 'unpaid',
+          },
+          data: {
+            techPayoutStatus: 'paid',
+            techPaidAt: now,
+            techPaidAmount: amount,
+            techPaidById: auth.userId,
+            totalTechPay: amount,
+            version: { increment: 1 },
+          },
+        });
+        if (res.count !== 1) {
+          throw new ConflictException('Цей наряд уже оплачено');
+        }
+
+        const payout = await tx.orderTechPayout.create({
+          data: {
+            id: newId(),
+            laboratoryId: auth.laboratoryId,
+            orderId: id,
+            amount,
+            currency: order.currency || 'UAH',
+            paymentMethod,
+            comment: body.comment?.trim() || null,
+            paidAt: now,
+            paidById: auth.userId,
+            orderNumberSnapshot: order.orderNumber,
+            patientNameSnapshot: order.patientName,
+            doctorNameSnapshot: order.doctor?.fullName || 'Без лікаря',
+            technicianIds: techIds,
+            technicianNamesSnapshot: techNames || null,
+          },
+        });
+
+        await tx.orderHistory.create({
+          data: {
+            id: newId(),
+            orderId: id,
+            actorId: auth.userId,
+            action: 'ORDER_TECH_PAID',
+            changesJson: {
+              amount,
+              currency: order.currency || 'UAH',
+              paymentMethod,
+              technicians: techNames || null,
+              comment: body.comment?.trim() || null,
+            },
+          },
+        });
+
+        return payout;
+      });
+    } catch (err: any) {
+      if (err instanceof ConflictException) throw err;
+      if (err?.code === 'P2002') {
+        throw new ConflictException('Цей наряд уже оплачено');
+      }
+      throw err;
+    }
+
+    await this.audit.log({
+      laboratoryId: auth.laboratoryId,
+      actorId: auth.userId,
+      module: 'finance',
+      action: 'ORDER_TECH_PAID',
+      entityType: 'order_tech_payout',
+      entityId: payoutRecord.id,
+      after: {
+        orderId: id,
+        orderNumber: order.orderNumber,
+        amount,
+        currency: order.currency || 'UAH',
+        paymentMethod,
+        technicians: techNames || null,
+      },
+    });
+
+    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.ORDER_UPDATED, {
+      id,
+      techPayoutStatus: 'paid',
+    });
+    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.COMPENSATION_UPDATED, { orderId: id });
     return this.getById(auth, id);
   }
 
@@ -867,6 +1273,9 @@ export class OrdersService {
       include: { status: true, items: { select: { assignedTechnicianId: true } } },
     });
     if (!order) throw new NotFoundException('Наряд не знайдено');
+    if (order.approvalStatus === 'pending') {
+      throw new BadRequestException('Спочатку схваліть наряд від лікаря');
+    }
 
     if (!auth.permissions.has(PERMISSIONS.ORDERS_VIEW_ALL) && auth.roleCode === 'TECHNICIAN') {
       if (!this.isTechnicianOnOrder(order, auth.memberId)) {
@@ -940,7 +1349,7 @@ export class OrdersService {
       this.prisma.orderStatus.findUnique({ where: { id: statusId } }),
       this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } }),
     ]);
-    if (!order || !status) return;
+    if (!order || !status || order.approvalStatus === 'pending') return;
     const cfg = { ...DEFAULT_LAB_SETTINGS, ...((lab?.settingsJson as any) || {}) };
 
     // Accrue each work item's EXACT manually entered technician pay individually (no summing or multiplying!)

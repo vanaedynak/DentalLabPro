@@ -40,7 +40,7 @@ export const OrderFormModal: React.FC<{
   const { data: employees = [] } = useQuery({
     queryKey: ['employees'],
     queryFn: () => apiRequest('/employees'),
-    enabled: open,
+    enabled: open && activeMembership?.roleCode !== 'DOCTOR',
   });
   const { data: catalog = [] } = useQuery({
     queryKey: ['catalog'],
