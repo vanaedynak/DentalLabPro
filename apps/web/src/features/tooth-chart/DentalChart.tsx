@@ -6,10 +6,14 @@ import {
   VITA_SHADE_COLORS,
   formatToothCode,
   formatToothRanges,
+  getConnectedGroupForTooth,
   getSegmentTeeth,
+  normalizeToothConnections,
+  toothConnectionKey,
   type DentalChartVariant,
   type DentitionType,
   type OrderWorkGroupMeta,
+  type ToothConnection,
   type ToothMetadata,
   type ToothNumberingSystem,
   type ToothState,
@@ -554,6 +558,12 @@ export const DentalChart: React.FC<{
   toothVisuals?: Record<string, ToothVisualInfo>;
   constructions?: OrderWorkGroupMeta[];
   onConstructionClick?: (groupId: string) => void;
+  toothConnections?: ToothConnection[];
+  connectMode?: boolean;
+  pendingConnectTooth?: string | null;
+  onConnectToothTap?: (code: string) => void;
+  onConnectSequence?: (codes: string[]) => void;
+  onConnectionRemove?: (from: string, to: string) => void;
   variant?: DentalChartVariant;
   onVariantChange?: (v: DentalChartVariant) => void;
   copyModeLabel?: string | null;
@@ -577,6 +587,12 @@ export const DentalChart: React.FC<{
   toothVisuals = {},
   constructions = [],
   onConstructionClick,
+  toothConnections = [],
+  connectMode = false,
+  pendingConnectTooth = null,
+  onConnectToothTap,
+  onConnectSequence,
+  onConnectionRemove,
   variant: controlledVariant,
   onVariantChange,
   copyModeLabel = null,
@@ -597,6 +613,7 @@ export const DentalChart: React.FC<{
   );
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [hoveredTooth, setHoveredTooth] = useState<string | null>(null);
+  const [hoveredConnectionKey, setHoveredConnectionKey] = useState<string | null>(null);
   const [internalActiveTooth, setInternalActiveTooth] = useState<string | null>(null);
   const [touchBrushMode, setTouchBrushMode] = useState(false);
   const [swipePreview, setSwipePreview] = useState<string[]>([]);
@@ -604,6 +621,8 @@ export const DentalChart: React.FC<{
   const archSwipeRef = useRef<{
     pointerId: number;
     codes: Set<string>;
+    ordered: string[];
+    mode: 'assign' | 'connect';
     moved: boolean;
     x: number;
     y: number;
@@ -670,6 +689,88 @@ export const DentalChart: React.FC<{
     () => extractJawDentures(constructions, exactDentureTeeth),
     [constructions, exactDentureTeeth],
   );
+  const normalizedConnections = useMemo(
+    () => normalizeToothConnections(toothConnections),
+    [toothConnections],
+  );
+  const highlightedGroupSet = useMemo(() => {
+    const result = new Set<string>();
+    const seeds = new Set<string>();
+    if (connectMode && pendingConnectTooth) seeds.add(pendingConnectTooth);
+    if (hoveredTooth) seeds.add(hoveredTooth);
+    if (activeToothForEdit && !connectMode) seeds.add(activeToothForEdit);
+    for (const seed of seeds) {
+      for (const code of getConnectedGroupForTooth(seed, normalizedConnections)) {
+        result.add(code);
+      }
+    }
+    return result;
+  }, [connectMode, pendingConnectTooth, hoveredTooth, activeToothForEdit, normalizedConnections]);
+  const highlightedConnectionKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const conn of normalizedConnections) {
+      if (highlightedGroupSet.has(conn.from) && highlightedGroupSet.has(conn.to)) {
+        const key = toothConnectionKey(conn.from, conn.to);
+        if (key) keys.add(key);
+      }
+    }
+    return keys;
+  }, [normalizedConnections, highlightedGroupSet]);
+  const activeArchConnections = useMemo(
+    () =>
+      normalizedConnections
+        .map((conn) => {
+          const slotA = layoutMap[conn.from];
+          const slotB = layoutMap[conn.to];
+          if (!slotA || !slotB) return null;
+          const dx = slotB.x - slotA.x;
+          const dy = slotB.y - slotA.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 1) return null;
+          const mx = (slotA.x + slotB.x) / 2;
+          const my = (slotA.y + slotB.y) / 2;
+          const radA = (slotA.angle * Math.PI) / 180;
+          const radB = (slotB.angle * Math.PI) / 180;
+          const nAx = Math.sin(radA);
+          const nAy = -Math.cos(radA);
+          const nBx = Math.sin(radB);
+          const nBy = -Math.cos(radB);
+          let nx = nAx + nBx;
+          let ny = nAy + nBy;
+          const nLen = Math.hypot(nx, ny);
+          if (nLen > 0.001) {
+            nx /= nLen;
+            ny /= nLen;
+          } else {
+            nx = 0;
+            ny = 0;
+          }
+          const cosDiff = Math.max(-1, Math.min(1, nAx * nBx + nAy * nBy));
+          const halfTurn = Math.acos(cosDiff) / 2;
+          const sagitta = Math.min(3.2, Math.max(0.4, (dist / 2) * Math.tan(halfTurn / 2)));
+          const cx = mx + nx * sagitta;
+          const cy = my + ny * sagitta;
+          const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+          const key = `${conn.from}-${conn.to}`;
+          const colorA = toothVisuals[conn.from]?.color || workColorByTooth[conn.from] || null;
+          const colorB = toothVisuals[conn.to]?.color || workColorByTooth[conn.to] || null;
+          return {
+            ...conn,
+            key,
+            cx,
+            cy,
+            angleDeg,
+            dist,
+            linkLen: Math.min(19, Math.max(12, dist * 0.4)),
+            colorA,
+            colorB,
+            solidColor: colorA || colorB || '#16A34A',
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+    [normalizedConnections, layoutMap, toothVisuals, workColorByTooth],
+  );
+  const connectionGradPrefix = React.useId().replace(/:/g, '');
 
   React.useEffect(() => {
     const svg = archSvgRef.current;
@@ -1037,7 +1138,22 @@ export const DentalChart: React.FC<{
           activeTooth={activeToothForEdit}
           constructions={constructions}
           jawDentures={jawDentures}
-          onToothClick={handleDirectToothClick}
+          connections={normalizedConnections}
+          highlightedGroupSet={highlightedGroupSet}
+          highlightedConnectionKeys={highlightedConnectionKeys}
+          connectMode={connectMode && !readOnly}
+          pendingConnectTooth={pendingConnectTooth}
+          hoveredConnectionKey={hoveredConnectionKey}
+          onHoverTooth={setHoveredTooth}
+          onHoverConnection={setHoveredConnectionKey}
+          onToothClick={(code) => {
+            if (connectMode && !readOnly) {
+              onConnectToothTap?.(code);
+              return;
+            }
+            handleDirectToothClick(code);
+          }}
+          onConnectionRemove={onConnectionRemove}
           onConstructionClick={onConstructionClick}
           readOnly={readOnly}
         />
@@ -1075,7 +1191,12 @@ export const DentalChart: React.FC<{
                 const py = swipe.y + ((e.clientY - swipe.y) * s) / steps;
                 const target = document.elementFromPoint(px, py);
                 const code = target?.closest('[data-quick-tooth]')?.getAttribute('data-quick-tooth');
-                if (code) swipe.codes.add(code);
+                if (code) {
+                  swipe.codes.add(code);
+                  if (swipe.ordered[swipe.ordered.length - 1] !== code) {
+                    swipe.ordered.push(code);
+                  }
+                }
               }
               if (dist > 8 || swipe.codes.size > 1) swipe.moved = true;
               swipe.x = e.clientX;
@@ -1099,6 +1220,14 @@ export const DentalChart: React.FC<{
               archSwipeRef.current = null;
               setSwipePreview([]);
               const codes = [...swipe.codes];
+              if (swipe.mode === 'connect') {
+                if (swipe.ordered.length === 1 && !swipe.moved) {
+                  onConnectToothTap?.(swipe.ordered[0]);
+                } else if (swipe.ordered.length >= 2) {
+                  onConnectSequence?.(swipe.ordered);
+                }
+                return;
+              }
               if (codes.length === 1 && !swipe.moved) {
                 handleDirectToothClick(codes[0]);
               } else if (codes.length > 1) {
@@ -1143,6 +1272,26 @@ export const DentalChart: React.FC<{
             <filter id="toothSelGlow" x="-30%" y="-30%" width="160%" height="160%">
               <feDropShadow dx="0" dy="2" stdDeviation="3.2" floodColor="#3B82F6" floodOpacity="0.45" />
             </filter>
+
+            <filter id="connSoftShadow" x="-50%" y="-50%" width="200%" height="200%">
+              <feDropShadow dx="0" dy="1" stdDeviation="1.4" floodColor="#0F172A" floodOpacity="0.28" />
+            </filter>
+
+            {activeArchConnections.map((conn) =>
+              conn.colorA && conn.colorB && conn.colorA.toLowerCase() !== conn.colorB.toLowerCase() ? (
+                <linearGradient
+                  key={`grad-${conn.key}`}
+                  id={`${connectionGradPrefix}-${conn.key}`}
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="0%"
+                >
+                  <stop offset="0%" stopColor={conn.colorA} />
+                  <stop offset="100%" stopColor={conn.colorB} />
+                </linearGradient>
+              ) : null,
+            )}
           </defs>
 
           {/* Subtle anatomical midline & quadrant hint */}
@@ -1364,7 +1513,9 @@ export const DentalChart: React.FC<{
             const visual = toothVisuals[tooth.fdi];
             const state = (visual?.role as ToothState) || ann?.state || 'present';
             const isSel = selectedSet.has(tooth.fdi);
-            const isActiveFocus = activeToothForEdit === tooth.fdi;
+            const isGroupHighlighted = highlightedGroupSet.has(tooth.fdi);
+            const isConnectAnchor = Boolean(connectMode && !readOnly && pendingConnectTooth === tooth.fdi);
+            const isActiveFocus = !connectMode && activeToothForEdit === tooth.fdi;
             const isUpperJaw = tooth.quadrant === 1 || tooth.quadrant === 2 || tooth.quadrant === 5 || tooth.quadrant === 6;
             const jawFullDenture = isUpperJaw ? jawDentures.upperFull : jawDentures.lowerFull;
             const jawPartialDenture = isUpperJaw ? jawDentures.upperPartial : jawDentures.lowerPartial;
@@ -1429,6 +1580,25 @@ export const DentalChart: React.FC<{
                     setActiveToothForEdit(tooth.fdi);
                     return;
                   }
+                  if (connectMode) {
+                    if (e.pointerType === 'mouse' && e.button !== 0) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    archSwipeRef.current = {
+                      pointerId: e.pointerId,
+                      codes: new Set([tooth.fdi]),
+                      ordered: [tooth.fdi],
+                      mode: 'connect',
+                      moved: false,
+                      x: e.clientX,
+                      y: e.clientY,
+                    };
+                    try {
+                      archSvgRef.current?.setPointerCapture(e.pointerId);
+                    } catch {}
+                    setSwipePreview([tooth.fdi]);
+                    return;
+                  }
                   // In per-tooth popup mode, support single tap AND smooth touch-drag across multiple teeth!
                   if (onToothClick) {
                     if (e.pointerType === 'touch') {
@@ -1436,6 +1606,8 @@ export const DentalChart: React.FC<{
                       archSwipeRef.current = {
                         pointerId: e.pointerId,
                         codes: new Set([tooth.fdi]),
+                        ordered: [tooth.fdi],
+                        mode: 'assign',
                         moved: false,
                         x: e.clientX,
                         y: e.clientY,
@@ -1523,6 +1695,42 @@ export const DentalChart: React.FC<{
                 >
                   {/* Generous invisible hit circle for effortless mobile tapping */}
                   <circle cx="0" cy="0" r="20" fill="transparent" />
+
+                  {/* Connected group subtle outer ring */}
+                  {isGroupHighlighted && !isConnectAnchor && (
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="19.5"
+                      fill="none"
+                      stroke={workColor || 'var(--btn-bg, #6D28D9)'}
+                      strokeWidth="2.3"
+                      opacity="0.72"
+                    />
+                  )}
+
+                  {/* Active anchor ring in connection mode */}
+                  {isConnectAnchor && (
+                    <>
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r="21"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth="3.2"
+                        opacity="0.92"
+                      />
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r="21"
+                        fill="none"
+                        stroke="var(--btn-bg, #6D28D9)"
+                        strokeWidth="2.2"
+                      />
+                    </>
+                  )}
 
                   {/* Active keyboard/editing focus halo */}
                   {isActiveFocus && !readOnly && (
@@ -1664,11 +1872,121 @@ export const DentalChart: React.FC<{
               </g>
             );
           })}
+
+          {/* Individual Crown Connections Overlay (follows arch curve, zero solid fill between crowns) */}
+          {activeArchConnections.length > 0 && (
+            <g className="tooth-connections-layer">
+              {activeArchConnections.map((conn) => {
+                const isGroupHl = highlightedConnectionKeys.has(conn.key);
+                const isRemovableHover = connectMode && !readOnly && hoveredConnectionKey === conn.key;
+                const hasGradient =
+                  conn.colorA &&
+                  conn.colorB &&
+                  conn.colorA.toLowerCase() !== conn.colorB.toLowerCase();
+                const fill = isRemovableHover
+                  ? '#EF4444'
+                  : hasGradient
+                    ? `url(#${connectionGradPrefix}-${conn.key})`
+                    : conn.solidColor;
+                const linkThick = isRemovableHover ? 8.8 : isGroupHl ? 7.6 : 6.4;
+                const linkLen = isRemovableHover ? conn.linkLen + 1.5 : conn.linkLen;
+                return (
+                  <g
+                    key={conn.key}
+                    data-connection-key={conn.key}
+                    transform={`translate(${conn.cx}, ${conn.cy}) rotate(${conn.angleDeg})`}
+                    className={connectMode && !readOnly ? 'cursor-pointer' : undefined}
+                    style={{
+                      pointerEvents: connectMode && !readOnly ? 'auto' : 'none',
+                      transition: 'opacity 140ms ease',
+                    }}
+                    onPointerEnter={() => {
+                      if (connectMode && !readOnly) setHoveredConnectionKey(conn.key);
+                    }}
+                    onPointerLeave={() => {
+                      setHoveredConnectionKey((prev) => (prev === conn.key ? null : prev));
+                    }}
+                    onPointerDown={(e) => {
+                      if (!connectMode || readOnly) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setHoveredConnectionKey(null);
+                      onConnectionRemove?.(conn.from, conn.to);
+                    }}
+                  >
+                    <title>
+                      {connectMode && !readOnly
+                        ? `З'єднання ${conn.from}–${conn.to} · натисніть, щоб роз'єднати`
+                        : `З'єднано: ${conn.from}–${conn.to}`}
+                    </title>
+                    {connectMode && !readOnly && (
+                      <circle cx="0" cy="0" r="10.5" fill="transparent" />
+                    )}
+                    {isGroupHl && !isRemovableHover && (
+                      <rect
+                        x={-linkLen / 2 - 2.2}
+                        y={-linkThick / 2 - 2.2}
+                        width={linkLen + 4.4}
+                        height={linkThick + 4.4}
+                        rx={(linkThick + 4.4) / 2}
+                        fill="none"
+                        stroke={conn.solidColor}
+                        strokeWidth="2.2"
+                        opacity="0.45"
+                      />
+                    )}
+                    <rect
+                      x={-linkLen / 2}
+                      y={-linkThick / 2}
+                      width={linkLen}
+                      height={linkThick}
+                      rx={linkThick / 2}
+                      fill={fill}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                      filter="url(#connSoftShadow)"
+                    />
+                    {isRemovableHover ? (
+                      <g stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round">
+                        <line x1="-2.2" y1="-2.2" x2="2.2" y2="2.2" />
+                        <line x1="2.2" y1="-2.2" x2="-2.2" y2="2.2" />
+                      </g>
+                    ) : (
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r={isGroupHl ? 1.85 : 1.45}
+                        fill="#FFFFFF"
+                        opacity="0.92"
+                        pointerEvents="none"
+                      />
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+          )}
         </svg>
 
         {/* Subtle Hover / Active Tooth Caption */}
         <div className="min-h-6 flex flex-wrap items-center justify-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 text-center px-2">
-          {hoveredMeta ? (
+          {connectMode && !readOnly ? (
+            hoveredConnectionKey ? (
+              <span className="font-semibold text-rose-600 dark:text-rose-400">
+                Натисніть, щоб видалити з'єднання {hoveredConnectionKey}
+              </span>
+            ) : pendingConnectTooth ? (
+              <span>
+                Обрано зуб{' '}
+                <strong className="font-mono-num text-slate-900 dark:text-white">
+                  {formatToothCode(pendingConnectTooth, numbering)}
+                </strong>{' '}
+                — натисніть сусідній зуб, щоб з'єднати
+              </span>
+            ) : (
+              <span>Торкніться або проведіть по сусідніх зубах, щоб з'єднати коронки</span>
+            )
+          ) : hoveredMeta ? (
             <span>
               <strong className="font-mono-num text-slate-800 dark:text-white">
                 {hoveredMeta.fdi}
@@ -1725,7 +2043,16 @@ const InteractiveCompactChart: React.FC<{
   activeTooth: string | null;
   constructions: OrderWorkGroupMeta[];
   jawDentures: ReturnType<typeof extractJawDentures>;
+  connections: ToothConnection[];
+  highlightedGroupSet: Set<string>;
+  highlightedConnectionKeys: Set<string>;
+  connectMode: boolean;
+  pendingConnectTooth: string | null;
+  hoveredConnectionKey: string | null;
+  onHoverTooth: (code: string | null) => void;
+  onHoverConnection: (key: string | null) => void;
   onToothClick: (code: string) => void;
+  onConnectionRemove?: (from: string, to: string) => void;
   onConstructionClick?: (groupId: string) => void;
   readOnly?: boolean;
 }> = ({
@@ -1738,7 +2065,16 @@ const InteractiveCompactChart: React.FC<{
   activeTooth,
   constructions,
   jawDentures,
+  connections,
+  highlightedGroupSet,
+  highlightedConnectionKeys,
+  connectMode,
+  pendingConnectTooth,
+  hoveredConnectionKey,
+  onHoverTooth,
+  onHoverConnection,
   onToothClick,
+  onConnectionRemove,
   onConstructionClick,
   readOnly,
 }) => {
@@ -1747,8 +2083,51 @@ const InteractiveCompactChart: React.FC<{
   const lowerRight = dentition === 'permanent' ? ['48', '47', '46', '45', '44', '43', '42', '41'] : ['85', '84', '83', '82', '81'];
   const lowerLeft = dentition === 'permanent' ? ['31', '32', '33', '34', '35', '36', '37', '38'] : ['71', '72', '73', '74', '75'];
   const colsClass = dentition === 'permanent' ? 'grid-cols-8' : 'grid-cols-5';
+  const connectionSet = useMemo(
+    () => new Set(connections.map((c) => `${c.from}-${c.to}`)),
+    [connections],
+  );
 
-  const renderCell = (code: string, jaw: 'upper' | 'lower') => {
+  const renderConnectorDot = (fromCode: string, toCode: string, className: string) => {
+    const key = toothConnectionKey(fromCode, toCode);
+    if (!key || !connectionSet.has(key)) return null;
+    const isHl = highlightedConnectionKeys.has(key);
+    const isRemHover = connectMode && hoveredConnectionKey === key;
+    const color =
+      isRemHover
+        ? '#EF4444'
+        : toothVisuals[fromCode]?.color ||
+          workColorByTooth[fromCode] ||
+          toothVisuals[toCode]?.color ||
+          workColorByTooth[toCode] ||
+          '#16A34A';
+    return (
+      <button
+        type="button"
+        aria-label={connectMode ? `Роз'єднати ${fromCode}–${toCode}` : `З'єднано ${fromCode}–${toCode}`}
+        title={connectMode ? `З'єднання ${fromCode}–${toCode} · натисніть, щоб роз'єднати` : `З'єднано: ${fromCode}–${toCode}`}
+        onPointerEnter={() => connectMode && onHoverConnection(key)}
+        onPointerLeave={() => onHoverConnection(null)}
+        onClick={(e) => {
+          if (!connectMode) return;
+          e.stopPropagation();
+          onHoverConnection(null);
+          onConnectionRemove?.(fromCode, toCode);
+        }}
+        style={{ backgroundColor: color }}
+        className={cn(
+          'absolute top-1/2 -translate-y-1/2 z-10 rounded-full border-2 border-white shadow-sm transition-transform flex items-center justify-center',
+          isHl || isRemHover ? 'w-3.5 h-3 scale-110' : 'w-3 h-2.5',
+          connectMode ? 'cursor-pointer pointer-events-auto' : 'pointer-events-none',
+          className,
+        )}
+      >
+        {isRemHover && <span className="text-[7px] leading-none font-black text-white">×</span>}
+      </button>
+    );
+  };
+
+  const renderCell = (code: string, jaw: 'upper' | 'lower', nextCode?: string) => {
     const vis = toothVisuals[code];
     const jawFull = jaw === 'upper' ? jawDentures.upperFull : jawDentures.lowerFull;
     const jawPartial = jaw === 'upper' ? jawDentures.upperPartial : jawDentures.lowerPartial;
@@ -1763,44 +2142,52 @@ const InteractiveCompactChart: React.FC<{
       workColorByTooth[code] ||
       (jawFull ? jawFull.color || '#9F4074' : undefined) ||
       (isPartialTooth ? jawPartial?.color || '#0D9488' : undefined);
-    const isActive = activeTooth === code || selectedSet.has(code);
+    const isGroupHl = highlightedGroupSet.has(code);
+    const isAnchor = connectMode && pendingConnectTooth === code;
+    const isActive = (!connectMode && activeTooth === code) || selectedSet.has(code);
     const label = formatToothCode(code, numbering);
     const shortTag = vis?.bridgeLabel || vis?.shortLabel || (jawFull ? 'ПП' : isPartialTooth ? 'ЧП' : '·');
 
     return (
-      <button
-        key={code}
-        data-quick-tooth={code}
-        type="button"
-        onClick={() => onToothClick(code)}
-        title={vis?.workLabel || workLabelByTooth[code] || (jawFull ? jawFull.groupName : isPartialTooth ? jawPartial?.groupName : `Зуб ${code}`)}
-        className={cn(
-          'flex flex-col items-center justify-center gap-0.5 sm:gap-1 py-1.5 sm:py-2 px-0.5 rounded-xl border transition-all min-w-0',
-          !readOnly && 'cursor-pointer hover:border-[var(--accent)] active:scale-95',
-          col
-            ? 'text-white border-transparent shadow-xs'
-            : 'bg-slate-100/80 dark:bg-white/[0.05] border-slate-200/70 dark:border-white/10 text-slate-700 dark:text-slate-300',
-          isActive && 'ring-2 ring-amber-400',
-          (vis?.role === 'pontic' || isPartialTooth) && 'border-dashed border-2 border-white/80',
-        )}
-        style={col ? { backgroundColor: col } : undefined}
-      >
-        {jaw === 'upper' ? (
-          <>
-            <span className="font-mono-num text-[10px] sm:text-[11px] font-extrabold leading-none">{label}</span>
-            <span className="text-[7px] sm:text-[8px] font-bold leading-none opacity-90 truncate max-w-full">
-              {shortTag}
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="text-[7px] sm:text-[8px] font-bold leading-none opacity-90 truncate max-w-full">
-              {shortTag}
-            </span>
-            <span className="font-mono-num text-[10px] sm:text-[11px] font-extrabold leading-none">{label}</span>
-          </>
-        )}
-      </button>
+      <div key={code} className="relative min-w-0">
+        <button
+          data-quick-tooth={code}
+          type="button"
+          onClick={() => onToothClick(code)}
+          onPointerEnter={() => onHoverTooth(code)}
+          onPointerLeave={() => onHoverTooth(null)}
+          title={vis?.workLabel || workLabelByTooth[code] || (jawFull ? jawFull.groupName : isPartialTooth ? jawPartial?.groupName : `Зуб ${code}`)}
+          className={cn(
+            'w-full flex flex-col items-center justify-center gap-0.5 sm:gap-1 py-1.5 sm:py-2 px-0.5 rounded-xl border transition-all min-w-0',
+            !readOnly && 'cursor-pointer hover:border-[var(--accent)] active:scale-95',
+            col
+              ? 'text-white border-transparent shadow-xs'
+              : 'bg-slate-100/80 dark:bg-white/[0.05] border-slate-200/70 dark:border-white/10 text-slate-700 dark:text-slate-300',
+            isGroupHl && !isAnchor && 'ring-2 ring-[var(--btn-bg)]/80 ring-offset-1',
+            isAnchor && 'ring-2 ring-[var(--btn-bg)] ring-offset-2 scale-[1.03]',
+            isActive && !isAnchor && 'ring-2 ring-amber-400',
+            (vis?.role === 'pontic' || isPartialTooth) && 'border-dashed border-2 border-white/80',
+          )}
+          style={col ? { backgroundColor: col } : undefined}
+        >
+          {jaw === 'upper' ? (
+            <>
+              <span className="font-mono-num text-[10px] sm:text-[11px] font-extrabold leading-none">{label}</span>
+              <span className="text-[7px] sm:text-[8px] font-bold leading-none opacity-90 truncate max-w-full">
+                {shortTag}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="text-[7px] sm:text-[8px] font-bold leading-none opacity-90 truncate max-w-full">
+                {shortTag}
+              </span>
+              <span className="font-mono-num text-[10px] sm:text-[11px] font-extrabold leading-none">{label}</span>
+            </>
+          )}
+        </button>
+        {nextCode && renderConnectorDot(code, nextCode, '-right-[8px]')}
+      </div>
     );
   };
 
@@ -1835,9 +2222,15 @@ const InteractiveCompactChart: React.FC<{
             </button>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_2px_1fr] items-center gap-1.5 sm:gap-2">
-            <div className={cn('grid gap-1', colsClass)}>{upperRight.map((c) => renderCell(c, 'upper'))}</div>
-            <div className="hidden sm:block h-11 bg-slate-300 dark:bg-slate-700 rounded-full" />
-            <div className={cn('grid gap-1', colsClass)}>{upperLeft.map((c) => renderCell(c, 'upper'))}</div>
+            <div className={cn('grid gap-1', colsClass)}>
+              {upperRight.map((c, idx) => renderCell(c, 'upper', upperRight[idx + 1]))}
+            </div>
+            <div className="relative hidden sm:block h-11 bg-slate-300 dark:bg-slate-700 rounded-full">
+              {renderConnectorDot(upperRight[upperRight.length - 1], upperLeft[0], 'left-1/2 -translate-x-1/2')}
+            </div>
+            <div className={cn('grid gap-1', colsClass)}>
+              {upperLeft.map((c, idx) => renderCell(c, 'upper', upperLeft[idx + 1]))}
+            </div>
           </div>
         </div>
 
@@ -1858,9 +2251,15 @@ const InteractiveCompactChart: React.FC<{
           }
         >
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_2px_1fr] items-center gap-1.5 sm:gap-2">
-            <div className={cn('grid gap-1', colsClass)}>{lowerRight.map((c) => renderCell(c, 'lower'))}</div>
-            <div className="hidden sm:block h-11 bg-slate-300 dark:bg-slate-700 rounded-full" />
-            <div className={cn('grid gap-1', colsClass)}>{lowerLeft.map((c) => renderCell(c, 'lower'))}</div>
+            <div className={cn('grid gap-1', colsClass)}>
+              {lowerRight.map((c, idx) => renderCell(c, 'lower', lowerRight[idx + 1]))}
+            </div>
+            <div className="relative hidden sm:block h-11 bg-slate-300 dark:bg-slate-700 rounded-full">
+              {renderConnectorDot(lowerRight[lowerRight.length - 1], lowerLeft[0], 'left-1/2 -translate-x-1/2')}
+            </div>
+            <div className={cn('grid gap-1', colsClass)}>
+              {lowerLeft.map((c, idx) => renderCell(c, 'lower', lowerLeft[idx + 1]))}
+            </div>
           </div>
           {lowerDenture && (
             <button

@@ -541,7 +541,7 @@ export const DoctorDetailPage: React.FC = () => {
                             </td>
                             <td className="table-cell-density w-[16.5rem] max-w-[16.5rem]">
                               <div className="space-y-1 min-w-0">
-                                <OrderToothSummary items={o.items} teeth={o.teeth} variant="mini" />
+                                <OrderToothSummary items={o.items} teeth={o.teeth} connections={o.toothConnections} variant="mini" />
                                 <OrderWorksLine items={o.items} />
                               </div>
                             </td>
@@ -617,7 +617,7 @@ export const DoctorDetailPage: React.FC = () => {
                       </div>
 
                       <div className="space-y-1.5 min-w-0">
-                        <OrderToothSummary items={o.items} teeth={o.teeth} variant="mini" />
+                        <OrderToothSummary items={o.items} teeth={o.teeth} connections={o.toothConnections} variant="mini" />
                         <OrderWorksLine items={o.items} />
                       </div>
 

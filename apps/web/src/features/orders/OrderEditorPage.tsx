@@ -14,6 +14,7 @@ import {
   X,
   Clock,
   GitBranch,
+  Link2,
   Wallet,
   Edit3,
   Sparkles,
@@ -33,8 +34,15 @@ import {
   TOOTH_BY_FDI,
   VITA_SHADE_COLORS,
   formatToothRanges,
+  formatConnectedGroupLabel,
+  getConnectedGroupForTooth,
+  getConnectedToothGroups,
+  normalizeToothConnection,
+  normalizeToothConnections,
+  toothConnectionKey,
   type OrderWorkGroupMeta,
   type ToothAssignmentEntry,
+  type ToothConnection,
   type ToothState,
 } from '@dentallab/shared';
 import { apiRequest } from '@/lib/api';
@@ -79,6 +87,7 @@ interface ConstructionDraft extends OrderWorkGroupMeta {
 
 interface WorkspaceSnapshot {
   constructions: ConstructionDraft[];
+  toothConnections: ToothConnection[];
   toothShade: string;
 }
 
@@ -266,8 +275,11 @@ export const OrderEditorPage: React.FC = () => {
   const isOrderTechPaid = isEditing && editingOrder?.techPayoutStatus === 'paid';
   const backTarget = isPendingDoctorOrder && can(PERMISSIONS.ORDERS_VIEW_ALL) ? '/orders/incoming' : '/orders';
 
-  // Constructions & Per-Tooth Assignments
+  // Constructions, Crown Connections & Per-Tooth Assignments
   const [constructions, setConstructions] = useState<ConstructionDraft[]>([]);
+  const [toothConnections, setToothConnections] = useState<ToothConnection[]>([]);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [pendingConnectTooth, setPendingConnectTooth] = useState<string | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickPickerOpen, setQuickPickerOpen] = useState(false);
   const [quickBrush, setQuickBrush] = useState<QuickBrush | null>(null);
@@ -322,6 +334,7 @@ export const OrderEditorPage: React.FC = () => {
           : '',
       );
       setConstructions(hydrateConstructionsFromOrder(editingOrder));
+      setToothConnections(normalizeToothConnections(editingOrder.toothConnections || []));
       setInitialized(true);
     } else if (!isEditing && !initialized) {
       if (statuses.length > 0 && !statusId) {
@@ -346,30 +359,151 @@ export const OrderEditorPage: React.FC = () => {
   const pushUndoSnapshot = useCallback(() => {
     setUndoStack((prev) => [
       ...prev.slice(-29),
-      { constructions: cloneConstructions(constructions), toothShade },
+      {
+        constructions: cloneConstructions(constructions),
+        toothConnections: toothConnections.map((c) => ({ ...c })),
+        toothShade,
+      },
     ]);
     setRedoStack([]);
-  }, [constructions, toothShade]);
+  }, [constructions, toothConnections, toothShade]);
 
   const handleUndo = useCallback(() => {
     if (undoStack.length === 0) return;
     const prev = undoStack[undoStack.length - 1];
-    setRedoStack((r) => [...r, { constructions: cloneConstructions(constructions), toothShade }]);
+    setRedoStack((r) => [
+      ...r,
+      {
+        constructions: cloneConstructions(constructions),
+        toothConnections: toothConnections.map((c) => ({ ...c })),
+        toothShade,
+      },
+    ]);
     setUndoStack((u) => u.slice(0, -1));
     setConstructions(prev.constructions);
+    setToothConnections(prev.toothConnections);
     setToothShade(prev.toothShade);
     toast.info('Дію скасовано');
-  }, [undoStack, constructions, toothShade]);
+  }, [undoStack, constructions, toothConnections, toothShade]);
 
   const handleRedo = useCallback(() => {
     if (redoStack.length === 0) return;
     const next = redoStack[redoStack.length - 1];
-    setUndoStack((u) => [...u, { constructions: cloneConstructions(constructions), toothShade }]);
+    setUndoStack((u) => [
+      ...u,
+      {
+        constructions: cloneConstructions(constructions),
+        toothConnections: toothConnections.map((c) => ({ ...c })),
+        toothShade,
+      },
+    ]);
     setRedoStack((r) => r.slice(0, -1));
     setConstructions(next.constructions);
+    setToothConnections(next.toothConnections);
     setToothShade(next.toothShade);
     toast.info('Дію повторено');
-  }, [redoStack, constructions, toothShade]);
+  }, [redoStack, constructions, toothConnections, toothShade]);
+
+  // Connected crown groups (multiple independent groups supported on both jaws)
+  const connectedGroups = useMemo(
+    () => getConnectedToothGroups(toothConnections),
+    [toothConnections],
+  );
+  const activeConnectGroup = useMemo(
+    () =>
+      pendingConnectTooth
+        ? getConnectedGroupForTooth(pendingConnectTooth, toothConnections)
+        : [],
+    [pendingConnectTooth, toothConnections],
+  );
+  const activeConnectGroupLinks = useMemo(() => {
+    if (activeConnectGroup.length < 2) return [];
+    const groupSet = new Set(activeConnectGroup);
+    return toothConnections.filter((c) => groupSet.has(c.from) && groupSet.has(c.to));
+  }, [activeConnectGroup, toothConnections]);
+
+  const handleConnectToothTap = useCallback(
+    (code: string) => {
+      if (!pendingConnectTooth) {
+        setPendingConnectTooth(code);
+        return;
+      }
+      if (pendingConnectTooth === code) {
+        setPendingConnectTooth(null);
+        return;
+      }
+      const norm = normalizeToothConnection(pendingConnectTooth, code);
+      if (!norm) {
+        // Start a new anchor smoothly so users can easily build multiple independent groups
+        setPendingConnectTooth(code);
+        return;
+      }
+      const key = `${norm.from}-${norm.to}`;
+      const exists = toothConnections.some((c) => `${c.from}-${c.to}` === key);
+      if (!exists) {
+        pushUndoSnapshot();
+        setToothConnections((prev) => normalizeToothConnections([...prev, norm]));
+      }
+      setPendingConnectTooth(code);
+    },
+    [pendingConnectTooth, toothConnections, pushUndoSnapshot],
+  );
+
+  const handleConnectSequence = useCallback(
+    (orderedCodes: string[]) => {
+      if (orderedCodes.length < 2) {
+        if (orderedCodes.length === 1) handleConnectToothTap(orderedCodes[0]);
+        return;
+      }
+      const existingKeys = new Set(toothConnections.map((c) => `${c.from}-${c.to}`));
+      const toAdd: ToothConnection[] = [];
+      for (let i = 0; i < orderedCodes.length - 1; i++) {
+        const norm = normalizeToothConnection(orderedCodes[i], orderedCodes[i + 1]);
+        if (!norm) continue;
+        const key = `${norm.from}-${norm.to}`;
+        if (!existingKeys.has(key)) {
+          existingKeys.add(key);
+          toAdd.push(norm);
+        }
+      }
+      if (toAdd.length > 0) {
+        pushUndoSnapshot();
+        setToothConnections((prev) => normalizeToothConnections([...prev, ...toAdd]));
+      }
+      setPendingConnectTooth(orderedCodes[orderedCodes.length - 1]);
+    },
+    [toothConnections, pushUndoSnapshot, handleConnectToothTap],
+  );
+
+  const handleRemoveConnection = useCallback(
+    (from: string, to: string) => {
+      const targetKey = toothConnectionKey(from, to);
+      if (!targetKey) return;
+      if (!toothConnections.some((c) => toothConnectionKey(c.from, c.to) === targetKey)) return;
+      pushUndoSnapshot();
+      setToothConnections((prev) =>
+        prev.filter((c) => toothConnectionKey(c.from, c.to) !== targetKey),
+      );
+      toast.info(`З'єднання ${targetKey} видалено`);
+    },
+    [toothConnections, pushUndoSnapshot],
+  );
+
+  const handleDisconnectGroup = useCallback(
+    (groupCodes: string[]) => {
+      if (groupCodes.length < 2) return;
+      const groupSet = new Set(groupCodes);
+      pushUndoSnapshot();
+      setToothConnections((prev) =>
+        prev.filter((c) => !(groupSet.has(c.from) && groupSet.has(c.to))),
+      );
+      if (pendingConnectTooth && groupSet.has(pendingConnectTooth)) {
+        setPendingConnectTooth(null);
+      }
+      toast.info('Групу роз\'єднано · призначені роботи збережено');
+    },
+    [pushUndoSnapshot, pendingConnectTooth],
+  );
 
   // Existing bridges in this order (multiple independent bridges supported!)
   const existingBridges = useMemo(
@@ -839,6 +973,7 @@ export const OrderEditorPage: React.FC = () => {
           }),
       version: editingOrder?.version,
       teeth: derivedAnnotations,
+      toothConnections: normalizeToothConnections(toothConnections),
       items: constructions.map((grp) => {
         const parsedPay =
           !isDoctor && grp.manualTechPayText.trim() !== ''
@@ -887,6 +1022,7 @@ export const OrderEditorPage: React.FC = () => {
     comment,
     editingOrder,
     derivedAnnotations,
+    toothConnections,
     constructions,
   ]);
 
@@ -912,9 +1048,19 @@ export const OrderEditorPage: React.FC = () => {
       return;
     }
 
-    const totalNum = Number(totalTechPayText.replace(',', '.').trim());
-    const needsTotalPay = !isDoctor && (!isPendingDoctorOrder || approveAfterSave);
-    if (needsTotalPay && (!totalTechPayText.trim() || !Number.isFinite(totalNum) || totalNum <= 0)) {
+    const rawTotal = totalTechPayText.replace(',', '.').trim();
+    const totalNum = Number(rawTotal);
+    const hasTotalPay = rawTotal !== '';
+    if (!isDoctor && hasTotalPay && (!Number.isFinite(totalNum) || totalNum <= 0)) {
+      toast.error(`Вкажіть коректну загальну вартість роботи (${currencyLabel})`);
+      setMobileTab('formula');
+      setTimeout(() => {
+        totalPayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        totalPayRef.current?.focus();
+      }, 60);
+      return;
+    }
+    if (!isDoctor && approveAfterSave && !hasTotalPay) {
       toast.error(`Вкажіть загальну вартість роботи (${currencyLabel})`);
       setMobileTab('formula');
       setTimeout(() => {
@@ -1421,9 +1567,27 @@ export const OrderEditorPage: React.FC = () => {
                 <Button
                   type="button"
                   size="sm"
+                  variant={connectOpen ? 'primary' : 'outline'}
+                  aria-pressed={connectOpen}
+                  onClick={() => {
+                    setConnectOpen((prev) => {
+                      const next = !prev;
+                      if (next) setDentureEditGroupId(null);
+                      return next;
+                    });
+                    setPendingConnectTooth(null);
+                  }}
+                >
+                  <Link2 className="w-4 h-4" /> З'єднання
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
                   variant={quickOpen ? 'primary' : 'outline'}
                   aria-expanded={quickOpen}
                   onClick={() => {
+                    setConnectOpen(false);
+                    setPendingConnectTooth(null);
                     if (window.matchMedia('(min-width: 80rem)').matches) {
                       if (quickOpen) closeQuickAssignment();
                       else setQuickOpen(true);
@@ -1472,13 +1636,97 @@ export const OrderEditorPage: React.FC = () => {
               </div>
             )}
 
+            {connectOpen && !dentureEditGroup && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs border border-[var(--btn-bg)]/35 bg-[var(--btn-bg)]/8">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <Link2 className="w-3.5 h-3.5 shrink-0 text-[var(--btn-bg)]" />
+                  {activeConnectGroup.length >= 2 ? (
+                    <>
+                      <span className="font-bold text-slate-800 dark:text-white">
+                        Група {formatConnectedGroupLabel(activeConnectGroup)}:
+                      </span>
+                      {activeConnectGroupLinks.map((conn) => (
+                        <button
+                          key={`${conn.from}-${conn.to}`}
+                          type="button"
+                          onClick={() => handleRemoveConnection(conn.from, conn.to)}
+                          title={`Видалити з'єднання ${conn.from}–${conn.to}`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 font-mono-num font-bold text-[11px] text-slate-700 dark:text-slate-200 hover:border-rose-400 hover:text-rose-600 cursor-pointer transition"
+                        >
+                          <span>{conn.from}–{conn.to}</span>
+                          <X className="w-3 h-3" />
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => handleDisconnectGroup(activeConnectGroup)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 font-bold text-[11px] cursor-pointer transition"
+                      >
+                        <Trash2 className="w-3 h-3" /> Роз'єднати групу
+                      </button>
+                    </>
+                  ) : connectedGroups.length > 0 ? (
+                    <>
+                      <span className="font-semibold text-slate-600 dark:text-slate-300">
+                        Групи ({connectedGroups.length}):
+                      </span>
+                      {connectedGroups.map((grp) => (
+                        <span
+                          key={grp.join('-')}
+                          className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 text-[11px] font-bold"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setPendingConnectTooth(grp[0])}
+                            className="font-mono-num text-slate-800 dark:text-slate-100 hover:accent-text cursor-pointer"
+                            title="Виділити групу"
+                          >
+                            {formatConnectedGroupLabel(grp)}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDisconnectGroup(grp)}
+                            title={`Роз'єднати групу ${formatConnectedGroupLabel(grp)}`}
+                            className="p-0.5 rounded-full text-slate-400 hover:text-rose-500 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </>
+                  ) : (
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      Режим з'єднання: виберіть сусідні зуби на формулі або проведіть по них
+                    </span>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setConnectOpen(false);
+                    setPendingConnectTooth(null);
+                  }}
+                >
+                  <Check className="w-3.5 h-3.5" /> Готово
+                </Button>
+              </div>
+            )}
+
             <div className={cn('grid gap-3 min-w-0', quickOpen && 'xl:grid-cols-[minmax(0,1fr)_10.5rem]')}>
-              <ToothBrushSurface enabled={Boolean(activeQuickBrush) && !dentureEditGroup} onAssign={applyQuickAssignment}>
+              <ToothBrushSurface enabled={Boolean(activeQuickBrush) && !dentureEditGroup && !connectOpen} onAssign={applyQuickAssignment}>
                 {(preview) => (
                   <DentalChart
                     selectedTeeth={preview}
                     activeTooth={activeToothModal}
                     exactDentureTeeth
+                    toothConnections={toothConnections}
+                    connectMode={connectOpen && !dentureEditGroup}
+                    pendingConnectTooth={pendingConnectTooth}
+                    onConnectToothTap={handleConnectToothTap}
+                    onConnectSequence={handleConnectSequence}
+                    onConnectionRemove={handleRemoveConnection}
                     onToothClick={(code) => {
                       if (dentureEditGroup) {
                         toggleDentureTeeth([code], 'toggle');
@@ -1520,7 +1768,11 @@ export const OrderEditorPage: React.FC = () => {
                   options={activeWorkOptions}
                   customColors={customToothColors}
                   brush={quickBrush}
-                  onChoose={setQuickBrush}
+                  onChoose={(nextBrush) => {
+                    setConnectOpen(false);
+                    setPendingConnectTooth(null);
+                    setQuickBrush(nextBrush);
+                  }}
                   onDenture={(type, jaw) => handleAddStandaloneWork(type, jaw, false)}
                   onClose={closeQuickAssignment}
                   mobileOpen={quickPickerOpen}
@@ -1671,7 +1923,7 @@ export const OrderEditorPage: React.FC = () => {
                   className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
                 >
                   <Wallet className="w-4 h-4 accent-text" />
-                  Загальна вартість роботи ({currencyLabel}) *
+                  Загальна вартість роботи ({currencyLabel})
                 </label>
                 {isOrderTechPaid && <Badge color="#10B981">Оплачено</Badge>}
               </div>
@@ -1681,7 +1933,6 @@ export const OrderEditorPage: React.FC = () => {
                 type="number"
                 min={0.01}
                 step="any"
-                required={!isPendingDoctorOrder}
                 disabled={isOrderTechPaid}
                 value={totalTechPayText}
                 onChange={(e) => setTotalTechPayText(e.target.value)}
@@ -1868,6 +2119,10 @@ export const OrderEditorPage: React.FC = () => {
                               type="button"
                               onClick={() => {
                                 const opening = dentureEditGroupId !== grp.groupId;
+                                if (opening) {
+                                  setConnectOpen(false);
+                                  setPendingConnectTooth(null);
+                                }
                                 setDentureEditGroupId(opening ? grp.groupId : null);
                                 if (opening) setMobileTab('formula');
                               }}
@@ -2052,7 +2307,7 @@ export const OrderEditorPage: React.FC = () => {
                   ? constructions.map((c) => c.groupName).join(' · ')
                   : isDoctor
                     ? 'Перевірте дані та відправте в лабораторію'
-                    : 'Вкажіть загальну вартість роботи'}
+                    : 'Вартість роботи не вказано'}
             </div>
           </div>
 

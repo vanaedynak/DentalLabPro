@@ -1,4 +1,12 @@
-import { formatToothCode, getSegmentTeeth, TOOTH_BY_FDI, type DentitionType } from '@dentallab/shared';
+import {
+  formatToothCode,
+  getSegmentTeeth,
+  normalizeToothConnections,
+  toothConnectionKey,
+  TOOTH_BY_FDI,
+  type DentitionType,
+  type ToothConnection,
+} from '@dentallab/shared';
 import { localizeDentalLabel } from '@/lib/format';
 import { useAuthStore } from '@/store/auth';
 
@@ -37,15 +45,19 @@ interface OrderToothSummaryProps {
     workItem?: { defaultColor?: string } | null;
   }>;
   teeth?: Array<{ toothCode: string; colorHex?: string }>;
+  connections?: ToothConnection[];
   /** `mini` = small thumbnail for lists/tables (tiny cells, at most 2 legend lines). */
   variant?: 'default' | 'mini';
 }
 
 const MINI_LEGEND_LIMIT = 2;
 
-export function OrderToothSummary({ items = [], teeth = [], variant = 'default' }: OrderToothSummaryProps) {
+export function OrderToothSummary({ items = [], teeth = [], connections = [], variant = 'default' }: OrderToothSummaryProps) {
   const isMini = variant === 'mini';
   const numbering = useAuthStore((state) => state.preferences.toothNumbering);
+  const connectionSet = new Set(
+    normalizeToothConnections(connections).map((c) => `${c.from}-${c.to}`),
+  );
   const orderColors = new Map(teeth.map((tooth) => [tooth.toothCode, tooth.colorHex]));
   const legend = new Map<string, { label: string; color: string; codes: Set<string> }>();
   const assignments = new Map<string, Map<string, string>>();
@@ -143,12 +155,16 @@ export function OrderToothSummary({ items = [], teeth = [], variant = 'default' 
                     );
                     const number = formatToothCode(code, numbering);
                     const cellBg = firstColor || (isDentureTooth ? jawDenture?.color : undefined);
+                    const nextCode = row[index + 1];
+                    const nextKey = nextCode ? toothConnectionKey(code, nextCode) : null;
+                    const linkedToNext = Boolean(nextKey && connectionSet.has(nextKey));
                     return (
                       <span
                         key={code}
                         data-tooth={code}
                         data-assigned={works || isDentureTooth ? '' : undefined}
                         data-midline={index === row.length / 2 ? '' : undefined}
+                        data-connected-next={linkedToNext ? '' : undefined}
                         title={
                           works
                             ? `${number}: ${Array.from(works.keys()).join(' / ')}`
@@ -159,11 +175,12 @@ export function OrderToothSummary({ items = [], teeth = [], variant = 'default' 
                         className="order-tooth-cell"
                         style={
                           cellBg
-                            ? {
+                            ? ({
                                 backgroundColor: cellBg,
                                 color: '#FFFFFF',
                                 opacity: isDentureTooth && !works ? 0.88 : 1,
-                              }
+                                '--conn-color': cellBg,
+                              } as React.CSSProperties)
                             : undefined
                         }
                         aria-hidden="true"

@@ -532,6 +532,7 @@ export const OrderDetailDrawer: React.FC<{
                   workColorByTooth={workColorByTooth}
                   toothVisuals={toothVisuals}
                   constructions={orderConstructions}
+                  toothConnections={order.toothConnections || []}
                 />
               </div>
             </CollapsibleSection>

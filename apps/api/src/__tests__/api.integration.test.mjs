@@ -131,9 +131,46 @@ describe('DentalLab PRO — orders, documents and access', () => {
         doctorId: doctor.id,
         patientFirstName: 'Олена',
         items: [{ titleSnapshot: 'Керамічна коронка', toothCodes: ['11'] }],
+        toothConnections: [
+          { from: '11', to: '12' },
+          { from: '12', to: '13' },
+          { from: '35', to: '36' },
+          { from: '11', to: '41' }, // invalid cross-jaw connection must be filtered out
+        ],
       },
     });
-    assert.equal(missingTotalPay.status, 400, 'Lab order must require totalTechPay');
+    assert.equal(missingTotalPay.status, 201, 'Lab order may omit totalTechPay');
+    assert.equal(missingTotalPay.json.totalTechPay, 0);
+    assert.deepEqual(missingTotalPay.json.toothConnections, [
+      { from: '13', to: '12' },
+      { from: '12', to: '11' },
+      { from: '35', to: '36' },
+    ]);
+
+    // Updating unrelated fields preserves existing toothConnections
+    const commentPatch = await req(`/orders/${missingTotalPay.json.id}`, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { comment: 'Зберегти зʼєднання', version: missingTotalPay.json.version },
+    });
+    assert.equal(commentPatch.status, 200, commentPatch.text);
+    assert.deepEqual(commentPatch.json.toothConnections, missingTotalPay.json.toothConnections);
+
+    // Explicitly removing one connection persists properly
+    const unlinkPatch = await req(`/orders/${missingTotalPay.json.id}`, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: {
+        toothConnections: [{ from: '12', to: '11' }, { from: '35', to: '36' }],
+        version: commentPatch.json.version,
+      },
+    });
+    assert.equal(unlinkPatch.status, 200, unlinkPatch.text);
+    assert.deepEqual(unlinkPatch.json.toothConnections, [
+      { from: '12', to: '11' },
+      { from: '35', to: '36' },
+    ]);
+    await req(`/orders/${missingTotalPay.json.id}`, { method: 'DELETE', token: ownerToken });
 
     const firstNameOnly = await req('/orders', {
       method: 'POST',

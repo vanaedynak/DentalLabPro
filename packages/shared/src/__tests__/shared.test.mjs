@@ -8,6 +8,13 @@ import {
   resolvePermissions,
   PERMISSIONS,
   DEFAULT_ROLE_PERMISSIONS,
+  areAdjacentTeeth,
+  normalizeToothConnection,
+  normalizeToothConnections,
+  getConnectedToothGroups,
+  getConnectedGroupForTooth,
+  extractToothConnectionsFromMeta,
+  mergeToothConnectionsIntoMeta,
 } from '../../dist/index.mjs';
 
 describe('Formula Engine & Pricing Calculations', () => {
@@ -132,5 +139,62 @@ describe('RBAC Permission Resolution', () => {
     assert.equal(perms.has(PERMISSIONS.ORDERS_CREATE), true);
     assert.equal(perms.has(PERMISSIONS.DOCUMENTS_PRINT), false);
     assert.equal(perms.has(PERMISSIONS.ORDERS_EXPORT), false);
+  });
+});
+
+describe('Crown Connections', () => {
+  it('validates adjacency across midline and rejects invalid/cross-jaw pairs', () => {
+    assert.equal(areAdjacentTeeth('11', '21'), true);
+    assert.equal(areAdjacentTeeth('41', '31'), true);
+    assert.equal(areAdjacentTeeth('51', '61'), true);
+    assert.equal(areAdjacentTeeth('14', '15'), true);
+    assert.equal(areAdjacentTeeth('13', '15'), false);
+    assert.equal(areAdjacentTeeth('11', '41'), false);
+    assert.equal(areAdjacentTeeth('11', '51'), false);
+    assert.equal(areAdjacentTeeth('14', '14'), false);
+    assert.deepEqual(normalizeToothConnection('14', '15'), { from: '15', to: '14' });
+    assert.deepEqual(normalizeToothConnection('21', '11'), { from: '11', to: '21' });
+    assert.equal(normalizeToothConnection('11', '41'), null);
+  });
+
+  it('deduplicates connections, builds multiple independent groups, and splits cleanly on removal', () => {
+    const conns = normalizeToothConnections([
+      { from: '15', to: '14' },
+      { from: '14', to: '15' },
+      { from: '14', to: '13' },
+      { from: '24', to: '25' },
+      { from: '36', to: '35' },
+      { from: '11', to: '41' },
+    ]);
+    assert.equal(conns.length, 4);
+    assert.deepEqual(getConnectedToothGroups(conns), [
+      ['15', '14', '13'],
+      ['24', '25'],
+      ['35', '36'],
+    ]);
+    assert.deepEqual(getConnectedGroupForTooth('14', conns), ['15', '14', '13']);
+    assert.deepEqual(getConnectedGroupForTooth('26', conns), []);
+
+    // Removing a single middle link splits a group into two without losing unrelated links
+    const afterRemove = conns.filter((c) => !(c.from === '15' && c.to === '14'));
+    assert.deepEqual(getConnectedToothGroups(afterRemove), [
+      ['14', '13'],
+      ['24', '25'],
+      ['35', '36'],
+    ]);
+  });
+
+  it('round-trips connections safely inside appliedRulesJson while preserving unrelated entries', () => {
+    const merged = mergeToothConnectionsIntoMeta([{ ruleId: 'legacy-1' }], [
+      { from: '13', to: '12' },
+      { from: '12', to: '11' },
+    ]);
+    assert.equal(merged.length, 3);
+    assert.deepEqual(extractToothConnectionsFromMeta(merged), [
+      { from: '13', to: '12' },
+      { from: '12', to: '11' },
+    ]);
+    assert.deepEqual(extractToothConnectionsFromMeta([]), []);
+    assert.deepEqual(extractToothConnectionsFromMeta(null), []);
   });
 });

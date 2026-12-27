@@ -538,6 +538,27 @@ html.dark[data-liquid-glass="true"] body {
   opacity: 1;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
 }
+.order-tooth-cell[data-connected-next] {
+  position: relative;
+  overflow: visible;
+  z-index: 1;
+}
+.order-tooth-cell[data-connected-next]::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -2.75px;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--conn-color, #16A34A);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+.order-tooth-cell[data-connected-next]:has(+ .order-tooth-cell[data-midline])::after {
+  right: -4px;
+}
 
 .order-tooth-legend {
   display: grid;

@@ -905,7 +905,7 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
                       </div>
                     </div>
 
-                    <OrderToothSummary items={o.items} teeth={o.teeth} />
+                    <OrderToothSummary items={o.items} teeth={o.teeth} connections={o.toothConnections} />
 
                     <div className="space-y-1">
                       {(o.items || []).slice(0, 3).map((it: any) => {
@@ -1050,7 +1050,7 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
                       {isPending ? 'Очікує підтвердження' : isPaid && canSeeFinancials ? 'Оплачено' : o.status?.name}
                     </span>
                   </div>
-                  <OrderToothSummary items={o.items} teeth={o.teeth} />
+                  <OrderToothSummary items={o.items} teeth={o.teeth} connections={o.toothConnections} />
                 </div>
 
                 {/* Lower Metadata + Quick Complete Footer */}
@@ -1223,7 +1223,7 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
                     </div>
 
                     <div className="min-w-0">
-                      <OrderToothSummary items={o.items} teeth={o.teeth} />
+                      <OrderToothSummary items={o.items} teeth={o.teeth} connections={o.toothConnections} />
                     </div>
 
                     <div className="flex items-center gap-2 justify-end shrink-0">
@@ -1418,7 +1418,7 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
 
                           {/* Miniature Dental Formula + Works List */}
                           <div className="space-y-2.5">
-                            <OrderToothSummary items={o.items} teeth={o.teeth} />
+                            <OrderToothSummary items={o.items} teeth={o.teeth} connections={o.toothConnections} />
 
                             <div className="space-y-1 min-w-0">
                               {(o.items || []).slice(0, 3).map((it: any) => {
@@ -1804,7 +1804,7 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
                           )}
                         </div>
                         <div className="text-xs text-slate-500">{o.doctor?.fullName}</div>
-                        <OrderToothSummary items={o.items} teeth={o.teeth} />
+                        <OrderToothSummary items={o.items} teeth={o.teeth} connections={o.toothConnections} />
                         <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-800 text-xs">
                           <span
                             className={cn(

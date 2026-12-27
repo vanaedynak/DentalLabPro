@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DEFAULT_LAB_SETTINGS, DENTURE_WORKS, isDentureWorkType, readOrderPatientName, PERMISSIONS, REALTIME_EVENTS } from '@dentallab/shared';
+import { DEFAULT_LAB_SETTINGS, DENTURE_WORKS, isDentureWorkType, readOrderPatientName, extractToothConnectionsFromMeta, mergeToothConnectionsIntoMeta, PERMISSIONS, REALTIME_EVENTS } from '@dentallab/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FormulasService } from '../formulas/formulas.service';
 import { AuditService } from '../audit/audit.service';
@@ -249,6 +249,7 @@ export class OrdersService {
       labProfit: null,
       paidAmount: canSeeFinancials || isDoctor ? toNum(order.paidAmount) : null,
       debtAmount: null,
+      toothConnections: extractToothConnectionsFromMeta(order.appliedRulesJson),
       items: (order.items || []).map((it: any) => {
         const meta = (it.metadataJson && typeof it.metadataJson === 'object' ? it.metadataJson : {}) as any;
         const canSeeItemPay =
@@ -652,13 +653,15 @@ export class OrdersService {
     if (!patient.patientName) throw new BadRequestException('Вкажіть ім’я пацієнта');
 
     let totalTechPay = 0;
-    if (!isDoctorSubmission) {
+    if (!isDoctorSubmission && body.totalTechPay !== undefined && body.totalTechPay !== null && String(body.totalTechPay).trim() !== '') {
       const parsedTotal = this.parsePositiveAmount(body.totalTechPay);
       if (parsedTotal === null) {
-        throw new BadRequestException('Вкажіть загальну вартість роботи (грн)');
+        throw new BadRequestException('Вкажіть коректну загальну вартість роботи (грн)');
       }
       totalTechPay = parsedTotal;
     }
+
+    const appliedRulesJson = mergeToothConnectionsIntoMeta([], body.toothConnections);
 
     const lab = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
     const cfg = { ...DEFAULT_LAB_SETTINGS, ...((lab?.settingsJson as any) || {}) };
@@ -727,7 +730,7 @@ export class OrdersService {
           totalTechPay,
           totalMaterialCost: 0,
           labProfit: 0,
-          appliedRulesJson: [],
+          appliedRulesJson,
           approvalStatus: isDoctorSubmission ? 'pending' : 'approved',
           submittedById: isDoctorSubmission ? auth.userId : null,
           submittedAt: isDoctorSubmission ? now : null,
@@ -873,24 +876,21 @@ export class OrdersService {
         if (incoming !== toNum(existing.totalTechPay)) {
           throw new ConflictException('Неможливо змінити суму вже оплаченого наряду');
         }
-      } else if (existing.approvalStatus === 'pending') {
-        if (body.totalTechPay === null || String(body.totalTechPay).trim() === '') {
-          nextTotalTechPay = 0;
-        } else {
-          const parsed = this.parsePositiveAmount(body.totalTechPay);
-          if (parsed === null) {
-            throw new BadRequestException('Вкажіть коректну загальну вартість роботи (грн)');
-          }
-          nextTotalTechPay = parsed;
-        }
+      } else if (body.totalTechPay === null || String(body.totalTechPay).trim() === '') {
+        nextTotalTechPay = 0;
       } else {
         const parsed = this.parsePositiveAmount(body.totalTechPay);
         if (parsed === null) {
-          throw new BadRequestException('Вкажіть загальну вартість роботи (грн)');
+          throw new BadRequestException('Вкажіть коректну загальну вартість роботи (грн)');
         }
         nextTotalTechPay = parsed;
       }
     }
+
+    const nextAppliedRulesJson =
+      body.toothConnections !== undefined
+        ? mergeToothConnectionsIntoMeta(existing.appliedRulesJson, body.toothConnections)
+        : undefined;
 
     const doctorId = body.doctorId || existing.doctorId;
     const sentTechIds = await this.readTechnicianIds(auth, body);
@@ -949,7 +949,7 @@ export class OrdersService {
           totalDoctorPrice: 0,
           totalMaterialCost: 0,
           labProfit: 0,
-          appliedRulesJson: [],
+          ...(nextAppliedRulesJson !== undefined ? { appliedRulesJson: nextAppliedRulesJson } : {}),
           version: { increment: 1 },
         },
       });

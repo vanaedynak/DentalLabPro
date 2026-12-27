@@ -4,6 +4,7 @@ import {
   DEFAULT_LAB_SETTINGS,
   readOrderPatientName,
   isDentureWorkType,
+  normalizeToothConnections,
   DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_USER_PREFERENCES,
   evaluateSafeFormula,
@@ -437,11 +438,12 @@ function enrichOrder(db: any, o: any, roleCode: string, empId: string) {
       .filter(Boolean),
     status,
     totalDoctorPrice: null,
-    totalTechPay: null,
+    totalTechPay: canFin && o.totalTechPay != null ? Number(o.totalTechPay) : null,
     totalMaterialCost: null,
     labProfit: null,
     paidAmount: canFin || isDoc ? o.paidAmount : null,
     debtAmount: null,
+    toothConnections: normalizeToothConnections(o.toothConnections || []),
     items: (o.items || []).map((it: any) => {
       const canSeeItemPay =
         canFin ||
@@ -609,7 +611,10 @@ export async function demoApiRequest<T = any>(
       isManualTotalPrice: false,
       priceAdjustmentReason: null,
       totalDoctorPrice: 0,
-      totalTechPay: 0,
+      totalTechPay:
+        body.totalTechPay !== undefined && body.totalTechPay !== null && String(body.totalTechPay).trim() !== ''
+          ? Math.max(0, Number(String(body.totalTechPay).replace(',', '.')) || 0)
+          : 0,
       totalMaterialCost: 0,
       labProfit: 0,
       paidAmount: 0,
@@ -617,6 +622,7 @@ export async function demoApiRequest<T = any>(
       payrollAccrued: false,
       version: 1,
       teeth: body.teeth || [],
+      toothConnections: normalizeToothConnections(body.toothConnections || []),
       items: (body.items || []).map((it: any) => {
         const pay =
           it.manualTechPay != null && String(it.manualTechPay).trim() !== ''
@@ -809,7 +815,12 @@ export async function demoApiRequest<T = any>(
         });
       }
       order.totalDoctorPrice = 0;
-      order.totalTechPay = 0;
+      if (body.totalTechPay !== undefined) {
+        order.totalTechPay =
+          body.totalTechPay !== null && String(body.totalTechPay).trim() !== ''
+            ? Math.max(0, Number(String(body.totalTechPay).replace(',', '.')) || 0)
+            : 0;
+      }
       order.labProfit = 0;
 
       Object.assign(order, {
@@ -825,6 +836,10 @@ export async function demoApiRequest<T = any>(
         dueDate: body.dueDate ?? order.dueDate,
         comment: body.comment ?? order.comment,
         teeth: body.teeth ?? order.teeth,
+        toothConnections:
+          body.toothConnections !== undefined
+            ? normalizeToothConnections(body.toothConnections)
+            : normalizeToothConnections(order.toothConnections || []),
         version: (order.version || 1) + 1,
       });
       saveDb(db);
