@@ -441,41 +441,32 @@ describe('DentalLab PRO — orders, documents and access', () => {
     const generalBefore = await req('/orders', { token: ownerToken });
     assert.ok(!generalBefore.json.some((o) => o.id === scenario2OrderId));
 
-    // Cannot approve without setting totalTechPay
-    const approveNoPay = await req(`/orders/${scenario2OrderId}/approve`, {
-      method: 'POST',
-      token: ownerToken,
-      body: {},
-    });
-    assert.equal(approveNoPay.status, 400);
-
-    // Lab edits pending order (adds technician, updates shade, sets totalTechPay)
+    // Lab edits pending order (adds technician, updates shade, leaves totalTechPay optional)
     const edited = await req(`/orders/${scenario2OrderId}`, {
       method: 'PATCH',
       token: ownerToken,
       body: {
         technicianIds: [tech1Id].filter(Boolean),
         toothShade: 'A3',
-        totalTechPay: 750,
         comment: 'Перевірено лабораторією',
       },
     });
     assert.equal(edited.status, 200, edited.text);
     assert.equal(edited.json.approvalStatus, 'pending');
     assert.equal(edited.json.toothShade, 'A3');
-    assert.equal(edited.json.totalTechPay, 750);
+    assert.equal(edited.json.totalTechPay, 0);
 
-    // Lab approves order -> moves to general orders with IN_PROGRESS status
+    // Lab approves order WITHOUT totalTechPay -> moves to general orders with IN_PROGRESS status
     const approved = await req(`/orders/${scenario2OrderId}/approve`, {
       method: 'POST',
       token: ownerToken,
-      body: { totalTechPay: 750 },
+      body: {},
     });
     assert.equal(approved.status, 201, approved.text);
     assert.equal(approved.json.approvalStatus, 'approved');
     assert.equal(approved.json.status.code, 'IN_PROGRESS');
     assert.equal(approved.json.toothShade, 'A3');
-    assert.equal(approved.json.totalTechPay, 750);
+    assert.equal(approved.json.totalTechPay, 0);
     assert.equal(approved.json.doctorId, submitted.json.doctorId);
 
     // Double approve returns 409
@@ -485,6 +476,15 @@ describe('DentalLab PRO — orders, documents and access', () => {
       body: { totalTechPay: 750 },
     });
     assert.equal(doubleApprove.status, 409);
+
+    // Can still set totalTechPay later after approval (field remains editable & optional)
+    const pricedLater = await req(`/orders/${scenario2OrderId}`, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { totalTechPay: 750 },
+    });
+    assert.equal(pricedLater.status, 200, pricedLater.text);
+    assert.equal(pricedLater.json.totalTechPay, 750);
 
     // Verify it left incoming and joined general orders
     const incomingAfter = await req('/orders?approvalStatus=pending', { token: ownerToken });

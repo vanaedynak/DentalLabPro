@@ -1051,17 +1051,8 @@ export const OrderEditorPage: React.FC = () => {
     const rawTotal = totalTechPayText.replace(',', '.').trim();
     const totalNum = Number(rawTotal);
     const hasTotalPay = rawTotal !== '';
-    if (!isDoctor && hasTotalPay && (!Number.isFinite(totalNum) || totalNum <= 0)) {
+    if (!isDoctor && hasTotalPay && (!Number.isFinite(totalNum) || totalNum < 0)) {
       toast.error(`Вкажіть коректну загальну вартість роботи (${currencyLabel})`);
-      setMobileTab('formula');
-      setTimeout(() => {
-        totalPayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        totalPayRef.current?.focus();
-      }, 60);
-      return;
-    }
-    if (!isDoctor && approveAfterSave && !hasTotalPay) {
-      toast.error(`Вкажіть загальну вартість роботи (${currencyLabel})`);
       setMobileTab('formula');
       setTimeout(() => {
         totalPayRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1094,7 +1085,7 @@ export const OrderEditorPage: React.FC = () => {
       if (approveAfterSave && saved?.id) {
         await apiRequest(`/orders/${saved.id}/approve`, {
           method: 'POST',
-          body: { totalTechPay: totalNum },
+          body: hasTotalPay ? { totalTechPay: totalNum } : {},
         });
       }
 
@@ -1914,7 +1905,7 @@ export const OrderEditorPage: React.FC = () => {
             </div>
           </CollapsibleSection>
 
-          {/* Total work cost (required for lab orders, hidden for doctors) */}
+          {/* Total work cost (optional for both doctors and lab, hidden for doctors) */}
           {!isDoctor && (
             <div className="surface-card border border-slate-200/70 dark:border-white/10 p-4 space-y-2 border-l-4 border-l-emerald-500">
               <div className="flex items-center justify-between gap-2">
@@ -1931,12 +1922,12 @@ export const OrderEditorPage: React.FC = () => {
                 ref={totalPayRef}
                 id="order-total-tech-pay"
                 type="number"
-                min={0.01}
+                min={0}
                 step="any"
                 disabled={isOrderTechPaid}
                 value={totalTechPayText}
                 onChange={(e) => setTotalTechPayText(e.target.value)}
-                placeholder="Наприклад, 500"
+                placeholder="Необов’язково (наприклад, 500)"
                 className="w-full h-11 px-3.5 rounded-xl text-base font-extrabold tabular-nums bg-white dark:bg-slate-950/90 border border-slate-200/90 dark:border-white/15 text-slate-900 dark:text-white placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-[var(--accent)] disabled:opacity-65"
               />
               <p className="text-[11px] text-slate-500 dark:text-slate-400">

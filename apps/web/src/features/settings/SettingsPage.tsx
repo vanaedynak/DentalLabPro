@@ -30,7 +30,7 @@ import {
   type ThemeMode,
   type UiDensity,
 } from '@dentallab/shared';
-import { apiRequest, buildDownloadUrl } from '@/lib/api';
+import { apiRequest, buildDownloadUrl, resolveAssetUrl } from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { cn, formatDateTime } from '@/lib/format';
 import { Badge, Button, Card, Input, Modal, Select, Switch } from '@/components/ui/Primitives';
@@ -50,7 +50,7 @@ export const SettingsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { preferences, setPreferences, setSession, can } = useAuthStore();
+  const { preferences, setPreferences, setSession, activeLaboratory, can } = useAuthStore();
 
   const [tab, setTab] = useState<
     'lab' | 'orders' | 'salaries' | 'users' | 'interface' | 'hotkeys' | 'notifications' | 'backups'
@@ -131,14 +131,42 @@ export const SettingsPage: React.FC = () => {
   };
 
   const uploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
     const fd = new FormData();
     fd.append('file', file);
     try {
-      await apiRequest('/settings/lab/logo', { method: 'POST', body: fd, isFormData: true });
+      const res = await apiRequest<{ logoUrl: string | null }>('/settings/lab/logo', {
+        method: 'POST',
+        body: fd,
+        isFormData: true,
+      });
+      if (activeLaboratory) {
+        setSession({ activeLaboratory: { ...activeLaboratory, logoUrl: res.logoUrl } });
+      }
+      queryClient.setQueryData(['settings'], (old: any) =>
+        old ? { ...old, laboratory: { ...old.laboratory, logoUrl: res.logoUrl } } : old,
+      );
       queryClient.invalidateQueries({ queryKey: ['settings'] });
       toast.success('Логотип лабораторії оновлено');
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
+
+  const resetLogo = async () => {
+    try {
+      await apiRequest('/settings/lab/logo', { method: 'DELETE' });
+      if (activeLaboratory) {
+        setSession({ activeLaboratory: { ...activeLaboratory, logoUrl: null } });
+      }
+      queryClient.setQueryData(['settings'], (old: any) =>
+        old ? { ...old, laboratory: { ...old.laboratory, logoUrl: null } } : old,
+      );
+      queryClient.invalidateQueries({ queryKey: ['settings'] });
+      toast.success('Повернуто стандартну іконку D.A. Lab');
     } catch (err: any) {
       toast.error(err.message);
     }
@@ -297,21 +325,40 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                 {settings?.laboratory?.logoUrl ? (
-                  <img src={settings.laboratory.logoUrl} alt="Logo" className="w-16 h-16 rounded-2xl object-cover border" />
+                  <div className="w-20 h-16 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/15 flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
+                    <img
+                      src={resolveAssetUrl(settings.laboratory.logoUrl) || ''}
+                      alt="Logo"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
                 ) : (
-                  <div className="w-16 h-16 rounded-2xl accent-bg text-white flex items-center justify-center font-display font-extrabold text-xl">
+                  <div className="w-16 h-16 rounded-2xl accent-bg text-white flex items-center justify-center font-display font-extrabold text-xl shrink-0">
                     DA
                   </div>
                 )}
-                <div>
+                <div className="min-w-0">
                   <div className="font-semibold text-sm">Логотип лабораторії</div>
-                  <div className="text-xs text-slate-500 mb-2">Використовується на PDF-бланках нарядів і в інтерфейсі</div>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" /> Завантажити логотип
-                    <input type="file" accept="image/*" className="hidden" onChange={uploadLogo} />
-                  </label>
+                  <div className="text-xs text-slate-500 mb-2">
+                    Відображається в боковій панелі, мобільній шапці та на бланках
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer hover:border-[var(--accent)] transition">
+                      <Upload className="w-3.5 h-3.5" /> Завантажити логотип
+                      <input type="file" accept="image/*" className="hidden" onChange={uploadLogo} />
+                    </label>
+                    {settings?.laboratory?.logoUrl && can(PERMISSIONS.SETTINGS_MANAGE_LAB) && (
+                      <button
+                        type="button"
+                        onClick={resetLogo}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-500/10 border border-rose-200 dark:border-rose-900/60 cursor-pointer transition"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Прибрати логотип
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 

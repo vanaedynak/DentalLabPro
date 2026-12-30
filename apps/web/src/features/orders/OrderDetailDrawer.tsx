@@ -193,16 +193,21 @@ export const OrderDetailDrawer: React.FC<{
   };
 
   const submitApprove = async () => {
-    const val = Number(approveAmount.replace(',', '.').trim());
-    if (!approveAmount.trim() || !Number.isFinite(val) || val <= 0) {
-      toast.error(`Вкажіть загальну вартість роботи (${currencyLabel})`);
-      return;
+    const raw = approveAmount.replace(',', '.').trim();
+    let payload: { totalTechPay?: number } = {};
+    if (raw !== '') {
+      const val = Number(raw);
+      if (!Number.isFinite(val) || val < 0) {
+        toast.error(`Вкажіть коректну загальну вартість роботи (${currencyLabel})`);
+        return;
+      }
+      payload = { totalTechPay: val };
     }
     setApproving(true);
     try {
       await apiRequest(`/orders/${orderId}/approve`, {
         method: 'POST',
-        body: { totalTechPay: val },
+        body: payload,
       });
       queryClient.invalidateQueries({ queryKey: ['order', orderId] });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
@@ -888,14 +893,13 @@ export const OrderDetailDrawer: React.FC<{
             Після схвалення наряд перейде в загальний розділ «Наряди» зі статусом «В роботі».
           </p>
           <Input
-            label={`Загальна вартість роботи (${currencyLabel}) *`}
+            label={`Загальна вартість роботи (${currencyLabel})`}
             type="number"
-            min={0.01}
+            min={0}
             step="any"
             value={approveAmount}
             onChange={(e) => setApproveAmount(e.target.value)}
-            placeholder="Наприклад, 500"
-            required
+            placeholder="Необов’язково (наприклад, 500)"
           />
           {can(PERMISSIONS.ORDERS_EDIT) && (
             <Button

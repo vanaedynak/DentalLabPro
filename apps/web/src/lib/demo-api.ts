@@ -244,6 +244,79 @@ function createInitialDb() {
     { id: 'ord-6', orderNumber: 'DL-2026-0006', doctorId: 'doc-2', patientName: 'Романенко Тарас Вікторович', toothShade: 'B1', technicianId: 'emp-tech1', statusId: 'st-prog', priority: 'high', createdAt: dAgo(5), dueDate: dAhead(2), completedAt: null, comment: 'Передано на примірку каркасів', currency: 'UAH', totalDoctorPrice: 14000, totalTechPay: 4200, totalMaterialCost: 2080, labProfit: 7720, paidAmount: 5000, paymentStatus: 'partial', payrollAccrued: false, version: 1, teeth: ['11','12','21','22'].map((c) => ({ toothCode: c, dentition: 'permanent', state: 'present', colorHex: '#7C3AED' })), items: [{ id: 'oi-6', workItemId: 'w-em2', titleSnapshot: 'Коронка E.max Cut-Back з індивідуальним нашаруванням', unit: 'tooth', quantity: 4, toothCodes: ['11','12','21','22'], unitDoctorPrice: 3500, unitTechPay: 1050, unitMaterialCost: 520, lineDoctorTotal: 14000, lineTechTotal: 4200, lineMaterialTotal: 2080, lineLabProfit: 7720 }], attachments: [], comments: [], history: [{ id: 'h-6', action: 'ORDER_CREATED', createdAt: dAgo(5), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
     { id: 'ord-7', orderNumber: 'DL-2026-0007', doctorId: 'doc-3', patientName: 'Ковальчук Анна Сергіївна', toothShade: 'A1', technicianId: 'emp-tech2', statusId: 'st-prog', priority: 'urgent', createdAt: dAgo(2), dueDate: dAhead(1), completedAt: null, comment: 'ТЕРМІНОВО! Пацієнт вилітає у четвер', currency: 'UAH', totalDoctorPrice: 6720, totalTechPay: 1725, totalMaterialCost: 820, labProfit: 4175, paidAmount: 0, paymentStatus: 'unpaid', payrollAccrued: false, version: 1, teeth: [{ toothCode: '24', dentition: 'permanent', state: 'present', colorHex: '#2563EB' }, { toothCode: '25', dentition: 'permanent', state: 'present', colorHex: '#2563EB' }], items: [{ id: 'oi-7', workItemId: 'w-zr2', titleSnapshot: 'Цирконієва коронка з пошаровим нанесенням', unit: 'tooth', quantity: 2, toothCodes: ['24', '25'], unitDoctorPrice: 2800, unitTechPay: 750, unitMaterialCost: 410, lineDoctorTotal: 5600, lineTechTotal: 1500, lineMaterialTotal: 820, lineLabProfit: 3280 }], attachments: [], comments: [], history: [{ id: 'h-7', action: 'ORDER_CREATED', createdAt: dAgo(2), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
     { id: 'ord-8', orderNumber: 'DL-2026-0008', doctorId: 'doc-4', patientName: 'Демченко Світлана Павлівна', toothShade: 'A3', technicianId: null, statusId: 'st-prog', priority: 'normal', createdAt: dAgo(0), dueDate: dAhead(6), completedAt: null, comment: 'Новий наряд — призначити техніка', currency: 'UAH', totalDoctorPrice: 5000, totalTechPay: 2250, totalMaterialCost: 750, labProfit: 2000, paidAmount: 0, paymentStatus: 'unpaid', payrollAccrued: false, version: 1, teeth: [{ toothCode: '44', dentition: 'permanent', state: 'abutment', colorHex: '#0D9488' }, { toothCode: '45', dentition: 'permanent', state: 'pontic', colorHex: '#7C3AED' }, { toothCode: '46', dentition: 'permanent', state: 'pontic', colorHex: '#7C3AED' }, { toothCode: '47', dentition: 'permanent', state: 'abutment', colorHex: '#0D9488' }, { toothCode: '48', dentition: 'permanent', state: 'present', colorHex: '#0D9488' }], items: [{ id: 'oi-8', workItemId: 'w-mk1', titleSnapshot: 'Металокерамічна коронка стандарт', unit: 'tooth', quantity: 5, toothCodes: ['44','45','46','47','48'], unitDoctorPrice: 1000, unitTechPay: 450, unitMaterialCost: 150, lineDoctorTotal: 5000, lineTechTotal: 2250, lineMaterialTotal: 750, lineLabProfit: 2000 }], attachments: [], comments: [], history: [{ id: 'h-8', action: 'ORDER_CREATED', createdAt: dAgo(0), actor: { fullName: 'Олександр Коваленко' }, changesJson: {} }] },
+    {
+      id: 'ord-pending-1',
+      orderNumber: 'DA-2026-0009',
+      doctorId: 'doc-1',
+      patientName: 'Гончар Олена Вікторівна',
+      toothShade: 'A2',
+      technicianId: null,
+      technicianIds: [],
+      statusId: 'st-prog',
+      priority: 'normal',
+      approvalStatus: 'pending',
+      submittedAt: dAgo(0),
+      createdAt: dAgo(0),
+      issuedDate: dAgo(0),
+      dueDate: dAhead(5),
+      completedAt: null,
+      comment: 'Наряд від лікаря без суми — перевірити та схвалити',
+      currency: 'UAH',
+      totalDoctorPrice: 0,
+      totalTechPay: 0,
+      totalMaterialCost: 0,
+      labProfit: 0,
+      paidAmount: 0,
+      paymentStatus: 'unpaid',
+      techPayoutStatus: 'unpaid',
+      payrollAccrued: false,
+      version: 1,
+      teeth: [
+        { toothCode: '16', dentition: 'permanent', state: 'present', colorHex: '#16A34A' },
+        { toothCode: '15', dentition: 'permanent', state: 'present', colorHex: '#16A34A' },
+        { toothCode: '14', dentition: 'permanent', state: 'present', colorHex: '#16A34A' },
+      ],
+      toothConnections: [
+        { from: '14', to: '15' },
+        { from: '15', to: '16' },
+      ],
+      items: [
+        {
+          id: 'oi-pending-1',
+          workItemId: 'w-mk1',
+          titleSnapshot: 'Металокераміка',
+          unit: 'tooth',
+          quantity: 3,
+          toothCodes: ['14', '15', '16'],
+          unitDoctorPrice: 0,
+          unitTechPay: 0,
+          unitMaterialCost: 0,
+          isManualPrice: false,
+          lineDoctorTotal: 0,
+          lineTechTotal: 0,
+          manualTechPay: null,
+          lineMaterialTotal: 0,
+          lineLabProfit: 0,
+          assignedTechnicianId: null,
+          metadata: {
+            groupId: 'grp-pending-mk',
+            groupName: 'Металокераміка',
+            constructionType: 'single',
+            constructionTypeName: 'Одиночна коронка',
+            color: '#16A34A',
+            manualTechPay: null,
+            teeth: [
+              { toothCode: '14', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: '', roleName: '', color: '#16A34A' },
+              { toothCode: '15', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: '', roleName: '', color: '#16A34A' },
+              { toothCode: '16', workTypeId: 'mk', workTypeName: 'Металокераміка', shortLabel: 'МК', role: '', roleName: '', color: '#16A34A' },
+            ],
+          },
+        },
+      ],
+      attachments: [],
+      comments: [],
+      history: [{ id: 'h-p1', action: 'DOCTOR_ORDER_SUBMITTED', createdAt: dAgo(0), actor: { fullName: 'Д-р Олена Ткаченко' }, changesJson: { approvalStatus: 'pending' } }],
+    },
   ];
 
   const payments = [
@@ -331,6 +404,7 @@ function createInitialDb() {
     rules,
     orders,
     payments,
+    techPayouts: [],
     expenses,
     salaryAccruals,
     salaryPayouts,
@@ -357,6 +431,7 @@ function loadDb() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed.mediaAttachments)) parsed.mediaAttachments = [];
+      if (!Array.isArray(parsed.techPayouts)) parsed.techPayouts = [];
       if (!parsed.config?.statusesSimplifiedV1 && Array.isArray(parsed.statuses)) {
         const readyIds = new Set(
           parsed.statuses.filter((s: any) => s.code === 'READY' || s.code === 'DELIVERED').map((s: any) => s.id),
@@ -391,6 +466,34 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+async function fileToLogoDataUrl(file: File): Promise<string> {
+  const raw = await fileToDataUrl(file);
+  if (!raw || typeof document === 'undefined' || !file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+    return raw;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 512;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(raw);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => resolve(raw);
+    img.src = raw;
+  });
+}
+
 function saveDb(db: any) {
   try {
     localStorage.setItem(DEMO_DB_KEY, JSON.stringify(db));
@@ -420,6 +523,8 @@ function enrichOrder(db: any, o: any, roleCode: string, empId: string) {
 
   return {
     ...o,
+    approvalStatus: o.approvalStatus || 'approved',
+    techPayoutStatus: isDoc ? null : o.techPayoutStatus || 'unpaid',
     issuedDate: o.issuedDate || o.createdAt,
     autoDoctorPrice: null,
     discountType: 'none',
@@ -432,10 +537,12 @@ function enrichOrder(db: any, o: any, roleCode: string, empId: string) {
     isManualTotalPrice: false,
     priceAdjustmentReason: null,
     doctor,
-    technician: tech,
-    technicians: (o.technicianIds?.length ? o.technicianIds : o.technicianId ? [o.technicianId] : [])
-      .map((id: string) => db.employees.find((e: any) => e.id === id))
-      .filter(Boolean),
+    technician: isDoc ? null : tech,
+    technicians: isDoc
+      ? []
+      : (o.technicianIds?.length ? o.technicianIds : o.technicianId ? [o.technicianId] : [])
+          .map((id: string) => db.employees.find((e: any) => e.id === id))
+          .filter(Boolean),
     status,
     totalDoctorPrice: null,
     totalTechPay: canFin && o.totalTechPay != null ? Number(o.totalTechPay) : null,
@@ -545,15 +652,39 @@ export async function demoApiRequest<T = any>(
     return { ok: true } as T;
   }
   if (pathname === '/orders/templates') return db.orderTemplates as T;
+  if (pathname === '/orders/incoming/count' && method === 'GET') {
+    const canViewAll = currentRole.code === 'OWNER' || currentRole.code === 'ADMIN';
+    if (!canViewAll) return { pendingCount: 0 } as T;
+    return {
+      pendingCount: db.orders.filter((o: any) => (o.approvalStatus || 'approved') === 'pending').length,
+    } as T;
+  }
+  if (pathname === '/orders/payouts/history' && method === 'GET') {
+    const items = db.techPayouts || [];
+    const totalPaid = roundMoney(items.reduce((sum: number, r: any) => sum + (Number(r.amount) || 0), 0));
+    return { items, summary: { totalPaid, count: items.length } } as T;
+  }
 
   if (pathname === '/orders' && method === 'GET') {
     let list = db.orders.map((o: any) => enrichOrder(db, o, currentRole.code, currentEmp.id));
     if (currentRole.code === 'TECHNICIAN') {
-      list = list.filter((o: any) => o.technicianId === currentEmp.id || (o.technicianIds || []).includes(currentEmp.id));
+      list = list.filter(
+        (o: any) =>
+          o.approvalStatus !== 'pending' &&
+          (o.technicianId === currentEmp.id || (o.technicianIds || []).includes(currentEmp.id)),
+      );
     }
     if (currentRole.code === 'DOCTOR') {
       const doc = db.doctors.find((d: any) => d.userId === currentEmp.userId);
       if (doc) list = list.filter((o: any) => o.doctorId === doc.id);
+    }
+    const approvalFilter = params.get('approvalStatus');
+    if (approvalFilter === 'pending') {
+      list = list.filter((o: any) => o.approvalStatus === 'pending');
+    } else if (approvalFilter === 'approved') {
+      list = list.filter((o: any) => o.approvalStatus !== 'pending');
+    } else if (approvalFilter !== 'all' && currentRole.code !== 'DOCTOR') {
+      list = list.filter((o: any) => o.approvalStatus !== 'pending');
     }
     const q = (params.get('search') || '').toLowerCase();
     if (q) {
@@ -578,22 +709,35 @@ export async function demoApiRequest<T = any>(
   }
 
   if (pathname === '/orders' && method === 'POST') {
+    const isDoctorSubmission = currentRole.code === 'DOCTOR';
     const patient = readOrderPatientName(body);
     if (!patient.patientName) throw new Error('Вкажіть ім’я пацієнта');
     const seq = db.config.nextOrderSequence++;
     const num = `${db.config.orderNumberPrefix || 'DA'}-${new Date().getFullYear()}-${String(seq).padStart(4, '0')}`;
     const issuedDateIso = body.issuedDate || new Date().toISOString();
+    const doctorProfile = isDoctorSubmission
+      ? db.doctors.find((d: any) => d.userId === currentEmp.userId)
+      : null;
+    const rawTotal =
+      !isDoctorSubmission && body.totalTechPay !== undefined && body.totalTechPay !== null && String(body.totalTechPay).trim() !== ''
+        ? Number(String(body.totalTechPay).replace(',', '.').trim())
+        : 0;
+    if (!isDoctorSubmission && (!Number.isFinite(rawTotal) || rawTotal < 0)) {
+      throw new Error('Вкажіть коректну загальну вартість роботи (грн)');
+    }
     const newOrder = {
       id: uid(),
       orderNumber: num,
-      doctorId: body.doctorId || db.doctors[0].id,
+      doctorId: (isDoctorSubmission ? doctorProfile?.id : body.doctorId) || db.doctors[0].id,
       ...patient,
       patientAge: body.patientAge ? Number(body.patientAge) : null,
       toothShade: body.toothShade || 'A2',
-      technicianId: (Array.isArray(body.technicianIds) ? body.technicianIds[0] : body.technicianId) || null,
-      technicianIds: Array.isArray(body.technicianIds) ? body.technicianIds : body.technicianId ? [body.technicianId] : [],
-      statusId: body.statusId || db.statuses[0].id,
+      technicianId: isDoctorSubmission ? null : (Array.isArray(body.technicianIds) ? body.technicianIds[0] : body.technicianId) || null,
+      technicianIds: isDoctorSubmission ? [] : Array.isArray(body.technicianIds) ? body.technicianIds : body.technicianId ? [body.technicianId] : [],
+      statusId: isDoctorSubmission ? db.statuses[0].id : body.statusId || db.statuses[0].id,
       priority: body.priority || 'normal',
+      approvalStatus: isDoctorSubmission ? 'pending' : 'approved',
+      submittedAt: isDoctorSubmission ? new Date().toISOString() : null,
       createdAt: new Date().toISOString(),
       issuedDate: issuedDateIso,
       dueDate: body.dueDate || new Date(Date.now() + 5 * 86400000).toISOString(),
@@ -611,14 +755,12 @@ export async function demoApiRequest<T = any>(
       isManualTotalPrice: false,
       priceAdjustmentReason: null,
       totalDoctorPrice: 0,
-      totalTechPay:
-        body.totalTechPay !== undefined && body.totalTechPay !== null && String(body.totalTechPay).trim() !== ''
-          ? Math.max(0, Number(String(body.totalTechPay).replace(',', '.')) || 0)
-          : 0,
+      totalTechPay: isDoctorSubmission ? 0 : roundMoney(rawTotal),
       totalMaterialCost: 0,
       labProfit: 0,
       paidAmount: 0,
       paymentStatus: 'unpaid',
+      techPayoutStatus: 'unpaid',
       payrollAccrued: false,
       version: 1,
       teeth: body.teeth || [],
@@ -698,6 +840,84 @@ export async function demoApiRequest<T = any>(
       saveDb(db);
       return enrichOrder(db, order, currentRole.code, currentEmp.id) as T;
     }
+  }
+
+  if (pathname.match(/^\/orders\/[^/]+\/approve$/) && method === 'POST') {
+    const id = pathname.split('/')[2];
+    const order = db.orders.find((o: any) => o.id === id);
+    if (!order) throw new Error('Наряд не знайдено');
+    if ((order.approvalStatus || 'approved') !== 'pending') {
+      throw new Error('Цей наряд уже схвалено');
+    }
+    let nextTotal = Number(order.totalTechPay) > 0 ? Number(order.totalTechPay) : 0;
+    if (body?.totalTechPay !== undefined) {
+      if (body.totalTechPay === null || String(body.totalTechPay).trim() === '') {
+        nextTotal = 0;
+      } else {
+        const parsed = Number(String(body.totalTechPay).replace(',', '.').trim());
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          throw new Error('Вкажіть коректну загальну вартість роботи (грн)');
+        }
+        nextTotal = roundMoney(parsed);
+      }
+    }
+    order.approvalStatus = 'approved';
+    order.approvedAt = new Date().toISOString();
+    order.approvedById = currentEmp.userId;
+    order.statusId = db.statuses[0]?.id || order.statusId;
+    order.totalTechPay = nextTotal;
+    order.version = (order.version || 1) + 1;
+    order.history = [
+      {
+        id: uid(),
+        action: 'ORDER_APPROVED',
+        createdAt: new Date().toISOString(),
+        actor: { fullName: currentEmp.user.fullName },
+        changesJson: { from: 'Очікує підтвердження', to: db.statuses[0]?.name || 'В роботі', totalTechPay: nextTotal },
+      },
+      ...(order.history || []),
+    ];
+    saveDb(db);
+    return enrichOrder(db, order, currentRole.code, currentEmp.id) as T;
+  }
+
+  if (pathname.match(/^\/orders\/[^/]+\/payout$/) && method === 'POST') {
+    const id = pathname.split('/')[2];
+    const order = db.orders.find((o: any) => o.id === id);
+    if (!order) throw new Error('Наряд не знайдено');
+    const existingPay = Number(order.totalTechPay || 0);
+    const amount = existingPay > 0 ? existingPay : Number(String(body?.amount || '').replace(',', '.').trim());
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Вкажіть загальну суму до виплати (грн)');
+    }
+    const nowIso = new Date().toISOString();
+    const doc = db.doctors.find((d: any) => d.id === order.doctorId);
+    const techNames = (order.technicianIds?.length ? order.technicianIds : order.technicianId ? [order.technicianId] : [])
+      .map((tid: string) => db.employees.find((e: any) => e.id === tid)?.user?.fullName)
+      .filter(Boolean)
+      .join(', ');
+    order.techPayoutStatus = 'paid';
+    order.techPaidAt = nowIso;
+    order.techPaidAmount = roundMoney(amount);
+    order.totalTechPay = roundMoney(amount);
+    const payout = {
+      id: uid(),
+      orderId: id,
+      amount: roundMoney(amount),
+      currency: order.currency || 'UAH',
+      paymentMethod: body?.paymentMethod || 'cash',
+      comment: body?.comment || null,
+      paidAt: nowIso,
+      paidBy: { id: currentEmp.user.id, fullName: currentEmp.user.fullName },
+      orderNumberSnapshot: order.orderNumber,
+      patientNameSnapshot: order.patientName,
+      doctorNameSnapshot: doc?.fullName || 'Без лікаря',
+      technicianNamesSnapshot: techNames || null,
+    };
+    order.techPayout = payout;
+    db.techPayouts = [payout, ...(db.techPayouts || [])];
+    saveDb(db);
+    return enrichOrder(db, order, currentRole.code, currentEmp.id) as T;
   }
 
   if (pathname.match(/^\/orders\/[^/]+\/attachments$/) && method === 'POST') {
@@ -1227,6 +1447,20 @@ export async function demoApiRequest<T = any>(
     Object.assign(db.laboratory, body);
     saveDb(db);
     return db.laboratory as T;
+  }
+  if (pathname === '/settings/lab/logo' && method === 'POST') {
+    const fd = body instanceof FormData ? body : null;
+    const file = fd?.get('file') as File | null;
+    if (!file) throw new Error('Файл логотипа не передано');
+    const logoUrl = await fileToLogoDataUrl(file);
+    db.laboratory.logoUrl = logoUrl;
+    saveDb(db);
+    return { logoUrl } as T;
+  }
+  if (pathname === '/settings/lab/logo' && method === 'DELETE') {
+    db.laboratory.logoUrl = null;
+    saveDb(db);
+    return { logoUrl: null } as T;
   }
   if (pathname === '/settings/custom-shades' && method === 'PUT') {
     db.config = { ...db.config, customShades: Array.isArray(body?.shades) ? body.shades : [] };

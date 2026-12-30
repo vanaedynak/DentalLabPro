@@ -40,6 +40,7 @@ import { apiRequest } from '@/lib/api';
 import { cn, formatDateTime } from '@/lib/format';
 import { CommandPalette } from './CommandPalette';
 import { Button, IconCircleButton } from '../ui/Primitives';
+import { LabBrandMark } from './LabBrandMark';
 import { getNavIcon } from './navIcons';
 import { toast } from 'sonner';
 
@@ -546,9 +547,7 @@ export const AppShell: React.FC = () => {
             )}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9.5 h-9.5 rounded-2xl primary-bg flex items-center justify-center font-display font-extrabold text-sm shadow-sm shrink-0">
-                DA
-              </div>
+              <LabBrandMark size="md" shape="rounded" />
               {!collapsed && (
                 <div className="min-w-0">
                   <div
@@ -676,11 +675,11 @@ export const AppShell: React.FC = () => {
         <aside className="messenger-navigation hidden lg:flex sticky top-0 h-screen w-[84px] shrink-0 flex-col items-center py-3 border-r border-slate-200/80 dark:border-white/10 z-30">
           <button
             type="button"
-            className="w-11 h-11 rounded-2xl primary-bg grid place-items-center text-xs font-extrabold shadow-sm cursor-pointer mb-3"
+            className="cursor-pointer mb-3 flex items-center justify-center rounded-2xl focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             onClick={() => setProfileSheetOpen(true)}
             title={activeLaboratory?.name || 'D.A. Lab'}
           >
-            DA
+            <LabBrandMark size="lg" shape="rounded" />
           </button>
 
           {can(PERMISSIONS.ORDERS_CREATE) && (
@@ -765,9 +764,10 @@ export const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/orders')}
-              className="text-left cursor-pointer group"
+              className="flex items-center gap-2 text-left cursor-pointer group min-w-0"
             >
-              <span className="font-display font-extrabold text-base tracking-tight text-slate-900 dark:text-white">
+              <LabBrandMark size="sm" shape="rounded" onlyCustom />
+              <span className="font-display font-extrabold text-base tracking-tight text-slate-900 dark:text-white truncate">
                 {activeLaboratory?.name?.split('—')[0]?.trim() || 'D.A. Lab'}
               </span>
             </button>
@@ -800,8 +800,11 @@ export const AppShell: React.FC = () => {
                   </span>
                 </button>
               ) : (
-                <div className="flex-1 font-display font-extrabold text-base">
-                  {activeLaboratory?.name?.split('—')[0]?.trim() || 'D.A. Lab'}
+                <div className="flex-1 flex items-center gap-2 font-display font-extrabold text-base min-w-0">
+                  <LabBrandMark size="sm" shape="rounded" onlyCustom />
+                  <span className="truncate">
+                    {activeLaboratory?.name?.split('—')[0]?.trim() || 'D.A. Lab'}
+                  </span>
                 </div>
               )}
               {notificationsPopover}
@@ -874,9 +877,7 @@ export const AppShell: React.FC = () => {
           >
             <div className="flex items-center gap-2.5 flex-1 min-w-0">
               <div className={cn('shell-brand flex items-center gap-2 min-w-0', (isWorkspaceShell || isStreamShell) && 'lg:hidden')}>
-                <div className="w-8.5 h-8.5 rounded-full primary-bg flex items-center justify-center font-display font-extrabold text-xs shadow-sm">
-                  DA
-                </div>
+                <LabBrandMark size="sm" shape="circle" />
                 <span className="font-display font-extrabold text-sm tracking-tight text-slate-900 dark:text-white truncate max-w-[140px]">
                   {activeLaboratory?.name?.split('—')[0]?.trim() || 'D.A. Lab'}
                 </span>
@@ -1084,8 +1085,9 @@ export const AppShell: React.FC = () => {
                   <div className="font-display font-bold text-base text-slate-900 dark:text-white truncate">
                     {user?.fullName}
                   </div>
-                  <div className="text-xs text-slate-500 truncate">
-                    {activeMembership?.roleName} · {activeLaboratory?.name}
+                  <div className="text-xs text-slate-500 truncate flex items-center gap-1.5">
+                    <LabBrandMark size="xs" shape="rounded" onlyCustom className="w-4 h-4 p-0 rounded-sm border-0 shadow-none bg-transparent dark:bg-transparent" />
+                    <span className="truncate">{activeMembership?.roleName} · {activeLaboratory?.name}</span>
                   </div>
                 </div>
               </div>

@@ -143,12 +143,15 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   const [deletingOrder, setDeletingOrder] = useState(false);
 
-  // DentBridge floating "Order Created" confirmation banner (Screenshot #2/#3)
+  // DentBridge floating "Order Created" confirmation banner with synced liquid timer
+  const TOAST_DURATION_MS = 6500;
   const [createdBanner, setCreatedBanner] = useState<{
     id: string;
     orderNumber: string;
     patientName: string;
+    nonce: number;
   } | null>(null);
+  const [bannerClosing, setBannerClosing] = useState(false);
 
   const visibleCols: string[] =
     preferences.tableColumns?.orders?.length
@@ -165,10 +168,12 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
 
     const createdId = searchParams.get('createdId');
     if (createdId) {
+      setBannerClosing(false);
       setCreatedBanner({
         id: createdId,
         orderNumber: searchParams.get('createdNum') || '',
         patientName: searchParams.get('createdPatient') || 'Новий наряд',
+        nonce: Date.now(),
       });
       const next = new URLSearchParams(searchParams);
       next.delete('createdId');
@@ -180,9 +185,19 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
 
   useEffect(() => {
     if (!createdBanner) return;
-    const timer = setTimeout(() => setCreatedBanner(null), 6500);
-    return () => clearTimeout(timer);
+    // Safety fallback timer in case prefers-reduced-motion disables CSS animationEnd
+    const closeTimer = setTimeout(() => setBannerClosing(true), TOAST_DURATION_MS + 100);
+    return () => clearTimeout(closeTimer);
   }, [createdBanner]);
+
+  useEffect(() => {
+    if (!bannerClosing || !createdBanner) return;
+    const removeTimer = setTimeout(() => {
+      setCreatedBanner(null);
+      setBannerClosing(false);
+    }, 300);
+    return () => clearTimeout(removeTimer);
+  }, [bannerClosing, createdBanner]);
 
   const qs = new URLSearchParams();
   if (isIncomingMode) qs.set('approvalStatus', 'pending');
@@ -423,16 +438,21 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
 
   const submitApprove = async () => {
     if (!approveOrder) return;
-    const val = Number(approveAmount.replace(',', '.').trim());
-    if (!approveAmount.trim() || !Number.isFinite(val) || val <= 0) {
-      toast.error(`Вкажіть загальну вартість роботи (${currencyLabel})`);
-      return;
+    const raw = approveAmount.replace(',', '.').trim();
+    let payload: { totalTechPay?: number } = {};
+    if (raw !== '') {
+      const val = Number(raw);
+      if (!Number.isFinite(val) || val < 0) {
+        toast.error(`Вкажіть коректну загальну вартість роботи (${currencyLabel})`);
+        return;
+      }
+      payload = { totalTechPay: val };
     }
     setApprovingOrder(true);
     try {
       await apiRequest(`/orders/${approveOrder.id}/approve`, {
         method: 'POST',
-        body: { totalTechPay: val },
+        body: payload,
       });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['order', approveOrder.id] });
@@ -1838,20 +1858,26 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
         </div>
       )}
 
-      {/* DentBridge Floating Order-Created Pill Toast Banner (Screenshot #2/#3!) */}
+      {/* DentBridge Floating Order-Created Pill Toast Banner with Liquid Countdown Bar */}
       {createdBanner && (
-        <div className="fixed bottom-22 lg:bottom-6 inset-x-3 lg:left-auto lg:right-6 z-40 flex justify-center lg:justify-end pointer-events-none animate-slideUp">
-          <div className="pointer-events-auto w-full max-w-md surface-card rounded-[24px] border border-slate-200/80 dark:border-slate-700 shadow-[0_14px_40px_rgba(15,23,42,0.2)] overflow-hidden">
-            <div className="px-4 py-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+        <div
+          key={`${createdBanner.id}-${createdBanner.nonce}`}
+          className={cn(
+            'fixed bottom-24 lg:bottom-6 inset-x-3 lg:left-auto lg:right-6 z-40 flex justify-center lg:justify-end pointer-events-none',
+            bannerClosing ? 'toast-banner-exit' : 'animate-slideUp',
+          )}
+        >
+          <div className="pointer-events-auto w-full max-w-md surface-card rounded-[24px] border border-slate-200/80 dark:border-slate-700 shadow-[0_14px_40px_rgba(15,23,42,0.22)] overflow-hidden">
+            <div className="px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2.5 sm:gap-3">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
                   <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
                     {createdBanner.patientName}
                   </div>
-                  <div className="text-xs text-slate-500 truncate">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                     Наряд {createdBanner.orderNumber} створено
                   </div>
                 </div>
@@ -1860,16 +1886,27 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
               <button
                 onClick={() => {
                   const id = createdBanner.id;
+                  setBannerClosing(false);
                   setCreatedBanner(null);
                   setOpenOrderId(id);
                 }}
-                className="px-4 py-2 rounded-full primary-bg text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer hover:opacity-95"
+                className="px-3.5 sm:px-4 py-2 rounded-full primary-bg text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer hover:opacity-95 active:scale-[0.98] transition"
               >
                 <span>Відкрити</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="h-1 bg-emerald-500 w-3/4" />
+            <div className="toast-liquid-track" aria-hidden="true">
+              <div
+                className="toast-liquid-fill"
+                style={{ '--toast-duration': `${TOAST_DURATION_MS}ms` } as React.CSSProperties}
+                onAnimationEnd={(e) => {
+                  if (e.animationName === 'toastLiquidDrain') {
+                    setBannerClosing(true);
+                  }
+                }}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -2092,14 +2129,13 @@ export const OrdersPage: React.FC<{ mode?: 'orders' | 'incoming' }> = ({ mode = 
             Після схвалення наряд стане звичайним робочим нарядом і з’явиться у розділі «Наряди» зі статусом «В роботі».
           </p>
           <Input
-            label={`Загальна вартість роботи (${currencyLabel}) *`}
+            label={`Загальна вартість роботи (${currencyLabel})`}
             type="number"
-            min={0.01}
+            min={0}
             step="any"
             value={approveAmount}
             onChange={(e) => setApproveAmount(e.target.value)}
-            placeholder="Наприклад, 500"
-            required
+            placeholder="Необов’язково (наприклад, 500)"
           />
           {approveOrder && can(PERMISSIONS.ORDERS_EDIT) && (
             <Button

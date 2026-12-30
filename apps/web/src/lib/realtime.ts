@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import type { QueryClient } from '@tanstack/react-query';
 import { REALTIME_EVENTS } from '@dentallab/shared';
 import { useAuthStore } from '@/store/auth';
+import { apiRequest } from '@/lib/api';
 import { toast } from 'sonner';
 
 let socket: Socket | null = null;
@@ -66,6 +67,11 @@ export function connectRealtime(queryClient: QueryClient) {
   socket.on(REALTIME_EVENTS.SETTINGS_UPDATED, (payload: any) => {
     if (payload?.section === 'preferences' && payload?.preferences) {
       setPreferences(payload.preferences);
+    }
+    if (payload?.section === 'lab') {
+      apiRequest('/auth/me')
+        .then((me) => useAuthStore.getState().setSession(me))
+        .catch(() => {});
     }
     queryClient.invalidateQueries({ queryKey: ['settings'] });
     queryClient.invalidateQueries({ queryKey: ['statuses'] });

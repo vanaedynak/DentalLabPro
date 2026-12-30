@@ -160,3 +160,17 @@ export function buildDownloadUrl(path: string): string {
   const sep = path.includes('?') ? '&' : '?';
   return `${API_BASE}${path}${sep}token=${encodeURIComponent(token)}`;
 }
+
+/** Resolves relative /uploads/... asset paths against the configured API origin when hosted cross-origin. */
+export function resolveAssetUrl(url?: string | null): string | null {
+  if (!url) return null;
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  if (url.startsWith('/uploads/') && /^https?:\/\//i.test(API_BASE)) {
+    try {
+      return `${new URL(API_BASE).origin}${url}`;
+    } catch {
+      return url;
+    }
+  }
+  return url;
+}

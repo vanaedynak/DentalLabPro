@@ -9,6 +9,7 @@ import {
 } from '@dentallab/shared';
 import { localizeDentalLabel } from '@/lib/format';
 import { useAuthStore } from '@/store/auth';
+import { contrastTextColor } from './AnatomicalToothSvg';
 
 const dentitions = (['permanent', 'primary'] as const).map((dentition) => ({
   dentition,
@@ -177,7 +178,7 @@ export function OrderToothSummary({ items = [], teeth = [], connections = [], va
                           cellBg
                             ? ({
                                 backgroundColor: cellBg,
-                                color: '#FFFFFF',
+                                color: contrastTextColor(cellBg),
                                 opacity: isDentureTooth && !works ? 0.88 : 1,
                                 '--conn-color': cellBg,
                               } as React.CSSProperties)

@@ -205,6 +205,13 @@ export class OrdersService {
     return round2(n);
   }
 
+  private parseNonNegativeAmount(raw: any): number | null {
+    if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+    const n = Number(String(raw).replace(',', '.').trim());
+    if (!Number.isFinite(n) || n < 0) return null;
+    return round2(n);
+  }
+
   private sanitizeOrderForRole(order: any, auth: AuthContext) {
     const canSeeFinancials = auth.permissions.has(PERMISSIONS.ORDERS_VIEW_FINANCIALS);
     const isDoctor = auth.roleCode === 'DOCTOR';
@@ -654,7 +661,7 @@ export class OrdersService {
 
     let totalTechPay = 0;
     if (!isDoctorSubmission && body.totalTechPay !== undefined && body.totalTechPay !== null && String(body.totalTechPay).trim() !== '') {
-      const parsedTotal = this.parsePositiveAmount(body.totalTechPay);
+      const parsedTotal = this.parseNonNegativeAmount(body.totalTechPay);
       if (parsedTotal === null) {
         throw new BadRequestException('Вкажіть коректну загальну вартість роботи (грн)');
       }
@@ -872,14 +879,14 @@ export class OrdersService {
     let nextTotalTechPay: number | undefined;
     if (body.totalTechPay !== undefined) {
       if (existing.techPayoutStatus === 'paid') {
-        const incoming = this.parsePositiveAmount(body.totalTechPay);
+        const incoming = this.parseNonNegativeAmount(body.totalTechPay);
         if (incoming !== toNum(existing.totalTechPay)) {
           throw new ConflictException('Неможливо змінити суму вже оплаченого наряду');
         }
       } else if (body.totalTechPay === null || String(body.totalTechPay).trim() === '') {
         nextTotalTechPay = 0;
       } else {
-        const parsed = this.parsePositiveAmount(body.totalTechPay);
+        const parsed = this.parseNonNegativeAmount(body.totalTechPay);
         if (parsed === null) {
           throw new BadRequestException('Вкажіть коректну загальну вартість роботи (грн)');
         }
@@ -1033,14 +1040,17 @@ export class OrdersService {
       throw new ConflictException('Цей наряд уже схвалено');
     }
 
-    const incomingTotal =
-      body.totalTechPay !== undefined
-        ? this.parsePositiveAmount(body.totalTechPay)
-        : toNum(existing.totalTechPay) > 0
-          ? toNum(existing.totalTechPay)
-          : null;
-    if (incomingTotal === null || incomingTotal <= 0) {
-      throw new BadRequestException('Вкажіть загальну вартість роботи (грн) перед схваленням');
+    let incomingTotal = toNum(existing.totalTechPay) > 0 ? toNum(existing.totalTechPay) : 0;
+    if (body.totalTechPay !== undefined) {
+      if (body.totalTechPay === null || String(body.totalTechPay).trim() === '') {
+        incomingTotal = 0;
+      } else {
+        const parsed = this.parseNonNegativeAmount(body.totalTechPay);
+        if (parsed === null) {
+          throw new BadRequestException('Вкажіть коректну загальну вартість роботи (грн)');
+        }
+        incomingTotal = parsed;
+      }
     }
 
     const initStatus = await this.prisma.orderStatus.findFirst({

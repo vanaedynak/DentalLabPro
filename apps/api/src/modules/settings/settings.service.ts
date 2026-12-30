@@ -9,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { newId } from '../../common/crypto';
+import { removeUpload } from '../../common/storage';
 import type { AuthContext } from '../../common/auth.types';
 
 @Injectable()
@@ -114,12 +115,29 @@ export class SettingsService {
   }
 
   async updateLogo(auth: AuthContext, logoUrl: string) {
+    const before = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
     const updated = await this.prisma.laboratory.update({
       where: { id: auth.laboratoryId },
       data: { logoUrl },
     });
+    if (before?.logoUrl && before.logoUrl !== logoUrl) {
+      await removeUpload(before.logoUrl);
+    }
     this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.SETTINGS_UPDATED, { section: 'lab' });
     return { logoUrl: updated.logoUrl };
+  }
+
+  async removeLogo(auth: AuthContext) {
+    const before = await this.prisma.laboratory.findUnique({ where: { id: auth.laboratoryId } });
+    await this.prisma.laboratory.update({
+      where: { id: auth.laboratoryId },
+      data: { logoUrl: null },
+    });
+    if (before?.logoUrl) {
+      await removeUpload(before.logoUrl);
+    }
+    this.realtime.emitToLab(auth.laboratoryId, REALTIME_EVENTS.SETTINGS_UPDATED, { section: 'lab' });
+    return { logoUrl: null };
   }
 
   async updateCustomShades(auth: AuthContext, raw: unknown) {

@@ -23,6 +23,12 @@ import { cn } from '@/lib/format';
 import { useAuthStore } from '@/store/auth';
 import { apiRequest } from '@/lib/api';
 import { shadeTextColor, useCustomShades } from '@/lib/shades';
+import {
+  AnatomicalToothSvg,
+  buildPermanentArchLayout,
+  buildPrimaryArchLayout,
+  contrastTextColor,
+} from './AnatomicalToothSvg';
 
 export interface ToothAnnotation {
   toothCode: string;
@@ -51,452 +57,8 @@ const STATE_COLORS: Record<ToothState, string> = {
   root: '#E11D48',
 };
 
-interface ArchSlot {
-  x: number;
-  y: number;
-  angle: number; // degrees, 0 = buccal pointing UP (for upper arch), 180 = buccal pointing DOWN
-  scale: number;
-  labelX: number;
-  labelY: number;
-  shape:
-    | 'upper_central'
-    | 'upper_lateral'
-    | 'lower_incisor'
-    | 'canine'
-    | 'premolar'
-    | 'upper_molar'
-    | 'lower_molar'
-    | 'wisdom';
-}
-
-/**
- * Anatomically proportioned horseshoe occlusal arch coordinates (420 x 610 canvas).
- * Upper arch (18..11 | 21..28) curves cleanly upward; lower arch (48..41 | 31..38) curves cleanly downward.
- */
-function buildPermanentArchLayout(): Record<string, ArchSlot> {
-  const CX = 210;
-  // Right half of upper jaw: positions 1 (central incisor) to 8 (wisdom)
-  // Coordinates are relative offsets from CX; left half mirrors dx -> -dx and angle -> -angle
-  const upperHalf: Array<{
-    pos: number;
-    dx: number;
-    y: number;
-    angle: number;
-    scale: number;
-    shape: ArchSlot['shape'];
-    labelOffset: number;
-  }> = [
-    { pos: 1, dx: -21, y: 66, angle: -8, scale: 1.05, shape: 'upper_central', labelOffset: 30 },
-    { pos: 2, dx: -56, y: 76, angle: -23, scale: 0.92, shape: 'upper_lateral', labelOffset: 28 },
-    { pos: 3, dx: -86, y: 97, angle: -40, scale: 0.96, shape: 'canine', labelOffset: 29 },
-    { pos: 4, dx: -110, y: 126, angle: -56, scale: 0.98, shape: 'premolar', labelOffset: 29 },
-    { pos: 5, dx: -128, y: 159, angle: -68, scale: 0.99, shape: 'premolar', labelOffset: 30 },
-    { pos: 6, dx: -144, y: 199, angle: -78, scale: 1.15, shape: 'upper_molar', labelOffset: 34 },
-    { pos: 7, dx: -155, y: 243, angle: -84, scale: 1.07, shape: 'upper_molar', labelOffset: 33 },
-    { pos: 8, dx: -161, y: 282, angle: -88, scale: 0.89, shape: 'wisdom', labelOffset: 29 },
-  ];
-
-  // Lower jaw right half: positions 1 (central incisor) to 8 (wisdom)
-  const lowerHalf: Array<{
-    pos: number;
-    dx: number;
-    y: number;
-    angle: number;
-    scale: number;
-    shape: ArchSlot['shape'];
-    labelOffset: number;
-  }> = [
-    { pos: 1, dx: -15, y: 544, angle: 186, scale: 0.84, shape: 'lower_incisor', labelOffset: 27 },
-    { pos: 2, dx: -44, y: 538, angle: 200, scale: 0.86, shape: 'lower_incisor', labelOffset: 27 },
-    { pos: 3, dx: -73, y: 521, angle: 218, scale: 0.95, shape: 'canine', labelOffset: 28 },
-    { pos: 4, dx: -99, y: 494, angle: 235, scale: 0.95, shape: 'premolar', labelOffset: 29 },
-    { pos: 5, dx: -120, y: 461, angle: 249, scale: 0.98, shape: 'premolar', labelOffset: 30 },
-    { pos: 6, dx: -138, y: 421, angle: 259, scale: 1.14, shape: 'lower_molar', labelOffset: 34 },
-    { pos: 7, dx: -151, y: 376, angle: 265, scale: 1.06, shape: 'lower_molar', labelOffset: 33 },
-    { pos: 8, dx: -159, y: 335, angle: 270, scale: 0.90, shape: 'wisdom', labelOffset: 29 },
-  ];
-
-  const layout: Record<string, ArchSlot> = {};
-
-  for (const item of upperHalf) {
-    // Q1 (Right upper, 11..18)
-    const radR = ((item.angle + 180) * Math.PI) / 180;
-    const xR = CX + item.dx;
-    layout[`1${item.pos}`] = {
-      x: xR,
-      y: item.y,
-      angle: item.angle,
-      scale: item.scale,
-      shape: item.shape,
-      labelX: xR - Math.sin(radR) * item.labelOffset,
-      labelY: item.y + Math.cos(radR) * item.labelOffset,
-    };
-
-    // Q2 (Left upper, 21..28) — exact horizontal mirror
-    const angleL = -item.angle;
-    const radL = ((angleL + 180) * Math.PI) / 180;
-    const xL = CX - item.dx;
-    layout[`2${item.pos}`] = {
-      x: xL,
-      y: item.y,
-      angle: angleL,
-      scale: item.scale,
-      shape: item.shape,
-      labelX: xL - Math.sin(radL) * item.labelOffset,
-      labelY: item.y + Math.cos(radL) * item.labelOffset,
-    };
-  }
-
-  for (const item of lowerHalf) {
-    // Q4 (Right lower, 41..48)
-    const radR = ((item.angle + 180) * Math.PI) / 180;
-    const xR = CX + item.dx;
-    layout[`4${item.pos}`] = {
-      x: xR,
-      y: item.y,
-      angle: item.angle,
-      scale: item.scale,
-      shape: item.shape,
-      labelX: xR - Math.sin(radR) * item.labelOffset,
-      labelY: item.y + Math.cos(radR) * item.labelOffset,
-    };
-
-    // Q3 (Left lower, 31..38) — exact horizontal mirror
-    const angleL = 360 - item.angle;
-    const radL = ((angleL + 180) * Math.PI) / 180;
-    const xL = CX - item.dx;
-    layout[`3${item.pos}`] = {
-      x: xL,
-      y: item.y,
-      angle: angleL,
-      scale: item.scale,
-      shape: item.shape,
-      labelX: xL - Math.sin(radL) * item.labelOffset,
-      labelY: item.y + Math.cos(radL) * item.labelOffset,
-    };
-  }
-
-  return layout;
-}
-
-function buildPrimaryArchLayout(): Record<string, ArchSlot> {
-  const CX = 210;
-  const upperHalf: Array<{
-    pos: number;
-    dx: number;
-    y: number;
-    angle: number;
-    scale: number;
-    shape: ArchSlot['shape'];
-    labelOffset: number;
-  }> = [
-    { pos: 1, dx: -22, y: 100, angle: -10, scale: 1.0, shape: 'upper_central', labelOffset: 30 },
-    { pos: 2, dx: -59, y: 112, angle: -28, scale: 0.92, shape: 'upper_lateral', labelOffset: 29 },
-    { pos: 3, dx: -92, y: 138, angle: -48, scale: 0.96, shape: 'canine', labelOffset: 30 },
-    { pos: 4, dx: -119, y: 177, angle: -66, scale: 1.06, shape: 'upper_molar', labelOffset: 34 },
-    { pos: 5, dx: -137, y: 226, angle: -80, scale: 1.12, shape: 'upper_molar', labelOffset: 35 },
-  ];
-
-  const lowerHalf: Array<{
-    pos: number;
-    dx: number;
-    y: number;
-    angle: number;
-    scale: number;
-    shape: ArchSlot['shape'];
-    labelOffset: number;
-  }> = [
-    { pos: 1, dx: -18, y: 508, angle: 188, scale: 0.88, shape: 'lower_incisor', labelOffset: 28 },
-    { pos: 2, dx: -52, y: 498, angle: 205, scale: 0.9, shape: 'lower_incisor', labelOffset: 28 },
-    { pos: 3, dx: -85, y: 472, angle: 226, scale: 0.96, shape: 'canine', labelOffset: 29 },
-    { pos: 4, dx: -114, y: 432, angle: 246, scale: 1.06, shape: 'lower_molar', labelOffset: 34 },
-    { pos: 5, dx: -134, y: 382, angle: 262, scale: 1.12, shape: 'lower_molar', labelOffset: 35 },
-  ];
-
-  const layout: Record<string, ArchSlot> = {};
-  for (const item of upperHalf) {
-    const radR = ((item.angle + 180) * Math.PI) / 180;
-    const xR = CX + item.dx;
-    layout[`5${item.pos}`] = {
-      x: xR,
-      y: item.y,
-      angle: item.angle,
-      scale: item.scale,
-      shape: item.shape,
-      labelX: xR - Math.sin(radR) * item.labelOffset,
-      labelY: item.y + Math.cos(radR) * item.labelOffset,
-    };
-    const angleL = -item.angle;
-    const radL = ((angleL + 180) * Math.PI) / 180;
-    const xL = CX - item.dx;
-    layout[`6${item.pos}`] = {
-      x: xL,
-      y: item.y,
-      angle: angleL,
-      scale: item.scale,
-      shape: item.shape,
-      labelX: xL - Math.sin(radL) * item.labelOffset,
-      labelY: item.y + Math.cos(radL) * item.labelOffset,
-    };
-  }
-  for (const item of lowerHalf) {
-    const radR = ((item.angle + 180) * Math.PI) / 180;
-    const xR = CX + item.dx;
-    layout[`8${item.pos}`] = {
-      x: xR,
-      y: item.y,
-      angle: item.angle,
-      scale: item.scale,
-      shape: item.shape,
-      labelX: xR - Math.sin(radR) * item.labelOffset,
-      labelY: item.y + Math.cos(radR) * item.labelOffset,
-    };
-    const angleL = 360 - item.angle;
-    const radL = ((angleL + 180) * Math.PI) / 180;
-    const xL = CX - item.dx;
-    layout[`7${item.pos}`] = {
-      x: xL,
-      y: item.y,
-      angle: angleL,
-      scale: item.scale,
-      shape: item.shape,
-      labelX: xL - Math.sin(radL) * item.labelOffset,
-      labelY: item.y + Math.cos(radL) * item.labelOffset,
-    };
-  }
-  return layout;
-}
-
 const PERMANENT_LAYOUT = buildPermanentArchLayout();
 const PRIMARY_LAYOUT = buildPrimaryArchLayout();
-
-/**
- * Renders an anatomically detailed occlusal tooth silhouette centered at (0,0),
- * with buccal/labial surface facing UP (-Y) and lingual/palatal facing DOWN (+Y).
- */
-function OcclusalToothArtwork({
-  shape,
-  fill,
-  stroke,
-  strokeWidth,
-  fissureStroke,
-  dashed,
-}: {
-  shape: ArchSlot['shape'];
-  fill: string;
-  stroke: string;
-  strokeWidth: number;
-  fissureStroke: string;
-  dashed?: boolean;
-}) {
-  const dashArr = dashed ? '3 2.5' : undefined;
-
-  switch (shape) {
-    case 'upper_central':
-      return (
-        <g>
-          {/* Wide labial-rounded incisor crown */}
-          <path
-            d="M -15,-11 C -7,-14 7,-14 15,-11 C 17,-4 13,8 7,13 C 2,16 -2,16 -7,13 C -13,8 -17,-4 -15,-11 Z"
-            fill={fill}
-            stroke={stroke}
-            strokeWidth={strokeWidth}
-            strokeDasharray={dashArr}
-            strokeLinejoin="round"
-          />
-          {/* Incisal edge ridge & lingual fossa contour */}
-          <path
-            d="M -11,-8 C -4,-10 4,-10 11,-8"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="1.25"
-            strokeLinecap="round"
-          />
-          <path
-            d="M -10,-4 C -8,4 -4,9 0,10 C 4,9 8,4 10,-4"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="1"
-            strokeLinecap="round"
-            opacity="0.72"
-          />
-        </g>
-      );
-
-    case 'upper_lateral':
-      return (
-        <g>
-          <path
-            d="M -13,-10 C -6,-13 6,-13 13,-10 C 15,-3 11,8 6,12 C 2,14 -2,14 -6,12 C -11,8 -15,-3 -13,-10 Z"
-            fill={fill}
-            stroke={stroke}
-            strokeWidth={strokeWidth}
-            strokeDasharray={dashArr}
-            strokeLinejoin="round"
-          />
-          <path
-            d="M -9,-7 C -3,-9 3,-9 9,-7"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="1.2"
-            strokeLinecap="round"
-          />
-          <path
-            d="M -8,-3 C -6,4 -3,8 0,9 C 3,8 6,4 8,-3"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="0.95"
-            opacity="0.7"
-          />
-        </g>
-      );
-
-    case 'lower_incisor':
-      return (
-        <g>
-          <path
-            d="M -11,-10 C -5,-12 5,-12 11,-10 C 13,-2 9,8 5,12 C 2,14 -2,14 -5,12 C -9,8 -13,-2 -11,-10 Z"
-            fill={fill}
-            stroke={stroke}
-            strokeWidth={strokeWidth}
-            strokeDasharray={dashArr}
-            strokeLinejoin="round"
-          />
-          <path
-            d="M -7,-7 L 7,-7"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="1.25"
-            strokeLinecap="round"
-          />
-          <path
-            d="M -6,-3 C -4,4 -2,8 0,9 C 2,8 4,4 6,-3"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="0.95"
-            opacity="0.65"
-          />
-        </g>
-      );
-
-    case 'canine':
-      return (
-        <g>
-          <path
-            d="M 0,-15 C 8,-14 14,-7 13,1 C 12,9 6,14 0,15 C -6,14 -12,9 -13,1 C -14,-7 -8,-14 0,-15 Z"
-            fill={fill}
-            stroke={stroke}
-            strokeWidth={strokeWidth}
-            strokeDasharray={dashArr}
-            strokeLinejoin="round"
-          />
-          {/* Central cusp ridge */}
-          <path
-            d="M 0,-11 C 0,-3 0,4 0,10 M -8,-5 C -4,-7 4,-7 8,-5"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="1.15"
-            strokeLinecap="round"
-            opacity="0.82"
-          />
-        </g>
-      );
-
-    case 'premolar':
-      return (
-        <g>
-          <path
-            d="M 0,-14 C 9,-14 15,-8 15,0 C 15,8 9,14 0,14 C -9,14 -15,8 -15,0 C -15,-8 -9,-14 0,-14 Z"
-            fill={fill}
-            stroke={stroke}
-            strokeWidth={strokeWidth}
-            strokeDasharray={dashArr}
-          />
-          {/* Mesiodistal central groove & cusp pits */}
-          <path
-            d="M -9,0 C -3,1.5 3,1.5 9,0 M -7,-2 L -10,-4 M -7,2 L -10,4 M 7,-2 L 10,-4 M 7,2 L 10,4"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="1.15"
-            strokeLinecap="round"
-            opacity="0.85"
-          />
-        </g>
-      );
-
-    case 'upper_molar':
-      return (
-        <g>
-          {/* Rhomboid 4-cusp maxillary molar */}
-          <path
-            d="M -11,-15 C -4,-17 5,-17 12,-14 C 17,-10 18,-2 16,6 C 14,13 7,17 -1,16 C -10,16 -16,12 -17,4 C -18,-4 -16,-12 -11,-15 Z"
-            fill={fill}
-            stroke={stroke}
-            strokeWidth={strokeWidth}
-            strokeDasharray={dashArr}
-            strokeLinejoin="round"
-          />
-          {/* Occlusal H / oblique ridge fissures */}
-          <path
-            d="M -11,-1 C -4,0 4,-2 11,1 M -2,-11 C -1,-4 -1,3 -3,11 M 5,-10 C 3,-3 5,4 7,10"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="1.25"
-            strokeLinecap="round"
-            opacity="0.88"
-          />
-          <circle cx="-1" cy="0" r="1.4" fill={fissureStroke} opacity="0.6" />
-        </g>
-      );
-
-    case 'lower_molar':
-      return (
-        <g>
-          {/* Broad 4/5-cusp mandibular molar */}
-          <path
-            d="M -13,-14 C -6,-17 6,-17 13,-14 C 18,-9 18,0 16,8 C 14,15 6,17 0,16 C -6,17 -14,15 -16,8 C -18,0 -18,-9 -13,-14 Z"
-            fill={fill}
-            stroke={stroke}
-            strokeWidth={strokeWidth}
-            strokeDasharray={dashArr}
-            strokeLinejoin="round"
-          />
-          {/* Crisp anatomical cross fissure */}
-          <path
-            d="M -12,0 C -4,1.2 4,1.2 12,0 M 0,-12 C 0.8,-4 -0.8,4 0,12 M -7,-6 L -3,-2 M 7,-6 L 3,-2 M -6,6 L -2,2 M 6,6 L 2,2"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="1.25"
-            strokeLinecap="round"
-            opacity="0.88"
-          />
-          <circle cx="0" cy="0.5" r="1.5" fill={fissureStroke} opacity="0.6" />
-        </g>
-      );
-
-    case 'wisdom':
-      return (
-        <g>
-          <path
-            d="M -10,-12 C -3,-15 6,-14 11,-10 C 15,-5 15,3 12,9 C 8,14 -1,15 -8,12 C -14,8 -15,-1 -13,-7 C -12,-10 -11,-11 -10,-12 Z"
-            fill={fill}
-            stroke={stroke}
-            strokeWidth={strokeWidth}
-            strokeDasharray={dashArr}
-            strokeLinejoin="round"
-          />
-          <path
-            d="M -8,0 C -2,1 3,0 8,-1 M 0,-8 C 0,-2 -1,3 1,8"
-            fill="none"
-            stroke={fissureStroke}
-            strokeWidth="1.15"
-            strokeLinecap="round"
-            opacity="0.82"
-          />
-        </g>
-      );
-  }
-}
 
 const DEFAULT_PARTIAL_TEETH = {
   upper: ['16', '15', '14', '24', '25', '26'],
@@ -770,7 +332,22 @@ export const DentalChart: React.FC<{
         .filter((x): x is NonNullable<typeof x> => Boolean(x)),
     [normalizedConnections, layoutMap, toothVisuals, workColorByTooth],
   );
+  const [isDarkDoc, setIsDarkDoc] = useState(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
+  );
+  React.useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const sync = () => setIsDarkDoc(document.documentElement.classList.contains('dark'));
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, [preferences.theme]);
+
   const connectionGradPrefix = React.useId().replace(/:/g, '');
+  const softShadowId = `${connectionGradPrefix}-toothSoftShadow`;
+  const selGlowId = `${connectionGradPrefix}-toothSelGlow`;
+  const connShadowId = `${connectionGradPrefix}-connSoftShadow`;
 
   React.useEffect(() => {
     const svg = archSvgRef.current;
@@ -1171,12 +748,12 @@ export const DentalChart: React.FC<{
       >
         <svg
           ref={archSvgRef}
-          viewBox="0 0 420 610"
+          viewBox="0 0 420 620"
           data-arch-surface="true"
           className={cn(
             'w-full h-auto select-none',
             !readOnly ? 'touch-none' : 'touch-pan-y',
-            compact ? 'max-w-[300px]' : 'max-w-[430px] mx-auto',
+            compact ? 'max-w-[340px] mx-auto' : 'max-w-[430px] mx-auto',
           )}
           role="img"
           aria-label="Інтерактивна зубна формула FDI"
@@ -1244,36 +821,15 @@ export const DentalChart: React.FC<{
           }}
         >
           <defs>
-            {/* Silky porcelain tooth gradient — Light mode (DentBridge aesthetic) */}
-            <radialGradient id="toothPearlLight" cx="38%" cy="32%" r="72%">
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="58%" stopColor="#EBEEF5" />
-              <stop offset="100%" stopColor="#C9D1DF" />
-            </radialGradient>
-
-            {/* Silky porcelain tooth gradient — Dark mode */}
-            <radialGradient id="toothPearlDark" cx="38%" cy="32%" r="72%">
-              <stop offset="0%" stopColor="#42506B" />
-              <stop offset="60%" stopColor="#2B364E" />
-              <stop offset="100%" stopColor="#1D263A" />
-            </radialGradient>
-
-            {/* Selected vibrant blue-navy sheen */}
-            <radialGradient id="toothSelectedGrad" cx="35%" cy="30%" r="75%">
-              <stop offset="0%" stopColor="#60A5FA" />
-              <stop offset="65%" stopColor="#3B82F6" />
-              <stop offset="100%" stopColor="#1D4ED8" />
-            </radialGradient>
-
-            <filter id="toothSoftShadow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" floodColor="#1E293B" floodOpacity="0.16" />
+            <filter id={softShadowId} x="-22%" y="-22%" width="144%" height="144%">
+              <feDropShadow dx="0" dy="1.4" stdDeviation="1.5" floodColor={isDarkDoc ? '#020617' : '#334155'} floodOpacity={isDarkDoc ? '0.45' : '0.18'} />
             </filter>
 
-            <filter id="toothSelGlow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow dx="0" dy="2" stdDeviation="3.2" floodColor="#3B82F6" floodOpacity="0.45" />
+            <filter id={selGlowId} x="-35%" y="-35%" width="170%" height="170%">
+              <feDropShadow dx="0" dy="1.8" stdDeviation="3.4" floodColor="#2563EB" floodOpacity="0.48" />
             </filter>
 
-            <filter id="connSoftShadow" x="-50%" y="-50%" width="200%" height="200%">
+            <filter id={connShadowId} x="-50%" y="-50%" width="200%" height="200%">
               <feDropShadow dx="0" dy="1" stdDeviation="1.4" floodColor="#0F172A" floodOpacity="0.28" />
             </filter>
 
@@ -1297,9 +853,9 @@ export const DentalChart: React.FC<{
           {/* Subtle anatomical midline & quadrant hint */}
           <line
             x1="210"
-            y1="38"
+            y1="40"
             x2="210"
-            y2="572"
+            y2="582"
             stroke="currentColor"
             strokeOpacity="0.06"
             strokeWidth="1"
@@ -1309,7 +865,7 @@ export const DentalChart: React.FC<{
           {/* Center jaw labels inside the arch whitespace */}
           <text
             x="210"
-            y="222"
+            y="224"
             textAnchor="middle"
             className="fill-slate-400/75 dark:fill-slate-500/70 text-[10px] font-bold uppercase tracking-[0.16em]"
           >
@@ -1317,7 +873,7 @@ export const DentalChart: React.FC<{
           </text>
           <text
             x="210"
-            y="396"
+            y="404"
             textAnchor="middle"
             className="fill-slate-400/75 dark:fill-slate-500/70 text-[10px] font-bold uppercase tracking-[0.16em]"
           >
@@ -1331,23 +887,23 @@ export const DentalChart: React.FC<{
               className="cursor-pointer"
             >
               <path
-                d="M 40,295 C 34,150 86,36 210,36 C 334,36 386,150 380,295 C 350,298 326,258 318,205 C 304,132 262,102 210,102 C 158,102 116,132 102,205 C 94,258 70,298 40,295 Z"
+                d="M 48,288 C 44,146 92,38 210,38 C 328,38 376,146 372,288 C 344,292 322,254 314,202 C 300,130 260,100 210,100 C 160,100 120,130 106,202 C 98,254 76,292 48,288 Z"
                 fill={jawDentures.upperFull.color || '#9F4074'}
-                fillOpacity="0.22"
+                fillOpacity="0.18"
                 stroke={jawDentures.upperFull.color || '#9F4074'}
-                strokeWidth="2.4"
+                strokeWidth="2.2"
               />
               <path
-                d="M 102,205 C 122,126 164,102 210,102 C 256,102 298,126 318,205 C 282,248 248,266 210,266 C 172,266 138,248 102,205 Z"
+                d="M 106,202 C 124,126 164,100 210,100 C 256,100 296,126 314,202 C 280,244 248,262 210,262 C 172,262 140,244 106,202 Z"
                 fill={jawDentures.upperFull.color || '#9F4074'}
-                fillOpacity="0.14"
+                fillOpacity="0.12"
                 stroke={jawDentures.upperFull.color || '#9F4074'}
                 strokeWidth="1.2"
                 strokeDasharray="4 3"
               />
               <g transform="translate(210, 166)">
                 <rect x="-74" y="-13" width="148" height="24" rx="12" fill={jawDentures.upperFull.color || '#9F4074'} />
-                <text x="0" y="3" textAnchor="middle" fill="#FFFFFF" className="text-[10px] font-extrabold">
+                <text x="0" y="3" textAnchor="middle" fill={contrastTextColor(jawDentures.upperFull.color || '#9F4074')} className="text-[10px] font-extrabold">
                   Повний протез (ВЩ)
                 </text>
               </g>
@@ -1366,31 +922,31 @@ export const DentalChart: React.FC<{
                 return (
                   <g key={`upd-${code}`} transform={`translate(${s.x}, ${s.y}) rotate(${s.angle})`}>
                     <rect
-                      x="-20"
-                      y="-19"
-                      width="40"
-                      height="38"
-                      rx="14"
+                      x="-19"
+                      y="-18"
+                      width="38"
+                      height="36"
+                      rx="13"
                       fill={jawDentures.upperPartial!.color || '#0D9488'}
-                      fillOpacity="0.24"
+                      fillOpacity="0.2"
                       stroke={jawDentures.upperPartial!.color || '#0D9488'}
-                      strokeWidth="1.8"
+                      strokeWidth="1.6"
                       strokeDasharray="3 2"
                     />
                   </g>
                 );
               })}
               <path
-                d="M 76,204 C 118,164 166,154 210,154 C 254,154 302,164 344,204"
+                d="M 92,204 C 128,164 170,154 210,154 C 250,154 292,164 328,204"
                 fill="none"
                 stroke={jawDentures.upperPartial.color || '#0D9488'}
-                strokeWidth="3.2"
+                strokeWidth="3"
                 strokeLinecap="round"
-                opacity="0.7"
+                opacity="0.72"
               />
               <g transform="translate(210, 154)">
                 <rect x="-80" y="-12" width="160" height="22" rx="11" fill={jawDentures.upperPartial.color || '#0D9488'} />
-                <text x="0" y="3" textAnchor="middle" fill="#FFFFFF" className="text-[10px] font-extrabold">
+                <text x="0" y="3" textAnchor="middle" fill={contrastTextColor(jawDentures.upperPartial.color || '#0D9488')} className="text-[10px] font-extrabold">
                   Частковий протез (ВЩ)
                 </text>
               </g>
@@ -1404,15 +960,15 @@ export const DentalChart: React.FC<{
               className="cursor-pointer"
             >
               <path
-                d="M 40,322 C 34,465 86,574 210,574 C 334,574 386,465 380,322 C 350,320 326,358 318,410 C 304,480 262,510 210,510 C 158,510 116,480 102,410 C 94,358 70,320 40,322 Z"
+                d="M 52,334 C 46,472 94,582 210,582 C 326,582 374,472 368,334 C 340,330 318,366 310,418 C 296,488 258,520 210,520 C 162,520 124,488 110,418 C 102,366 80,330 52,334 Z"
                 fill={jawDentures.lowerFull.color || '#9F4074'}
-                fillOpacity="0.22"
+                fillOpacity="0.18"
                 stroke={jawDentures.lowerFull.color || '#9F4074'}
-                strokeWidth="2.4"
+                strokeWidth="2.2"
               />
-              <g transform="translate(210, 446)">
+              <g transform="translate(210, 456)">
                 <rect x="-74" y="-13" width="148" height="24" rx="12" fill={jawDentures.lowerFull.color || '#9F4074'} />
-                <text x="0" y="3" textAnchor="middle" fill="#FFFFFF" className="text-[10px] font-extrabold">
+                <text x="0" y="3" textAnchor="middle" fill={contrastTextColor(jawDentures.lowerFull.color || '#9F4074')} className="text-[10px] font-extrabold">
                   Повний протез (НЩ)
                 </text>
               </g>
@@ -1431,31 +987,31 @@ export const DentalChart: React.FC<{
                 return (
                   <g key={`lpd-${code}`} transform={`translate(${s.x}, ${s.y}) rotate(${s.angle})`}>
                     <rect
-                      x="-20"
-                      y="-19"
-                      width="40"
-                      height="38"
-                      rx="14"
+                      x="-19"
+                      y="-18"
+                      width="38"
+                      height="36"
+                      rx="13"
                       fill={jawDentures.lowerPartial!.color || '#0D9488'}
-                      fillOpacity="0.24"
+                      fillOpacity="0.2"
                       stroke={jawDentures.lowerPartial!.color || '#0D9488'}
-                      strokeWidth="1.8"
+                      strokeWidth="1.6"
                       strokeDasharray="3 2"
                     />
                   </g>
                 );
               })}
               <path
-                d="M 80,418 C 122,452 166,462 210,462 C 254,462 298,452 340,418"
+                d="M 94,426 C 132,458 170,468 210,468 C 250,468 288,458 326,426"
                 fill="none"
                 stroke={jawDentures.lowerPartial.color || '#0D9488'}
-                strokeWidth="3.2"
+                strokeWidth="3"
                 strokeLinecap="round"
-                opacity="0.7"
+                opacity="0.72"
               />
-              <g transform="translate(210, 456)">
+              <g transform="translate(210, 466)">
                 <rect x="-80" y="-12" width="160" height="22" rx="11" fill={jawDentures.lowerPartial.color || '#0D9488'} />
-                <text x="0" y="3" textAnchor="middle" fill="#FFFFFF" className="text-[10px] font-extrabold">
+                <text x="0" y="3" textAnchor="middle" fill={contrastTextColor(jawDentures.lowerPartial.color || '#0D9488')} className="text-[10px] font-extrabold">
                   Частковий протез (НЩ)
                 </text>
               </g>
@@ -1464,16 +1020,16 @@ export const DentalChart: React.FC<{
 
           {/* Subtle R / L orientation markers */}
           <text
-            x="26"
-            y="310"
+            x="24"
+            y="314"
             textAnchor="middle"
             className="fill-slate-400/70 dark:fill-slate-500 text-[11px] font-extrabold"
           >
             R
           </text>
           <text
-            x="394"
-            y="310"
+            x="396"
+            y="314"
             textAnchor="middle"
             className="fill-slate-400/70 dark:fill-slate-500 text-[11px] font-extrabold"
           >
@@ -1482,7 +1038,7 @@ export const DentalChart: React.FC<{
 
           {/* Center live selection summary pill inside arch */}
           {selectedTeeth.length > 0 && !readOnly && (
-            <g transform="translate(210, 305)">
+            <g transform="translate(210, 310)">
               <rect
                 x="-62"
                 y="-17"
@@ -1532,43 +1088,10 @@ export const DentalChart: React.FC<{
               (jawFullDenture ? jawFullDenture.color || '#9F4074' : undefined) ||
               (partialCoversTooth ? jawPartialDenture?.color || '#0D9488' : undefined);
             const workCode = visual?.bridgeLabel || visual?.shortLabel || workCodeByTooth[tooth.fdi];
-            const isDarkDoc =
-              typeof document !== 'undefined' &&
-              document.documentElement.classList.contains('dark');
-
-            const toothFill =
-              state === 'missing'
-                ? 'transparent'
-                : isSel
-                  ? 'url(#toothSelectedGrad)'
-                  : workColor
-                    ? workColor
-                    : isDarkDoc
-                      ? 'url(#toothPearlDark)'
-                      : 'url(#toothPearlLight)';
-
-            const toothStroke = isSel
-              ? '#1D4ED8'
-              : isActiveFocus
-                ? '#F59E0B'
-                : workColor
-                  ? workColor
-                  : state === 'missing'
-                    ? '#94A3B8'
-                    : isDarkDoc
-                      ? '#64748B'
-                      : '#7A8599';
-
-            const fissureStroke = isSel
-              ? 'rgba(255,255,255,0.65)'
-              : workColor
-                ? 'rgba(255,255,255,0.55)'
-                : isDarkDoc
-                  ? 'rgba(203,213,225,0.42)'
-                  : 'rgba(100,116,139,0.58)';
-
             const labelText = formatToothCode(tooth.fdi, numbering);
             const workLabel = visual?.workLabel || workLabelByTooth[tooth.fdi];
+            const pillFill = isSel ? '#2563EB' : workColor || '#243B64';
+            const pillTextColor = contrastTextColor(pillFill);
 
             return (
               <g
@@ -1690,11 +1213,23 @@ export const DentalChart: React.FC<{
                   transform={`translate(${slot.x}, ${slot.y}) rotate(${slot.angle}) scale(${
                     isSel ? slot.scale * 1.07 : slot.scale
                   })`}
-                  filter={isSel ? 'url(#toothSelGlow)' : 'url(#toothSoftShadow)'}
+                  filter={isSel ? `url(#${selGlowId})` : `url(#${softShadowId})`}
                   style={{ transition: 'transform 140ms ease' }}
                 >
                   {/* Generous invisible hit circle for effortless mobile tapping */}
                   <circle cx="0" cy="0" r="20" fill="transparent" />
+
+                  {/* Soft work-color ambient halo so multi-work assignments pop organically */}
+                  {workColor && !isSel && state !== 'missing' && (
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="18"
+                      fill={workColor}
+                      opacity="0.14"
+                      pointerEvents="none"
+                    />
+                  )}
 
                   {/* Connected group subtle outer ring */}
                   {isGroupHighlighted && !isConnectAnchor && (
@@ -1764,9 +1299,9 @@ export const DentalChart: React.FC<{
                     <circle
                       cx="0"
                       cy="0"
-                      r="17"
+                      r="17.5"
                       fill="none"
-                      stroke="#2563EB"
+                      stroke={workColor || '#2563EB'}
                       strokeWidth="1.8"
                       strokeDasharray="3 2"
                     />
@@ -1777,34 +1312,23 @@ export const DentalChart: React.FC<{
                     <circle
                       cx="0"
                       cy="0"
-                      r="17"
+                      r="17.5"
                       fill="none"
                       stroke="#D97706"
                       strokeWidth="2.2"
                     />
                   )}
 
-                  <OcclusalToothArtwork
+                  <AnatomicalToothSvg
+                    idPrefix={connectionGradPrefix}
+                    toothCode={tooth.fdi}
                     shape={slot.shape}
-                    fill={toothFill}
-                    stroke={toothStroke}
-                    strokeWidth={isSel ? 2 : 1.45}
-                    fissureStroke={fissureStroke}
-                    dashed={state === 'missing' || state === 'pontic'}
+                    mirror={slot.mirror}
+                    isDark={isDarkDoc}
+                    workColor={workColor}
+                    isSelected={isSel}
+                    state={state}
                   />
-
-                  {/* Subtle glossy porcelain specular highlight */}
-                  {state !== 'missing' && (
-                    <ellipse
-                      cx="-3.5"
-                      cy="-5.5"
-                      rx="5.5"
-                      ry="2.6"
-                      fill="#FFFFFF"
-                      opacity={isSel ? 0.3 : workColor ? 0.25 : 0.45}
-                      pointerEvents="none"
-                    />
-                  )}
 
                   {/* Missing tooth crisp X */}
                   {state === 'missing' && (
@@ -1819,31 +1343,25 @@ export const DentalChart: React.FC<{
                     <circle cx="0" cy="0" r="3.5" fill="#E11D48" stroke="#FFFFFF" strokeWidth="1.2" />
                   )}
 
-                  {/* Assigned work bridge/role short badge */}
-                  {workColor && !isSel && state !== 'missing' && (
-                    <g pointerEvents="none">
-                      {visual?.bridgeLabel ? (
-                        <>
-                          <rect x="-10" y="-6" width="20" height="12" rx="6" fill="rgba(15,23,42,0.78)" />
-                          <text
-                            x="0"
-                            y="3"
-                            textAnchor="middle"
-                            fill="#FFFFFF"
-                            className="font-mono-num text-[7.5px] font-extrabold"
-                          >
-                            {visual.bridgeLabel}
-                          </text>
-                        </>
-                      ) : (
-                        <circle cx="0" cy="0" r="3.4" fill="#FFFFFF" opacity="0.92" />
-                      )}
-                      {workCode && <title>{workCode}</title>}
+                  {/* Assigned work bridge badge (keep single crowns free of center dot so anatomy shines!) */}
+                  {workColor && !isSel && state !== 'missing' && visual?.bridgeLabel && (
+                    <g pointerEvents="none" transform={`rotate(${-slot.angle})`}>
+                      <rect x="-10" y="-6.2" width="20" height="12.4" rx="6.2" fill="rgba(15,23,42,0.82)" stroke="rgba(255,255,255,0.65)" strokeWidth="0.9" />
+                      <text
+                        x="0"
+                        y="2.9"
+                        textAnchor="middle"
+                        fill="#FFFFFF"
+                        className="font-mono-num text-[7.5px] font-extrabold"
+                      >
+                        {visual.bridgeLabel}
+                      </text>
                     </g>
                   )}
+                  {workCode && <title>{workCode}</title>}
                 </g>
 
-                {/* Crisp FDI Tooth Number positioned radially along inner arch */}
+                {/* Crisp FDI Tooth Number positioned radially around arch */}
                 <g transform={`translate(${slot.labelX}, ${slot.labelY})`} pointerEvents="none">
                   {(isSel || workColor) && (
                     <rect
@@ -1852,18 +1370,17 @@ export const DentalChart: React.FC<{
                       width="22"
                       height="15"
                       rx="7.5"
-                      fill={isSel ? '#2563EB' : workColor || '#243B64'}
+                      fill={pillFill}
                     />
                   )}
                   <text
                     x="0"
                     y="3.5"
                     textAnchor="middle"
+                    style={isSel || workColor ? { fill: pillTextColor } : undefined}
                     className={cn(
                       'font-mono-num text-[9.5px] font-bold',
-                      isSel || workColor
-                        ? 'fill-white'
-                        : 'fill-slate-500 dark:fill-slate-400',
+                      !(isSel || workColor) && 'fill-slate-500 dark:fill-slate-400',
                     )}
                   >
                     {labelText}
@@ -1944,7 +1461,7 @@ export const DentalChart: React.FC<{
                       fill={fill}
                       stroke="#FFFFFF"
                       strokeWidth="1.5"
-                      filter="url(#connSoftShadow)"
+                      filter={`url(#${connShadowId})`}
                     />
                     {isRemovableHover ? (
                       <g stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round">
